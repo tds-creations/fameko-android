@@ -716,7 +716,7 @@ fun PaymentApprovalsTab(viewModel: AdminViewModel) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("₵${payment["amount"]}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF28A745))
+                            Text(com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(payment["amount"]), fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF28A745))
                             Box(Modifier.background(Color(0xFFEBF8FF), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
                                 Text(payment["payment_type"] as? String ?: "PAYMENT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3182CE))
                             }
@@ -1479,7 +1479,7 @@ fun AdminRentalsScreen(viewModel: AdminViewModel = viewModel()) {
                             }
                             Spacer(Modifier.height(4.dp))
                             Text("Customer: ${rental["customer_name"]}", fontSize = 12.sp, color = Color.Gray)
-                            Text("Price: ₵${rental["total_price"]}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Price: ${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(rental["total_price"])}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1612,15 +1612,15 @@ fun AdminFinancialsScreen(viewModel: AdminViewModel = viewModel()) {
             ) {
                 Column(Modifier.padding(24.dp)) {
                     Text("Total Revenue", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-                    Text("₵${stats["totalRevenue"] ?: "0.00"}", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                    Text(com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(stats["totalRevenue"]), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
                 }
             }
             
             Spacer(Modifier.height(24.dp))
             
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FinStatCard("Daily Fees", "₵${stats["dailyFees"] ?: "0"}", Color(0xFF38A169), Modifier.weight(1f))
-                FinStatCard("Rental Comms", "₵${stats["rentalIncome"] ?: "0"}", Color(0xFF3182CE), Modifier.weight(1f))
+                FinStatCard("Daily Fees", com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(stats["dailyFees"]), Color(0xFF38A169), Modifier.weight(1f))
+                FinStatCard("Rental Comms", com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(stats["rentalIncome"]), Color(0xFF3182CE), Modifier.weight(1f))
             }
         }
     }

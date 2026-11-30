@@ -243,7 +243,7 @@ fun DriverMenuScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            DriverStatBox("TODAY'S NET", "GH₵ ${String.format(Locale.getDefault(), "%.0f", driverStats.earningsToday.takeIf { it > 0 } ?: 0.0)}", "Active Shift", Modifier.weight(1f))
+                            DriverStatBox("TODAY'S NET", com.example.famekodriver.core.utils.CurrencyUtils.formatCediWithSpace(driverStats.earningsToday.takeIf { it > 0 } ?: 0.0), "Active Shift", Modifier.weight(1f))
                             DriverStatBox("DRIVER RATING", "5.0 ★", "Accra Metro", Modifier.weight(1f))
                             DriverStatBox("SHIFT TRIPS", "${driverStats.completedToday} done", "Accepted", Modifier.weight(1f))
                         }

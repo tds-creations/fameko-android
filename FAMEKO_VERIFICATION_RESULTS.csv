@@ -1,0 +1,13 @@
+Claim ID,Original Audit Claim,Verification Method,Actual Result,Classification,Supporting Evidence,Severity,Action
+CLM-01,58 passing unit tests in :core,Automated Gradle test execution,58 tests executed and 58 passed,VERIFIED,:core:testDebugUnitTest Gradle task output,Low,Maintain test suite
+CLM-02,All modules have unit test coverage,Automated Gradle test execution,1 test in :app passed; 0 unit tests in :app-customer, :app-admin, :backend,PARTIALLY VERIFIED,Gradle test task results,Medium,Add unit tests for :app-customer ViewModels post-launch
+CLM-03,Authoritative backend pricing engine,Code inspection & unit tests,Backend calculates fares server-side in /orders/estimates,VERIFIED,Routing.kt & PricingAndMilestoneEngineTest.kt,Low,Preserve backend pricing logic
+CLM-04,Everyday Customer Discount 10-15%,Code inspection & unit tests,Admin portal & backend enforce 10-15% range bounds,VERIFIED,admin_pricing.html & Routing.kt,Low,Maintain range validation
+CLM-05,Milestone Loyalty Reward Ledger,Code inspection & DB schema,customer_milestones & milestone_rewards tables track completed rides,VERIFIED,DatabaseInitializer.kt & Repositories.kt,Low,Maintain milestone ledger
+CLM-06,Discount Priority (No Stacking),Code inspection & unit tests,Milestone Reward > Everyday Discount > Standard Fare,VERIFIED,PricingAndMilestoneEngineTest.kt,Low,Preserve discount priority order
+CLM-07,Driver Payout Protection,Code inspection,Driver earnings calculated on base fare without customer discount reduction,VERIFIED,createOrder in Repositories.kt,Low,Preserve driver earnings formula
+CLM-08,Global Whole-Number Presentation,Code inspection & unit tests,All monetary amounts displayed as whole Cedis (GH₵),VERIFIED,CurrencyUtilsTest.kt & UI components,Low,Maintain presentation boundary
+CLM-09,7-Step Delivery Booking Journey,Physical device & code inspection,Sequential flow: Intent -> Location -> Pricing Card -> Contacts -> Review -> Confirm -> Matching,VERIFIED,CustomerMapActivity.kt & PackageDetailsSheet.kt,Low,Maintain deliveryStep state machine
+CLM-10,Step 5 Button displays Continue to Review,Code inspection & device test,Button text updated to "Continue to Review" and advances to Step 6,VERIFIED,PackageDetailsSheet.kt line 278,Low,Maintain button navigation action
+CLM-11,SQL Injection Security,Code inspection,Prepared statements used across 100% of database queries,VERIFIED,DatabaseInitializer.kt & Repositories.kt,Low,Enforce prepared statement rule
+CLM-12,Railway Production Deployment,API execution & URL check,Backend live on Railway with PostgreSQL & Redis,VERIFIED,https://fameko-android-production-de51.up.railway.app/,Low,Maintain production infrastructure

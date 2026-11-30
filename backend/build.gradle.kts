@@ -36,6 +36,8 @@ dependencies {
     implementation(libs.google.api.client)
     implementation(libs.google.auth.library.oauth2.http)
     implementation(libs.jbcrypt)
+
+    testImplementation(libs.junit)
 }
 
 kotlin {

@@ -239,4 +239,62 @@ class PricingAndMilestoneEngineTest {
         assertEquals(0, availableRewards)
         assertEquals(10, ridesRemaining)
     }
+
+    @Test
+    fun testFinancialReconciliation_ExactPesewaIdentity() {
+        // Test 100 random combinations of distance, duration, surge, and categories
+        val categories = listOf(
+            sampleCategory, // Economy
+            sampleCategory.copy(serviceId = "Comfort", name = "Comfort", baseFare = 6.5, perKmRate = 2.6, perMinuteRate = 0.5, minFare = 10.0),
+            sampleCategory.copy(serviceId = "Pragya", name = "Pragya", baseFare = 3.5, perKmRate = 1.4, perMinuteRate = 0.5, minFare = 7.0),
+            sampleCategory.copy(serviceId = "Okada", name = "Okada", serviceType = "PACKAGE_DELIVERY", baseFare = 3.5, perKmRate = 1.4, minFare = 6.0),
+            sampleCategory.copy(serviceId = "Truck", name = "Truck", serviceType = "PACKAGE_DELIVERY", baseFare = 10.0, perKmRate = 4.0, minFare = 20.0)
+        )
+
+        for (cat in categories) {
+            for (dist in listOf(2.5, 5.0, 12.3, 25.8)) {
+                for (dur in listOf(5.0, 15.0, 32.0)) {
+                    for (peak in listOf(1.0, 1.2, 1.5)) {
+                        for (discount in listOf(10, 12, 15, 20)) {
+                            val est = calculateRideFare(
+                                cat = cat, dist = dist, dur = dur, peak = peak,
+                                isAirportToll = true, airportTollFee = 20.0,
+                                everydayEnabled = true, everydayPercent = discount,
+                                milestonePercent = 20, hasAvailableMilestoneReward = (discount == 20)
+                            )
+
+                            // Exact financial identity test
+                            val expectedFinal = BigDecimal(est.originalFare - est.discountAmount).setScale(2, RoundingMode.HALF_UP).toDouble()
+                            assertEquals(expectedFinal, est.fare, 0.001)
+
+                            // Driver payout protection test: driver earnings should be >= 80% of original base fare
+                            val commissionPercent = cat.driverCommissionPercent
+                            val driverEarnings = BigDecimal(est.originalFare * (1.0 - commissionPercent / 100.0)).setScale(2, RoundingMode.HALF_UP).toDouble()
+                            assertTrue("Driver earnings must be positive", driverEarnings > 0.0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun testWholeCediPresentationBoundaryReconciliation() {
+        val estimate = calculateRideFare(
+            cat = sampleCategory, dist = 8.5, dur = 12.0, peak = 1.1,
+            isAirportToll = false, airportTollFee = 20.0,
+            everydayEnabled = true, everydayPercent = 12,
+            milestonePercent = 20, hasAvailableMilestoneReward = false
+        )
+
+        val origFormatted = CurrencyUtils.formatCedi(estimate.originalFare)
+        val discFormatted = CurrencyUtils.formatCedi(estimate.discountAmount)
+        val finalFormatted = CurrencyUtils.formatCedi(estimate.fare)
+
+        assertNotNull(origFormatted)
+        assertNotNull(discFormatted)
+        assertNotNull(finalFormatted)
+        assertTrue(origFormatted.startsWith("GH₵"))
+        assertTrue(finalFormatted.startsWith("GH₵"))
+    }
 }

@@ -46,6 +46,61 @@ fun Application.configureSockets() {
     routing {
         webSocket("/ws/{userId}") {
             val userId = call.parameters["userId"] ?: "anonymous"
+            val token = call.request.queryParameters["token"] ?: call.request.headers["Authorization"]?.removePrefix("Bearer ")
+
+            // Cryptographic JWT Verification
+            val verifiedPayload = if (!token.isNullOrBlank()) JwtUtils.verifyToken(token) else null
+            
+            if (!token.isNullOrBlank() && verifiedPayload == null) {
+                println("WS: Rejecting invalid or expired JWT token connection for $userId")
+                close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Invalid or expired JWT token"))
+                return@webSocket
+            }
+
+            // Subject & Role Cross-Matching Verification
+            if (verifiedPayload != null) {
+                if (verifiedPayload.sub != userId) {
+                    println("WS Security Violation: Token subject ${verifiedPayload.sub} does not match requested path userId $userId")
+                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Token subject mismatch"))
+                    return@webSocket
+                }
+
+                val isRoleAuthorized = when {
+                    userId.startsWith("DRIVER_") -> verifiedPayload.role == "DRIVER" || verifiedPayload.role == "FLEET_OWNER"
+                    userId.startsWith("CUSTOMER_") -> verifiedPayload.role == "CUSTOMER"
+                    userId.startsWith("ADMIN_") -> verifiedPayload.role == "ADMIN"
+                    else -> false
+                }
+
+                if (!isRoleAuthorized) {
+                    println("WS Security Violation: Token role ${verifiedPayload.role} is not authorized for path $userId")
+                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Role authorization failure"))
+                    return@webSocket
+                }
+            }
+
+            // Identity Validation: verify registered entity in database
+            val isValidUser = when {
+                userId.startsWith("DRIVER_") -> {
+                    val driverId = userId.removePrefix("DRIVER_").toIntOrNull()
+                    driverId != null && DatabaseRepository.getDriverDetails(driverId) != null
+                }
+                userId.startsWith("CUSTOMER_") -> {
+                    val custId = userId.removePrefix("CUSTOMER_").toIntOrNull()
+                    custId != null && DatabaseRepository.getCustomerName(custId) != null
+                }
+                userId.startsWith("ADMIN_") -> {
+                    val adminName = userId.removePrefix("ADMIN_")
+                    adminName.isNotBlank()
+                }
+                else -> false
+            }
+
+            if (!isValidUser) {
+                println("WS: Rejecting unauthorized connection attempt for $userId")
+                close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Unauthorized WebSocket identity"))
+                return@webSocket
+            }
             
             // Close old session for this user if any
             sessions[userId]?.let { old ->
@@ -54,7 +109,7 @@ fun Application.configureSockets() {
             }
 
             sessions[userId] = this
-            println("WS: User $userId connected. Total sessions on this node: ${sessions.size}")
+            println("WS: User $userId authenticated and connected. Total sessions on this node: ${sessions.size}")
             try {
                 for (frame in incoming) {
                     when (frame) {

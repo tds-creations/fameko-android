@@ -1945,16 +1945,18 @@ object DatabaseRepository {
 
     fun updateDeliveryStatus(deliveryId: Int, status: String): Pair<Int, Double>? {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val rs = conn.prepareStatement("SELECT order_id, driver_id, estimated_earnings FROM deliveries WHERE id = ?").apply { setInt(1, deliveryId) }.executeQuery()
+            val rs = conn.prepareStatement("SELECT order_id, driver_id, estimated_earnings, status FROM deliveries WHERE id = ?").apply { setInt(1, deliveryId) }.executeQuery()
             if (rs.next()) {
                 val orderId = rs.getInt(1)
                 val driverId = rs.getInt(2)
                 val earnings = rs.getDouble(3)
+                val currentDbStatus = rs.getString(4) ?: ""
+                val isAlreadyCompleted = currentDbStatus.equals("DELIVERED", ignoreCase = true) || currentDbStatus.equals("COMPLETED", ignoreCase = true)
                 
                 conn.prepareStatement("UPDATE deliveries SET status = ? WHERE id = ?").apply { setString(1, status); setInt(2, deliveryId); executeUpdate() }
                 conn.prepareStatement("UPDATE orders SET status = ? WHERE id = ?").apply { setString(1, status); setInt(2, orderId); executeUpdate() }
                 
-                if ((status == "DELIVERED" || status == "COMPLETED") && driverId != 0) {
+                if ((status == "DELIVERED" || status == "COMPLETED") && driverId != 0 && !isAlreadyCompleted) {
                     val rsCust = conn.prepareStatement("SELECT customer_id FROM orders WHERE id = ?").apply { setInt(1, orderId) }.executeQuery()
                     if (rsCust.next()) {
                         val custId = rsCust.getInt(1)
@@ -2334,7 +2336,8 @@ object DatabaseRepository {
                             commissionPercent = rsCat.getDouble(1)
                         }
                     }
-                    val driverEarnings = origFare * (1.0 - (commissionPercent / 100.0))
+                    val finalCustomerPayable = req.estimatedFare
+                    val driverEarnings = finalCustomerPayable * (1.0 - (commissionPercent / 100.0))
 
                     val deliverySql = "INSERT INTO deliveries (order_id, pickup_location, dropoff_location, status, service_type, estimated_earnings, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, distance_km, original_fare, discount_type, discount_percent, discount_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
                     val delStmt = conn.prepareStatement(deliverySql)

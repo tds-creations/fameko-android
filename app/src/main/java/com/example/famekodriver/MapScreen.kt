@@ -1096,8 +1096,8 @@ fun TripSummaryDialog(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (isRental) {
-                            SummaryRow("Total Trip Fare", "GH₵${totalFare.toInt()}")
-                            SummaryRow("Fameko Commission", "-GH₵${(totalFare - earnings).toInt()}")
+                            SummaryRow("Total Trip Fare", com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(totalFare))
+                            SummaryRow("Fameko Commission", "-${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(totalFare - earnings)}")
                             HorizontalDivider(color = Color.LightGray.copy(alpha = 0.3f))
                         }
                         Row(
@@ -1106,7 +1106,7 @@ fun TripSummaryDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(if (isRental) "Your Net Earnings" else "Total Earnings", fontWeight = FontWeight.Bold, color = BoltDark)
-                            Text("GH₵${earnings.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = BoltGreen)
+                            Text(com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(earnings), fontWeight = FontWeight.Black, fontSize = 20.sp, color = BoltGreen)
                         }
                     }
                 }

@@ -1,0 +1,9 @@
+Security Domain,Requirement,Implementation Location,Verification Method,Status,Classification
+SQL Injection Protection,100% Prepared Statements,DatabaseInitializer.kt & Repositories.kt,Code Inspection,PASS,VERIFIED - All SQL queries use conn.prepareStatement
+Password Security,BCrypt Password Hashing,Repositories.kt (BCrypt.hashpw),Code Inspection,PASS,VERIFIED - All passwords hashed before database storage
+Secrets Isolation,Gradle Secrets Plugin,NetworkClient.kt & build.gradle.kts,Code Inspection,PASS,VERIFIED - TomTom API key loaded via BuildConfig
+Session Management,Ktor Admin Session Cookie,Security.kt (ADMIN_SESSION),Code Inspection,PASS,VERIFIED - 24h admin session cookie active
+Role-Based Authorization,SUPERADMIN vs REGIONAL_ADMIN,Routing.kt & Security.kt,Code Inspection,PASS,VERIFIED - Admin endpoints enforce session principal
+WebSocket Auth,Signed JWT Token Handshake,Sockets.kt line 38,Code Inspection,PARTIAL,PARTIALLY VERIFIED - WS connects via userId parameter
+Database Data Isolation,Customer/Driver record boundaries,Repositories.kt (WHERE id = ?),Code Inspection,PASS,VERIFIED - Queries scoped by authenticated ID
+Payment Provider Security,Paystack integer pesewas,Repositories.kt (initializePaystackPayment),Code Inspection,PASS,VERIFIED - Amounts converted to integer pesewas

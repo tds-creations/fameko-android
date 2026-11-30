@@ -2169,7 +2169,7 @@ private suspend fun processDailyFeePayment(driverId: Int, amount: Double, refere
         
         sendToUser("DRIVER_$driverId", "NOTIFICATION_RECEIVED", mapOf(
             "title" to "Payment Received",
-            "message" to "Your daily fee payment of ₵$amount has been received and is awaiting admin approval.",
+            "message" to "Your daily fee payment of GH₵${Math.round(amount)} has been received and is awaiting admin approval.",
             "type" to "DAILY_FEE_PENDING",
             "createdAt" to java.time.LocalDateTime.now().toString()
         ))

@@ -67,7 +67,7 @@ fun PaymentScreen(
                 ) {
                     Text("Service Fee Amount", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                     Text(
-                        "₵${viewModel.dailyFeeAmount.toInt()}.00",
+                        com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(viewModel.dailyFeeAmount),
                         color = Color.White,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Black

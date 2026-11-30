@@ -219,7 +219,7 @@ fun EarningsScreen(
                                             color = Color(0xFF0F172A)
                                         )
                                         Text(
-                                            text = if (viewModel.isDailyFeePaid) "You are fully activated to take passenger trips today." else "Pay GH₵ ${viewModel.dailyFeeAmount.toInt()} to receive requests",
+                                            text = if (viewModel.isDailyFeePaid) "You are fully activated to take passenger trips today." else "Pay ${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(viewModel.dailyFeeAmount)} to receive requests",
                                             fontSize = 12.sp,
                                             color = Color.Gray
                                         )

@@ -38,4 +38,28 @@ class CurrencyUtilsTest {
         assertEquals("GH₵0", CurrencyUtils.formatCedi(Double.POSITIVE_INFINITY))
         assertEquals("GH₵0", CurrencyUtils.formatCedi(0.0))
     }
+
+    @Test
+    fun testWholeCediFormatting_RoundingBoundaries() {
+        // Below half a Cedi
+        assertEquals("GH₵25", CurrencyUtils.formatCedi(25.49))
+        // Exactly half a Cedi
+        assertEquals("GH₵26", CurrencyUtils.formatCedi(25.50))
+        // Above half a Cedi
+        assertEquals("GH₵26", CurrencyUtils.formatCedi(25.51))
+    }
+
+    @Test
+    fun testWholeCediFormatting_FlexibleTypes() {
+        val strAmount: Any = "45.75"
+        val intAmount: Any = 100
+        val floatAmount: Any = 19.99f
+        val bigDecimalAmount: Any = java.math.BigDecimal("88.40")
+
+        assertEquals("GH₵46", CurrencyUtils.formatCedi(strAmount))
+        assertEquals("GH₵100", CurrencyUtils.formatCedi(intAmount))
+        assertEquals("GH₵20", CurrencyUtils.formatCedi(floatAmount))
+        assertEquals("GH₵88", CurrencyUtils.formatCedi(bigDecimalAmount))
+        assertEquals("GH₵0", CurrencyUtils.formatCedi("invalid"))
+    }
 }

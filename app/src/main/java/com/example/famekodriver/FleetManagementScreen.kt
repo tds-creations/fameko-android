@@ -196,7 +196,7 @@ fun FleetVehicleCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Payments, null, modifier = Modifier.size(16.dp), tint = Color(0xFF004E89))
                 Spacer(Modifier.width(4.dp))
-                Text("₵${vehicle["daily_rate"]}", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF004E89))
+                Text(com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(vehicle["daily_rate"]), fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF004E89))
                 Text(" / day", fontSize = 12.sp, color = Color.Gray)
 
                 Spacer(Modifier.width(16.dp))

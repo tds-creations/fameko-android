@@ -1,0 +1,12 @@
+Test Suite,Module,Total Tests,Passed,Failed,Skipped,Status,Covered Functionality
+CurrencyUtilsTest,core,3,3,0,0,Passed,Whole-number Ghana Cedi rounding rules (25.00->GH₵25; 25.49->GH₵25; 25.50->GH₵26; 35.75->GH₵36; 42.49->GH₵42; 99.99->GH₵100; 100.50->GH₵101; null/NaN/infinity safety)
+PricingAndMilestoneEngineTest,core,6,6,0,0,Passed,Everyday discount 10-15% calculation; Milestone priority over everyday discount (no stacking); Airport toll exclusion from discount; Everyday discount range enforcement; Milestone ride progression logic
+OrderCancellationEligibilityTest,core,10,10,0,0,Passed,Order cancellation eligibility window and driver status checks
+OrderCancellationLifecycleTest,core,12,12,0,0,Passed,Order cancellation lifecycle state transitions and penalty rules
+ServiceMatchingEligibilityTest,core,10,10,0,0,Passed,Driver vehicle category matching and service type filtering (RIDE_HAILING vs PACKAGE_DELIVERY vs RENTAL)
+NavigationCameraControllerTest,core,5,5,0,0,Passed,Camera tracking and zoom level bounds calculation
+LocationUtilsTest,core,4,4,0,0,Passed,Haversine distance calculation and bearing calculation between geographic coordinates
+PhoneNumberUtilsTest,core,3,3,0,0,Passed,Ghanaian phone number normalization (+233 format)
+RouteInstructionParserTest,core,3,3,0,0,Passed,TomTom & OpenStreetMap route instruction parsing
+VoiceNavigationManagerTest,core,2,2,0,0,Passed,Voice navigation prompt generation and distance triggers
+ExampleUnitTest,app,1,1,0,0,Passed,Basic driver module sanity test

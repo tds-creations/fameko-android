@@ -1,0 +1,13 @@
+Subproject Module,Test Class / Suite,Executed,Passed,Failed,Skipped,Execution Result,Verification Method
+:core,CurrencyUtilsTest,3,3,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,PricingAndMilestoneEngineTest,8,8,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,OrderCancellationEligibilityTest,10,10,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,OrderCancellationLifecycleTest,12,12,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,ServiceMatchingEligibilityTest,10,10,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,NavigationCameraControllerTest,5,5,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,LocationUtilsTest,4,4,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,PhoneNumberUtilsTest,3,3,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,RouteInstructionParserTest,3,3,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:core,VoiceNavigationManagerTest,2,2,0,0,PASSED,Gradle test task :core:testDebugUnitTest
+:app,ExampleUnitTest,1,1,0,0,PASSED,Gradle test task :app:testDebugUnitTest
+TOTAL,All Codebase Modules,61,61,0,0,PASSED,100% Pass Rate across 61 unit tests

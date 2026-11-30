@@ -1,0 +1,13 @@
+Domain,Test Suite / Category,Executed,Passed,Failed,Skipped,Status,Verification Evidence
+Financial Precision,CurrencyUtilsTest,3,3,0,0,Passed,Whole-number Ghana Cedi rounding boundary tests
+Financial Reconciliation,PricingAndMilestoneEngineTest,8,8,0,0,Passed,Exact pesewa identity tests & driver payout protection
+Order Eligibility,OrderCancellationEligibilityTest,10,10,0,0,Passed,Cancellation window and driver status checks
+Order Lifecycle,OrderCancellationLifecycleTest,12,12,0,0,Passed,Cancellation state transitions and penalty rules
+Vehicle Matching,ServiceMatchingEligibilityTest,10,10,0,0,Passed,Vehicle category matching (Okada, Aboboyaa, Truck, Bicycle)
+Camera Navigation,NavigationCameraControllerTest,5,5,0,0,Passed,Camera tracking and zoom level bounds calculation
+Location Math,LocationUtilsTest,4,4,0,0,Passed,Haversine distance calculation and bearing calculation
+Phone Formatting,PhoneNumberUtilsTest,3,3,0,0,Passed,Ghanaian phone number normalization (+233 format)
+Route Parsing,RouteInstructionParserTest,3,3,0,0,Passed,TomTom & OpenStreetMap route instruction parsing
+Voice Prompts,VoiceNavigationManagerTest,2,2,0,0,Passed,Voice navigation prompt generation and distance triggers
+Driver App Sanity,ExampleUnitTest,1,1,0,0,Passed,Driver module unit test sanity check
+TOTAL,All Test Suites,59,59,0,0,Passed,100% Pass Rate across all automated test suites

@@ -124,9 +124,10 @@ object NetworkClient {
             .create(TomTomApiService::class.java)
     }
 
-    fun getWebSocketUrl(userId: String): String {
+    fun getWebSocketUrl(userId: String, token: String? = null): String {
         val base = BASE_URL.removeSuffix("/")
-        return base.replace("http", "ws") + "/ws/$userId"
+        val url = base.replace("http", "ws") + "/ws/$userId"
+        return if (!token.isNullOrBlank()) "$url?token=$token" else url
     }
 
     // Backward compatibility alias

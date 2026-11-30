@@ -25,6 +25,19 @@ object CurrencyUtils {
     }
 
     /**
+     * Formats any object (Number, String, etc.) as whole Ghana Cedis.
+     */
+    fun formatCedi(amount: Any?): String {
+        val doubleVal = when (amount) {
+            null -> null
+            is Number -> amount.toDouble()
+            is String -> amount.toDoubleOrNull()
+            else -> null
+        }
+        return formatCedi(doubleVal)
+    }
+
+    /**
      * Formats a monetary amount with a space between currency symbol and value.
      * Example: 25.00 -> "GH₵ 25"
      */
@@ -37,6 +50,19 @@ object CurrencyUtils {
     }
 
     /**
+     * Formats any object with a space between currency symbol and value.
+     */
+    fun formatCediWithSpace(amount: Any?): String {
+        val doubleVal = when (amount) {
+            null -> null
+            is Number -> amount.toDouble()
+            is String -> amount.toDoubleOrNull()
+            else -> null
+        }
+        return formatCediWithSpace(doubleVal)
+    }
+
+    /**
      * Returns the rounded whole cedi integer value.
      */
     fun formatWholeCediAmount(amount: Double?): Int {
@@ -44,5 +70,18 @@ object CurrencyUtils {
             return 0
         }
         return amount.roundToInt()
+    }
+
+    /**
+     * Returns the rounded whole cedi integer value for any object.
+     */
+    fun formatWholeCediAmount(amount: Any?): Int {
+        val doubleVal = when (amount) {
+            null -> null
+            is Number -> amount.toDouble()
+            is String -> amount.toDoubleOrNull()
+            else -> null
+        }
+        return formatWholeCediAmount(doubleVal)
     }
 }

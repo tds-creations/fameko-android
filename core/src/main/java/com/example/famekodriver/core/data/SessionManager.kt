@@ -49,6 +49,14 @@ class SessionManager(val context: Context) {
     fun getAccountAlertsEnabled(): Boolean = isNotificationEnabled(KEY_NOTIF_ACCOUNT)
     fun setAccountAlertsEnabled(enabled: Boolean) = setNotificationEnabled(KEY_NOTIF_ACCOUNT, enabled)
 
+    fun setAuthToken(token: String?) {
+        prefs.edit().putString("authToken", token).apply()
+    }
+
+    fun getAuthToken(): String? {
+        return prefs.getString("authToken", null)
+    }
+
     fun saveSession(
         driverId: String,
         driverName: String,
