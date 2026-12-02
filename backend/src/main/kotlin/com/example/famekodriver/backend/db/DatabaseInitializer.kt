@@ -77,14 +77,40 @@ object DatabaseInitializer {
                 dataSource = HikariDataSource(config)
                 
                 dataSource!!.connection.use { conn ->
-                    println("Database connection established. Running migrations...")
-                    createTables(conn)
-                    migrateTables(conn)
-                    migrateFleetOwners(conn)
-                    seedAdmin(conn)
-                    seedTestCustomer(conn)
-                    seedRideCategories(conn)
-                    println("Database initialization complete.")
+                    val isPostgres = try { conn.metaData.driverName.contains("PostgreSQL", ignoreCase = true) } catch (_: Exception) { false }
+                    val lockId = 74635291L
+                    if (isPostgres) {
+                        println("Acquiring PostgreSQL advisory lock for migration serialization (lockId=$lockId)...")
+                        try {
+                            conn.prepareStatement("SELECT pg_advisory_lock(?)").use { stmt ->
+                                stmt.setLong(1, lockId)
+                                stmt.executeQuery().close()
+                            }
+                        } catch (e: Exception) {
+                            println("Notice: Advisory lock acquisition skipped: ${e.message}")
+                        }
+                    }
+
+                    try {
+                        println("Database connection established. Running migrations...")
+                        createTables(conn)
+                        migrateTables(conn)
+                        migrateFleetOwners(conn)
+                        seedAdmin(conn)
+                        seedTestCustomer(conn)
+                        seedRideCategories(conn)
+                        println("Database initialization complete.")
+                    } finally {
+                        if (isPostgres) {
+                            try {
+                                conn.prepareStatement("SELECT pg_advisory_unlock(?)").use { stmt ->
+                                    stmt.setLong(1, lockId)
+                                    stmt.executeQuery().close()
+                                }
+                                println("PostgreSQL advisory lock released.")
+                            } catch (_: Exception) {}
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 println("DATABASE CRITICAL ERROR: ${e.message}")
@@ -235,6 +261,22 @@ object DatabaseInitializer {
             )
             """.trimIndent(),
             """
+            CREATE TABLE IF NOT EXISTS orders (
+                id SERIAL PRIMARY KEY,
+                customer_id INTEGER REFERENCES customers(id) NOT NULL,
+                total_amount NUMERIC(12, 2) NOT NULL,
+                original_fare NUMERIC(12, 2),
+                discount_type TEXT DEFAULT 'NONE',
+                discount_percent INTEGER DEFAULT 0,
+                discount_amount NUMERIC(12, 2) DEFAULT 0.0,
+                status TEXT DEFAULT 'Pending',
+                pickup_location TEXT,
+                dropoff_location TEXT,
+                verification_pin VARCHAR(4),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
             CREATE TABLE IF NOT EXISTS customer_milestones (
                 customer_id INTEGER PRIMARY KEY REFERENCES customers(id),
                 completed_rides INTEGER DEFAULT 0,
@@ -255,22 +297,6 @@ object DatabaseInitializer {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 reserved_at TIMESTAMP,
                 redeemed_at TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS orders (
-                id SERIAL PRIMARY KEY,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
-                total_amount NUMERIC(12, 2) NOT NULL,
-                original_fare NUMERIC(12, 2),
-                discount_type TEXT DEFAULT 'NONE',
-                discount_percent INTEGER DEFAULT 0,
-                discount_amount NUMERIC(12, 2) DEFAULT 0.0,
-                status TEXT DEFAULT 'Pending',
-                pickup_location TEXT,
-                dropoff_location TEXT,
-                verification_pin VARCHAR(4),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
