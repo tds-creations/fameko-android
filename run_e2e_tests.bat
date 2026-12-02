@@ -112,7 +112,7 @@ echo.
 echo ## Environment Summary
 echo - **Device A:** %DEVICE_A% ^(OPPO PBEM00^) - Android %VER_A%
 echo - **Device B:** %DEVICE_B% ^(Samsung SM-A105F^) - Android %VER_B%
-echo - **Backend URL:** https://fameko-android-production.up.railway.app
+echo - **Backend URL:** https://fameko-android-production-5c4801df.up.railway.app
 echo - **Test Timestamp:** %date% %time%
 echo.
 echo ## Execution Results
