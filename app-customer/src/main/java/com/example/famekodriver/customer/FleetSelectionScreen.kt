@@ -331,7 +331,7 @@ fun CustomerVehicleCard(
     val name = vehicle["name"]?.toString() ?: "Vehicle"
     val model = (vehicle["model"]?.toString() ?: "").ifEmpty { (vehicle["vehicle_type"]?.toString() ?: "Car") }
     val type = vehicle["vehicle_type"]?.toString() ?: "Car"
-    val rateDouble = vehicle["daily_rate"]?.toString()?.toDoubleOrNull() ?: 450.0
+    val rateDouble = vehicle["daily_rate"]?.toString()?.toDoubleOrNull() ?: 0.0
     val rate = String.format(Locale.US, "%.0f", rateDouble)
     val imageUrls = vehicle["image_urls"]?.toString() ?: ""
     val imageUrl = imageUrls.split(",").firstOrNull { it.isNotBlank() } ?: ""

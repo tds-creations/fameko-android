@@ -31,14 +31,23 @@ fun Application.configureSockets() {
 
     // Initialize Cluster-wide Redis Pub/Sub Subscriber for Horizontal Scaling
     RedisManager.startWsSubscriber { targetUserId, type, payloadJson ->
-        val localSession = sessions[targetUserId]
-        if (localSession != null) {
+        if (targetUserId == "ALL_DRIVERS") {
             val message = WebSocketMessage(type, payloadJson)
             GlobalScope.launch {
-                try {
-                    localSession.send(Frame.Text(gson.toJson(message)))
-                    println("WS [Cluster Bus]: Relayed $type to local user $targetUserId")
-                } catch (_: Exception) {}
+                sessions.filter { it.key.startsWith("DRIVER_") }.values.forEach { session ->
+                    try { session.send(Frame.Text(gson.toJson(message))) } catch (_: Exception) {}
+                }
+            }
+        } else {
+            val localSession = sessions[targetUserId]
+            if (localSession != null) {
+                val message = WebSocketMessage(type, payloadJson)
+                GlobalScope.launch {
+                    try {
+                        localSession.send(Frame.Text(gson.toJson(message)))
+                        println("WS [Cluster Bus]: Relayed $type to local user $targetUserId")
+                    } catch (_: Exception) {}
+                }
             }
         }
     }
@@ -234,6 +243,9 @@ suspend fun broadcastToDrivers(type: String, payload: Any) {
     sessions.filter { it.key.startsWith("DRIVER_") }.values.forEach { session ->
         try { session.send(frame) } catch (_: Exception) {}
     }
+
+    // Publish across cluster bus via Redis Pub/Sub
+    RedisManager.publishWsEvent("ALL_DRIVERS", type, payloadJson)
 }
 
 suspend fun broadcastNotificationToDrivers(title: String, message: String, type: String = "GENERAL") {

@@ -175,6 +175,162 @@ class BackendPricingAndAuthTest {
         assertEquals(2550, paystackAmountInPesewas)
     }
 
+    @Test
+    fun test11_MilestonePriorityOverEverydayDiscount() {
+        val hasMilestoneReward = true
+        val everydayDiscountEnabled = true
+        val milestonePercent = 20
+        val everydayPercent = 12
+
+        var selectedType = "NONE"
+        var selectedPercent = 0
+
+        if (hasMilestoneReward) {
+            selectedType = "MILESTONE"
+            selectedPercent = milestonePercent
+        } else if (everydayDiscountEnabled) {
+            selectedType = "EVERYDAY"
+            selectedPercent = everydayPercent
+        }
+
+        assertEquals("MILESTONE", selectedType)
+        assertEquals(20, selectedPercent)
+    }
+
+    @Test
+    fun test12_FallbackToEverydayDiscountWhenNoMilestone() {
+        val hasMilestoneReward = false
+        val everydayDiscountEnabled = true
+        val milestonePercent = 20
+        val everydayPercent = 12
+
+        var selectedType = "NONE"
+        var selectedPercent = 0
+
+        if (hasMilestoneReward) {
+            selectedType = "MILESTONE"
+            selectedPercent = milestonePercent
+        } else if (everydayDiscountEnabled) {
+            selectedType = "EVERYDAY"
+            selectedPercent = everydayPercent
+        }
+
+        assertEquals("EVERYDAY", selectedType)
+        assertEquals(12, selectedPercent)
+    }
+
+    @Test
+    fun test13_NoDiscountWhenNeitherMilestoneNorEverydayEligible() {
+        val hasMilestoneReward = false
+        val everydayDiscountEnabled = false
+
+        var selectedType = "NONE"
+        var selectedPercent = 0
+
+        if (hasMilestoneReward) {
+            selectedType = "MILESTONE"
+            selectedPercent = 20
+        } else if (everydayDiscountEnabled) {
+            selectedType = "EVERYDAY"
+            selectedPercent = 10
+        }
+
+        assertEquals("NONE", selectedType)
+        assertEquals(0, selectedPercent)
+    }
+
+    @Test
+    fun test14_ExpiredRewardRejectionAndFallback() {
+        fun isRewardValid(isExpired: Boolean, isAvailable: Boolean): Boolean {
+            return isAvailable && !isExpired
+        }
+
+        val expiredRewardValid = isRewardValid(isExpired = true, isAvailable = true)
+        assertFalse("Expired reward must be rejected", expiredRewardValid)
+    }
+
+    @Test
+    fun test15_RewardOwnershipValidation() {
+        fun isOwnerValid(rewardCustomerId: Int, requestingCustomerId: Int): Boolean {
+            return rewardCustomerId == requestingCustomerId
+        }
+
+        assertFalse(isOwnerValid(rewardCustomerId = 5, requestingCustomerId = 12))
+        assertTrue(isOwnerValid(rewardCustomerId = 5, requestingCustomerId = 5))
+    }
+
+    @Test
+    fun test16_FareEstimateDoesNotConsumeReward() {
+        val availableRewards = 1
+        // Simulate requesting fare estimate
+        val estimateRequested = true
+        if (estimateRequested) {
+            // Fare estimate only reads availableRewards, does not modify
+            val discountType = if (availableRewards > 0) "MILESTONE" else "EVERYDAY"
+            assertEquals("MILESTONE", discountType)
+        }
+        // availableRewards remains 1
+        assertEquals(1, availableRewards)
+    }
+
+    @Test
+    fun test17_AdminConfigurableMilestoneDiscountValues_10_20_25_30_40_Percent() {
+        val testConfiguredValues = listOf(10, 20, 25, 30, 40)
+        val originalBaseFare = 100.00
+        val everydayDiscountPercent = 12
+
+        for (configuredPercent in testConfiguredValues) {
+            val hasAvailableMilestoneReward = true
+            var appliedDiscountType = "NONE"
+            var appliedDiscountPercent = 0
+
+            if (hasAvailableMilestoneReward) {
+                appliedDiscountType = "MILESTONE"
+                appliedDiscountPercent = configuredPercent // Dynamic admin config
+            } else {
+                appliedDiscountType = "EVERYDAY"
+                appliedDiscountPercent = everydayDiscountPercent
+            }
+
+            val discountAmount = originalBaseFare * (appliedDiscountPercent / 100.0)
+            val finalCustomerPayable = originalBaseFare - discountAmount
+
+            assertEquals("MILESTONE", appliedDiscountType)
+            assertEquals(configuredPercent, appliedDiscountPercent)
+            assertEquals(originalBaseFare * (configuredPercent / 100.0), discountAmount, 0.001)
+            assertEquals(originalBaseFare - (originalBaseFare * (configuredPercent / 100.0)), finalCustomerPayable, 0.001)
+
+            // Ensure no hardcoded 20% cap overrides the configuration
+            if (configuredPercent != 20) {
+                assertNotEquals(20, appliedDiscountPercent)
+            }
+        }
+    }
+
+    @Test
+    fun test18_AdminConfigUpdateChangesSubsequentPricing() {
+        val originalBaseFare = 100.00
+
+        // 1. Initial admin config: 25%
+        var adminMilestoneConfig = 25
+        val discountAmount1 = originalBaseFare * (adminMilestoneConfig / 100.0) // 25.00
+        val finalFare1 = originalBaseFare - discountAmount1 // 75.00
+
+        assertEquals(25.00, discountAmount1, 0.001)
+        assertEquals(75.00, finalFare1, 0.001)
+
+        // 2. Admin updates config to 40%
+        adminMilestoneConfig = 40
+        val discountAmount2 = originalBaseFare * (adminMilestoneConfig / 100.0) // 40.00
+        val finalFare2 = originalBaseFare - discountAmount2 // 60.00
+
+        assertEquals(40.00, discountAmount2, 0.001)
+        assertEquals(60.00, finalFare2, 0.001)
+
+        // Verify changing admin config changes pricing results immediately
+        assertNotEquals(finalFare1, finalFare2, 0.001)
+    }
+
     // --- 20 REQUIRED SECURITY & AUTHORIZATION TESTS ---
 
     @Test

@@ -78,7 +78,7 @@ fun PackageDetailsSheet(
 ) {
     var showPaymentPicker by remember { mutableStateOf(false) }
 
-    val basePrice = if (estimatedFare > 0.0) estimatedFare else 19.0
+    val basePrice = if (estimatedFare > 0.0) estimatedFare else 0.0
 
     when (stage) {
         1 -> {

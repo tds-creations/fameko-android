@@ -425,7 +425,7 @@ fun Application.configureRouting() {
                         perMinuteRate = p["perMinuteRate"]?.toDoubleOrNull(),
                         minFare = p["minFare"]?.toDoubleOrNull(),
                         milestoneInterval = p["milestoneInterval"]?.toIntOrNull(),
-                        milestoneDiscount = p["milestoneDiscount"]?.toIntOrNull(),
+                        milestoneDiscount = p["milestoneDiscount"]?.toIntOrNull()?.coerceIn(1, 100),
                         driverCommission = p["driverCommission"]?.toDoubleOrNull(),
                         peakMultiplier = p["peakMultiplier"]?.toDoubleOrNull(),
                         dailyServiceFee = p["dailyServiceFee"]?.toDoubleOrNull(),
@@ -1863,6 +1863,8 @@ fun Application.configureRouting() {
                         if (customerId != null) {
                             sendToUser("CUSTOMER_$customerId", "ORDER_ACCEPTED", mapOf("orderId" to orderId, "deliveryId" to deliveryId))
                         }
+                        // Instantly invalidate unaccepted offer sheet on all other active drivers' devices
+                        broadcastToDrivers("OFFER_INVALIDATED", mapOf("orderId" to orderId, "acceptedDriverId" to driverId))
                     }
                 }
                 call.respond(response)

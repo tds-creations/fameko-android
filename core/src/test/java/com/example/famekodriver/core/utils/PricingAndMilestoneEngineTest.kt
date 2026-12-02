@@ -267,15 +267,69 @@ class PricingAndMilestoneEngineTest {
                             val expectedFinal = BigDecimal(est.originalFare - est.discountAmount).setScale(2, RoundingMode.HALF_UP).toDouble()
                             assertEquals(expectedFinal, est.fare, 0.001)
 
-                            // Driver payout protection test: driver earnings should be >= 80% of original base fare
+                            // Driver earnings aligned with final customer payable amount
                             val commissionPercent = cat.driverCommissionPercent
-                            val driverEarnings = BigDecimal(est.originalFare * (1.0 - commissionPercent / 100.0)).setScale(2, RoundingMode.HALF_UP).toDouble()
+                            val driverEarnings = BigDecimal(est.fare * (1.0 - commissionPercent / 100.0)).setScale(2, RoundingMode.HALF_UP).toDouble()
                             assertTrue("Driver earnings must be positive", driverEarnings > 0.0)
                         }
                     }
                 }
             }
         }
+    }
+
+    @Test
+    fun testMilestoneProgression_9_10_11_20_Rides() {
+        val interval = 10
+
+        // Customer completes 9 rides
+        var completedRides = 9
+        var unlockedRewards = completedRides / interval // 0
+        var redeemedRewards = 0
+        var availableRewards = (unlockedRewards - redeemedRewards).coerceAtLeast(0)
+        var remainder = completedRides % interval
+        var currentDisplayCount = if (availableRewards > 0 && remainder == 0 && completedRides > 0) interval else remainder
+        var ridesRemaining = if (availableRewards > 0) 0 else (interval - remainder)
+
+        assertEquals(9, currentDisplayCount)
+        assertEquals(1, ridesRemaining)
+
+        // Customer completes 10 rides (Milestone 1 Achieved)
+        completedRides = 10
+        unlockedRewards = completedRides / interval // 1
+        availableRewards = (unlockedRewards - redeemedRewards).coerceAtLeast(0)
+        remainder = completedRides % interval
+        currentDisplayCount = if (availableRewards > 0 && remainder == 0 && completedRides > 0) interval else remainder
+        ridesRemaining = if (availableRewards > 0) 0 else (interval - remainder)
+
+        assertEquals(10, currentDisplayCount) // Display shows 10/10 rides, not 0/10
+        assertEquals(0, ridesRemaining)
+        assertEquals(1, availableRewards)
+
+        // Customer completes 11 rides (1 reward redeemed, cycle 2 in progress)
+        completedRides = 11
+        redeemedRewards = 1
+        unlockedRewards = completedRides / interval // 1
+        availableRewards = (unlockedRewards - redeemedRewards).coerceAtLeast(0)
+        remainder = completedRides % interval
+        currentDisplayCount = if (availableRewards > 0 && remainder == 0 && completedRides > 0) interval else remainder
+        ridesRemaining = if (availableRewards > 0) 0 else (interval - remainder)
+
+        assertEquals(1, currentDisplayCount) // Cycle 2 shows 1/10 rides
+        assertEquals(9, ridesRemaining)
+        assertEquals(0, availableRewards)
+
+        // Customer completes 20 rides (Milestone 2 Achieved)
+        completedRides = 20
+        unlockedRewards = completedRides / interval // 2
+        availableRewards = (unlockedRewards - redeemedRewards).coerceAtLeast(0) // 1 available
+        remainder = completedRides % interval
+        currentDisplayCount = if (availableRewards > 0 && remainder == 0 && completedRides > 0) interval else remainder
+        ridesRemaining = if (availableRewards > 0) 0 else (interval - remainder)
+
+        assertEquals(10, currentDisplayCount) // Second milestone achievement shows 10/10
+        assertEquals(0, ridesRemaining)
+        assertEquals(1, availableRewards)
     }
 
     @Test

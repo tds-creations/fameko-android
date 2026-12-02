@@ -212,7 +212,8 @@ fun ServiceSelectionSheet(
 
         if (milestoneProgress != null) {
             val total = if (milestoneProgress.milestoneInterval > 0) milestoneProgress.milestoneInterval else 10
-            val currentCompleted = milestoneProgress.completedRides % total
+            val remainder = milestoneProgress.completedRides % total
+            val currentCompleted = if (milestoneProgress.isRewardAvailable && remainder == 0 && milestoneProgress.completedRides > 0) total else remainder
             val progressFloat = (currentCompleted.toFloat() / total.toFloat()).coerceIn(0f, 1f)
 
             Surface(
@@ -248,14 +249,27 @@ fun ServiceSelectionSheet(
                         trackColor = Color(0xFFD1FAE5)
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (milestoneProgress.isRewardAvailable)
-                            "Your ${milestoneProgress.milestoneDiscountPercent}% milestone reward will automatically apply to your next ride!"
-                        else
-                            "${milestoneProgress.ridesRemaining} more ${if (milestoneProgress.ridesRemaining == 1) "ride" else "rides"} to unlock your ${milestoneProgress.milestoneDiscountPercent}% reward",
-                        fontSize = 11.sp,
-                        color = Color(0xFF047857)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (milestoneProgress.isRewardAvailable)
+                                "Your ${milestoneProgress.milestoneDiscountPercent}% reward applies to your next ride!"
+                            else
+                                "${milestoneProgress.ridesRemaining} more ${if (milestoneProgress.ridesRemaining == 1) "ride" else "rides"} to unlock your ${milestoneProgress.milestoneDiscountPercent}% reward",
+                            fontSize = 11.sp,
+                            color = Color(0xFF047857),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${milestoneProgress.completedRides} total rides",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF047857).copy(alpha = 0.8f)
+                        )
+                    }
                 }
             }
         }

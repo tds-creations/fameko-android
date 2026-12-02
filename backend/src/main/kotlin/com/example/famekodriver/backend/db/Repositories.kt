@@ -83,7 +83,7 @@ object DatabaseRepository {
                 return config
             }
         }
-        return PricingConfig(0.0, 0.0, 0.0, 0.0, 10, 20, true, 10, 1.0, 20.0, 15.0, 50.0, -50.0, 400.0, 15.0, 7.5, 7.5)
+        return PricingConfig(0.0, 0.0, 0.0, 0.0, 10, 10, true, 10, 1.0, 20.0, 15.0, 50.0, -50.0, 400.0, 15.0, 7.5, 7.5)
     }
 
     fun updatePricingConfig(
@@ -110,7 +110,7 @@ object DatabaseRepository {
     fun getCustomerMilestoneProgress(customerId: Int): com.example.famekodriver.core.domain.model.MilestoneProgressResponse {
         val config = getPricingConfig()
         val interval = if (config.milestoneInterval <= 0) 10 else config.milestoneInterval
-        val milestoneDiscount = if (config.milestoneDiscountPercent <= 0) 20 else config.milestoneDiscountPercent
+        val milestoneDiscount = if (config.milestoneDiscountPercent <= 0) 10 else config.milestoneDiscountPercent
 
         var completedRides = 0
         var unlockedRewards = 0

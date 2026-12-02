@@ -455,10 +455,10 @@ class CustomerMapViewModel(
                 .distinctBy { it.displayName }
 
             val config = pricingConfig
-            val baseFare = config?.baseFare ?: 7.5
-            val perKmRate = config?.perKmRate ?: 2.5
+            val baseFare = config?.baseFare ?: 5.0
+            val perKmRate = config?.perKmRate ?: 2.0
             val perMinRate = config?.perMinuteRate ?: 0.5
-            val minFare = config?.minFare ?: 12.0
+            val minFare = config?.minFare ?: 10.0
             val peakMult = config?.peakMultiplier ?: 1.0
 
             val items = allCandidates.mapNotNull { loc ->
@@ -1349,7 +1349,7 @@ class CustomerMapViewModel(
         val calculatedFare = pricingConfig?.let {
             val raw = it.baseFare + (distanceKm * it.perKmRate) + (durationMin * it.perMinuteRate)
             raw.coerceAtLeast(it.minFare)
-        } ?: 15.0
+        } ?: 0.0
 
         val eFare = if ((estimatedFare ?: 0.0) > 0.0) estimatedFare!! else calculatedFare
         
