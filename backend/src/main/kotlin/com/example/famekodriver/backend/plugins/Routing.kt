@@ -2043,7 +2043,7 @@ fun Application.configureRouting() {
                 val driverId = call.parameters["driverId"] ?: "0"
                 val deliveryId = call.parameters["deliveryId"] ?: "0"
                 
-                val hostHeader = call.request.headers["X-Forwarded-Host"] ?: call.request.headers["Host"] ?: "fameko-android-production-de51.up.railway.app"
+                val hostHeader = call.request.headers["X-Forwarded-Host"] ?: call.request.headers["Host"] ?: "fameko-android-production-5c4801df.up.railway.app"
                 val schemeHeader = call.request.headers["X-Forwarded-Proto"] ?: "https"
                 
                 val envBaseUrl = System.getenv("BASE_URL")?.trim()

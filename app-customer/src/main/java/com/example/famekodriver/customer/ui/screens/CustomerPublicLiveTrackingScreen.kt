@@ -344,7 +344,7 @@ fun CustomerPublicLiveTrackingScreen(
                             .clickable {
                                 val sendIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, "Track package live on Fameko: https://fameko-android-production-de51.up.railway.app/track")
+                                    putExtra(Intent.EXTRA_TEXT, "Track package live on Fameko: https://fameko-android-production-5c4801df.up.railway.app/track")
                                     type = "text/plain"
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Live ETA"))
@@ -776,7 +776,7 @@ fun CustomerPublicLiveTrackingScreen(
                     .height(68.dp)
                     .clickable {
                         val waIntent = Intent(Intent.ACTION_VIEW).apply {
-                            data = Uri.parse("https://api.whatsapp.com/send?text=" + Uri.encode("Track my package live: https://fameko-android-production-de51.up.railway.app/track"))
+                            data = Uri.parse("https://api.whatsapp.com/send?text=" + Uri.encode("Track my package live: https://fameko-android-production-5c4801df.up.railway.app/track"))
                         }
                         try {
                             context.startActivity(waIntent)
