@@ -236,46 +236,59 @@ fun AdminSupportChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Driver Profile Avatar
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFD1FAE5),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = driverInitials,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = FamekoGreen
-                                )
+                        // Support Profile Avatar with Online Badge
+                        Box {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFECFDF5),
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = null,
+                                        tint = Color(0xFF059669),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF10B981))
+                                    .align(Alignment.BottomEnd)
+                            )
                         }
 
                         Spacer(modifier = Modifier.width(10.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = currentDriverName,
+                                text = "Fameko Support",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = DarkText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "● ",
-                                    fontSize = 10.sp,
-                                    color = FamekoGreen,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Online",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF10B981),
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = "DISPATCH • SUPPORT CHANNEL",
-                                    fontSize = 11.sp,
-                                    color = FamekoGreen,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
+                                    text = "•",
+                                    fontSize = 12.sp,
+                                    color = SubtitleGray
+                                )
+                                Text(
+                                    text = "Help Center",
+                                    fontSize = 12.sp,
+                                    color = SubtitleGray,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -852,38 +865,29 @@ private fun AdminTypingIndicatorItem(userName: String) {
 // ---------------------------------------------------------------------------
 @Composable
 private fun AdminQuickRepliesBar(onSelectReply: (String) -> Unit) {
-    val quickReplies = listOf(
-        "⚡ How can we assist you?",
-        "Dispatch is monitoring your location",
-        "Emergency services notified",
-        "Please pull over safely",
-        "Trip issue resolved"
-    )
+    val quickReplies = listOf("Trip issue", "Payment & Fare", "Account & Docs", "Safety & SOS", "General Help")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        quickReplies.forEachIndexed { index, reply ->
-            val isHighlighted = index == 0
+        quickReplies.forEach { reply ->
             Surface(
-                shape = RoundedCornerShape(50),
-                color = if (isHighlighted) Color(0xFFE6F4ED) else Color(0xFFF8FAFC),
-                border = BorderStroke(
-                    1.dp,
-                    if (isHighlighted) Color(0xFF10B981) else Color(0xFFE2E8F0)
-                ),
-                modifier = Modifier.clickable { onSelectReply(reply) }
+                onClick = { onSelectReply(reply) },
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                shadowElevation = 0.5.dp
             ) {
                 Text(
                     text = reply,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     fontSize = 13.sp,
-                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isHighlighted) Color(0xFF047857) else Color(0xFF334155)
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF0F172A)
                 )
             }
         }
