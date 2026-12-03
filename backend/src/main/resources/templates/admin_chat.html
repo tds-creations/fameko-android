@@ -15,7 +15,6 @@
             --light-bg: #F8F9FA;
             --dark-text: #2D333A;
             --sidebar-width: 240px;
-            --sidebar-collapsed-width: 70px;
             --card-border: 1px solid #E9ECEF;
             --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             --sidebar-bg: #FFFFFF;
@@ -23,7 +22,6 @@
             --header-text: #1A202C;
             --border-color: #EDF2F7;
             --muted-text: #718096;
-            --table-header-bg: #F7FAFC;
         }
 
         [data-theme="dark"] {
@@ -35,7 +33,6 @@
             --border-color: #374151;
             --muted-text: #9CA3AF;
             --card-border: 1px solid #374151;
-            --table-header-bg: #1A202C;
         }
 
         body {
@@ -54,41 +51,41 @@
             flex: 1;
             display: flex;
             flex-direction: column;
-            padding: 24px 32px;
+            padding: 20px 28px;
             height: 100vh;
             overflow: hidden;
+            box-sizing: border-box;
         }
 
         .header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 24px;
+            margin-bottom: 18px;
             flex-shrink: 0;
         }
 
         .header-left h1 {
-            font-size: 1.4rem;
+            font-size: 1.35rem;
             font-weight: 700;
             margin: 0;
             color: var(--header-text);
         }
 
         .header-left p {
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             color: var(--muted-text);
-            margin: 4px 0 0 0;
+            margin: 3px 0 0 0;
         }
 
         .search-bar {
             background: var(--card-bg);
-            padding: 6px 16px;
+            padding: 6px 14px;
             border-radius: 20px;
             display: flex;
             align-items: center;
             border: 1px solid var(--border-color);
-            width: 300px;
-            transition: background 0.3s, border 0.3s;
+            width: 260px;
         }
 
         .search-bar input {
@@ -104,7 +101,7 @@
         .user-profile {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             background: var(--card-bg);
             padding: 4px 12px 4px 4px;
             border-radius: 20px;
@@ -112,16 +109,16 @@
         }
 
         .user-avatar {
-            width: 30px;
-            height: 30px;
+            width: 32px;
+            height: 32px;
             background: var(--primary-color);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 600;
+            font-weight: 700;
             color: white;
-            font-size: 0.8rem;
+            font-size: 0.85rem;
         }
 
         .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
@@ -133,153 +130,314 @@
             border-radius: 12px;
             overflow: hidden;
             border: var(--card-border);
-            margin-bottom: 20px;
             min-height: 0;
         }
 
-        /* Contacts List */
+        /* Contacts Sidebar */
         .chat-sidebar {
-            width: 320px;
+            width: 340px;
             border-right: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
             background: var(--card-bg);
+            flex-shrink: 0;
         }
-        .sidebar-header {
-            padding: 16px 20px;
-            border-bottom: 1px solid var(--border-color);
-            font-weight: 700;
-            font-size: 1rem;
+
+        .sidebar-tabs {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            color: var(--header-text);
+            border-bottom: 1px solid var(--border-color);
+            background: var(--light-bg);
         }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px 4px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-align: center;
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--muted-text);
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .tab-btn.active {
+            color: var(--primary-color);
+            border-bottom-color: var(--primary-color);
+            background: var(--card-bg);
+        }
+
         .search-box {
-            padding: 12px 16px;
+            padding: 10px 14px;
             border-bottom: 1px solid var(--border-color);
         }
+
         .search-box input {
             width: 100%;
-            padding: 8px 16px;
+            padding: 8px 14px;
             border-radius: 20px;
             border: 1px solid var(--border-color);
             background: var(--light-bg);
             color: var(--dark-text);
             outline: none;
-            font-size: 0.85rem;
+            font-size: 0.82rem;
+            box-sizing: border-box;
         }
+
         .contacts-list {
             flex: 1;
             overflow-y: auto;
         }
+
         .contact-item {
-            padding: 12px 20px;
+            padding: 12px 16px;
             display: flex;
             align-items: center;
             cursor: pointer;
-            transition: 0.2s;
+            transition: background 0.15s;
             border-bottom: 1px solid var(--border-color);
+            position: relative;
         }
+
         .contact-item:hover { background: var(--light-bg); }
+
         .contact-item.active {
-            background: var(--primary-light);
+            background: rgba(0, 78, 137, 0.08);
+            border-left: 4px solid var(--primary-color);
         }
-        .contact-item.active .contact-name,
-        .contact-item.active .contact-last-msg {
-            color: white;
+
+        .contact-img-wrap {
+            position: relative;
+            margin-right: 12px;
+            flex-shrink: 0;
         }
+
         .contact-img {
             width: 42px;
             height: 42px;
             border-radius: 50%;
             background: var(--border-color);
-            margin-right: 12px;
             object-fit: cover;
-            border: 2px solid transparent;
         }
-        .contact-item.active .contact-img {
-            border-color: rgba(255,255,255,0.3);
-        }
-        .contact-info { flex: 1; min-width: 0; }
-        .contact-name { font-weight: 600; font-size: 0.9rem; margin-bottom: 2px; color: var(--dark-text); }
-        .contact-last-msg { font-size: 0.75rem; color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-        /* Chat Area */
+        .online-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--secondary-color);
+            border-radius: 50%;
+            position: absolute;
+            bottom: 1px;
+            right: 1px;
+            border: 2px solid var(--card-bg);
+        }
+
+        .contact-info { flex: 1; min-width: 0; }
+
+        .contact-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2px;
+        }
+
+        .contact-name {
+            font-weight: 600;
+            font-size: 0.88rem;
+            color: var(--dark-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .contact-time {
+            font-size: 0.7rem;
+            color: var(--muted-text);
+        }
+
+        .contact-role-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 8px;
+            text-transform: uppercase;
+            margin-left: 4px;
+        }
+
+        .badge-driver { background: #ECFDF5; color: #059669; }
+        .badge-customer { background: #EFF6FF; color: #2563EB; }
+
+        .contact-bottom-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .contact-last-msg {
+            font-size: 0.76rem;
+            color: var(--muted-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 180px;
+        }
+
+        .unread-badge {
+            background: var(--secondary-color);
+            color: white;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 10px;
+            min-width: 16px;
+            text-align: center;
+        }
+
+        /* Main Chat Workspace */
         .chat-main {
             flex: 1;
             display: flex;
             flex-direction: column;
             background: var(--light-bg);
+            min-width: 0;
         }
+
         .chat-header {
-            padding: 12px 24px;
+            padding: 12px 20px;
             background: var(--card-bg);
             border-bottom: 1px solid var(--border-color);
             display: flex;
             align-items: center;
+            justify-content: space-between;
             flex-shrink: 0;
         }
+
+        .chat-header-user {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .chat-header-details h3 {
+            margin: 0;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--header-text);
+        }
+
+        .chat-header-details p {
+            margin: 2px 0 0 0;
+            font-size: 0.75rem;
+            color: var(--muted-text);
+        }
+
+        .chat-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .action-btn {
+            background: var(--light-bg);
+            border: 1px solid var(--border-color);
+            color: var(--dark-text);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            transition: var(--transition);
+        }
+
+        .action-btn:hover {
+            background: var(--border-color);
+        }
+
         .messages-container {
             flex: 1;
-            padding: 24px;
+            padding: 20px;
             overflow-y: auto;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
         }
+
+        .message-row {
+            display: flex;
+            margin-bottom: 4px;
+        }
+
+        .message-row.received { justify-content: flex-start; }
+        .message-row.sent { justify-content: flex-end; }
+
         .message {
-            max-width: 70%;
-            padding: 10px 16px;
-            border-radius: 12px;
-            font-size: 0.9rem;
-            line-height: 1.5;
-            position: relative;
+            max-width: 65%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            font-size: 0.88rem;
+            line-height: 1.45;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
         }
+
         .message.received {
-            align-self: flex-start;
             background: var(--card-bg);
             color: var(--dark-text);
             border: var(--card-border);
-            border-bottom-left-radius: 4px;
+            border-top-left-radius: 4px;
         }
+
         .message.sent {
-            align-self: flex-end;
             background: var(--primary-color);
             color: white;
-            border-bottom-right-radius: 4px;
+            border-top-right-radius: 4px;
         }
-        .message-time {
+
+        .message-meta {
             font-size: 0.65rem;
             margin-top: 4px;
-            opacity: 0.7;
-            text-align: right;
+            opacity: 0.75;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 4px;
         }
 
         .chat-input-area {
-            padding: 16px 24px;
+            padding: 14px 20px;
             background: var(--card-bg);
             border-top: 1px solid var(--border-color);
             display: flex;
-            gap: 12px;
-            align-items: center;
+            gap: 10px;
+            align-items: flex-end;
             flex-shrink: 0;
         }
-        .chat-input-area input {
+
+        .chat-input-area textarea {
             flex: 1;
-            padding: 10px 20px;
-            border-radius: 25px;
+            padding: 10px 16px;
+            border-radius: 20px;
             border: 1px solid var(--border-color);
             background: var(--light-bg);
             color: var(--dark-text);
             outline: none;
-            font-size: 0.9rem;
+            font-size: 0.88rem;
+            font-family: inherit;
+            resize: none;
+            max-height: 100px;
+            box-sizing: border-box;
         }
+
         .send-btn {
             background: var(--primary-color);
             color: white;
-            width: 40px;
-            height: 40px;
+            width: 42px;
+            height: 42px;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -287,8 +445,10 @@
             cursor: pointer;
             border: none;
             transition: var(--transition);
+            flex-shrink: 0;
         }
-        .send-btn:hover { transform: scale(1.05); background: var(--primary-light); }
+
+        .send-btn:hover { background: var(--primary-light); transform: scale(1.05); }
 
         .empty-state {
             display: flex;
@@ -297,9 +457,33 @@
             justify-content: center;
             height: 100%;
             color: var(--muted-text);
+            padding: 20px;
+            text-align: center;
         }
-        .empty-state i { font-size: 3.5rem; margin-bottom: 16px; opacity: 0.3; }
-        .empty-state p { font-weight: 500; }
+
+        .empty-state i { font-size: 3rem; margin-bottom: 14px; opacity: 0.35; color: var(--primary-color); }
+        .empty-state h3 { font-size: 1.1rem; margin: 0 0 6px 0; color: var(--header-text); }
+        .empty-state p { font-size: 0.85rem; margin: 0; max-width: 320px; }
+
+        .mobile-back-btn {
+            display: none;
+            background: none;
+            border: none;
+            font-size: 1.1rem;
+            color: var(--dark-text);
+            cursor: pointer;
+            margin-right: 8px;
+        }
+
+        /* Responsive Mobile Behavior */
+        @media (max-width: 850px) {
+            .main-content { padding: 12px; }
+            .chat-sidebar { width: 100%; }
+            .chat-main { display: none; }
+            .chat-container.show-chat .chat-sidebar { display: none; }
+            .chat-container.show-chat .chat-main { display: flex; width: 100%; }
+            .mobile-back-btn { display: inline-block; }
+        }
     </style>
     <script>
         const savedTheme = localStorage.getItem('theme') || 'light';
@@ -313,65 +497,81 @@
         <div class="header">
             <div class="header-left">
                 <h1>Support Chat</h1>
-                <p>Real-time driver assistance</p>
+                <p>Real-time driver & customer assistance portal</p>
             </div>
 
-            <div style="display: flex; gap: 20px; align-items: center;">
+            <div style="display: flex; gap: 16px; align-items: center;">
                 <div class="search-bar">
                     <i class="fas fa-search" style="color: #adb5bd"></i>
-                    <input type="text" placeholder="Search messages..." aria-label="Search">
+                    <input type="text" id="globalSearchInput" placeholder="Search conversations..." oninput="handleSearch(this.value)">
                 </div>
 
                 <div class="user-profile">
                     <div class="user-avatar" th:text="${not #strings.isEmpty(admin.username) ? #strings.substring(admin.username, 0, 1) : 'A'}">A</div>
                     <div style="display:flex; flex-direction:column">
                         <span class="user-name" th:text="${admin.username}">Administrator</span>
-                        <span style="font-size:0.7rem; color:#6c757d; font-weight:700" th:text="${admin.role + (admin.region != null ? ' - ' + admin.region : '')}">SUPERADMIN</span>
+                        <span style="font-size:0.68rem; color:#6c757d; font-weight:700" th:text="${admin.role + (admin.region != null ? ' - ' + admin.region : '')}">SUPERADMIN</span>
                     </div>
-                    <i class="fas fa-chevron-down" style="font-size: 0.7rem; color: #adb5bd"></i>
                 </div>
             </div>
         </div>
 
-        <div class="chat-container">
+        <div class="chat-container" id="chatContainer">
             <!-- Sidebar -->
             <div class="chat-sidebar">
-                <div class="sidebar-header">
-                    <span>Conversations</span>
-                    <i class="fas fa-sync-alt" onclick="loadContacts()" style="cursor:pointer; font-size: 0.9rem; opacity: 0.6"></i>
+                <div class="sidebar-tabs">
+                    <button class="tab-btn active" id="tabActive" onclick="switchTab('active')">Active</button>
+                    <button class="tab-btn" id="tabAll" onclick="switchTab('all')">All History</button>
+                    <button class="tab-btn" id="tabDirectory" onclick="switchTab('directory')">Directory</button>
                 </div>
                 <div class="search-box">
-                    <input type="text" placeholder="Search drivers...">
+                    <input type="text" id="sidebarSearch" placeholder="Search drivers, customers..." oninput="handleSearch(this.value)">
                 </div>
                 <div class="contacts-list" id="contactsList">
-                    <!-- Contacts will be loaded here -->
-                    <div style="padding: 20px; text-align: center; color: var(--muted-text)">Loading drivers...</div>
+                    <div style="padding: 20px; text-align: center; color: var(--muted-text)">Loading support chats...</div>
                 </div>
             </div>
 
-            <!-- Main Chat -->
+            <!-- Main Chat Panel -->
             <div class="chat-main">
-                <div id="chatWindow" style="display: none; flex-direction: column; height: 100%">
+                <div id="chatWindow" style="display: none; flex-direction: column; height: 100%;">
                     <div class="chat-header">
-                        <img id="activeContactImg" src="" class="contact-img" alt="">
-                        <div>
-                            <div id="activeContactName" class="contact-name">Select a driver</div>
-                            <div id="activeContactStatus" style="font-size: 0.75rem; color: var(--secondary-color)">Online</div>
+                        <div class="chat-header-user">
+                            <button class="mobile-back-btn" onclick="showSidebarMobile()"><i class="fas fa-arrow-left"></i></button>
+                            <div class="contact-img-wrap">
+                                <img id="activeContactImg" src="" class="contact-img" alt="Avatar">
+                                <div class="online-dot" id="activeOnlineDot"></div>
+                            </div>
+                            <div class="chat-header-details">
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <h3 id="activeContactName">Select User</h3>
+                                    <span id="activeRoleBadge" class="contact-role-badge badge-driver">DRIVER</span>
+                                </div>
+                                <p id="activeContactDetails">Loading profile...</p>
+                            </div>
+                        </div>
+                        <div class="chat-header-actions">
+                            <a id="activePhoneBtn" href="#" class="action-btn"><i class="fas fa-phone"></i> Call</a>
+                            <button class="action-btn" onclick="markAsResolved()"><i class="fas fa-check-circle"></i> Resolved</button>
                         </div>
                     </div>
+
                     <div class="messages-container" id="messagesContainer">
-                        <!-- Messages will be loaded here -->
+                        <!-- Messages dynamically rendered here -->
                     </div>
-                    <form class="chat-input-area" id="chatForm">
-                        <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off">
-                        <button type="submit" class="send-btn">
+
+                    <form class="chat-input-area" id="chatForm" onsubmit="handleSendSubmit(event)">
+                        <textarea id="messageInput" placeholder="Type response... (Press Enter to send, Shift+Enter for new line)" rows="1" onkeydown="handleKeyDown(event)"></textarea>
+                        <button type="submit" class="send-btn" id="sendBtn">
                             <i class="fas fa-paper-plane"></i>
                         </button>
                     </form>
                 </div>
+
                 <div id="emptyState" class="empty-state">
-                    <i class="fas fa-comments"></i>
-                    <p>Select a driver to start chatting</p>
+                    <i class="fas fa-headset"></i>
+                    <h3>Fameko Live Support Workspace</h3>
+                    <p>Select an active support session from the list or search the directory to initiate assistance.</p>
                 </div>
             </div>
         </div>
@@ -380,88 +580,229 @@
     <div th:replace="~{admin_sos_notifier :: sos_notifier}"></div>
 
     <script th:inline="javascript">
-        const adminId = [[${admin.username}]];
+        const adminUsername = [[${admin.username}]];
         let activeConversationId = null;
+        let activeUserObject = null;
+        let currentTab = 'active';
+        let searchQuery = '';
         let ws = null;
 
         function connectWebSocket() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            ws = new WebSocket(`${protocol}//${window.location.host}/ws/ADMIN_${adminId}`);
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws/ADMIN_${adminUsername}`);
 
-            ws.onopen = () => console.log("WebSocket connected");
+            ws.onopen = () => console.log("Support Chat WS: Connected");
             ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                if (data.type === "NEW_MESSAGE") {
-                    const msg = JSON.parse(data.payload);
-                    if (msg.conversationId === activeConversationId) {
-                        appendMessage(msg);
-                        scrollToBottom();
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === "NEW_MESSAGE") {
+                        const msg = typeof data.payload === 'string' ? JSON.parse(data.payload) : data.payload;
+                        if (msg.conversationId === activeConversationId) {
+                            appendMessage(msg);
+                            scrollToBottom();
+                        }
+                        loadConversations();
                     }
-                    loadContacts();
+                } catch (e) {
+                    console.error("WS Parse Error", e);
                 }
             };
-            ws.onclose = () => setTimeout(connectWebSocket, 5000);
+            ws.onclose = () => {
+                console.log("WS Disconnected. Reconnecting in 5s...");
+                setTimeout(connectWebSocket, 5000);
+            };
         }
 
-        async function loadContacts() {
-            const response = await fetch('/admin/active-support');
-            const drivers = await response.json();
-            const list = document.getElementById('contactsList');
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            if (tab === 'active') document.getElementById('tabActive').classList.add('active');
+            if (tab === 'all') document.getElementById('tabAll').classList.add('active');
+            if (tab === 'directory') document.getElementById('tabDirectory').classList.add('active');
 
-            if (drivers.length === 0) {
-                list.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--muted-text)">No active support chats</div>';
-                return;
+            if (tab === 'directory') {
+                loadDirectory();
+            } else {
+                loadConversations();
             }
-
-            list.innerHTML = drivers.map(d => `
-                <div class="contact-item ${activeConversationId === d.conversationId ? 'active' : ''}"
-                     onclick="selectDriver(${d.conversationId}, '${d.name}', '${d.profilePic}')">
-                    <img src="${d.profilePic || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(d.name) + '&background=004E89&color=fff'}" class="contact-img">
-                    <div class="contact-info">
-                        <div class="contact-name">${d.name}</div>
-                        <div class="contact-last-msg">Active support session</div>
-                    </div>
-                </div>
-            `).join('');
         }
 
-        async function selectDriver(convId, name, pic) {
-            activeConversationId = convId;
+        function handleSearch(val) {
+            searchQuery = val.trim();
+            document.getElementById('sidebarSearch').value = searchQuery;
+            document.getElementById('globalSearchInput').value = searchQuery;
+
+            if (currentTab === 'directory') {
+                loadDirectory();
+            } else {
+                loadConversations();
+            }
+        }
+
+        async function loadConversations() {
+            try {
+                const url = `/admin/support/conversations?status=${currentTab}&q=${encodeURIComponent(searchQuery)}`;
+                const response = await fetch(url);
+                const conversations = await response.json();
+                const list = document.getElementById('contactsList');
+
+                if (!conversations || conversations.length === 0) {
+                    list.innerHTML = `
+                        <div style="padding: 24px 16px; text-align: center; color: var(--muted-text);">
+                            <i class="fas fa-inbox" style="font-size: 1.8rem; opacity:0.4; margin-bottom: 8px;"></i>
+                            <p style="font-size:0.85rem; margin:0;">No ${currentTab} support chats found</p>
+                            <a onclick="switchTab('directory')" style="font-size:0.8rem; color:var(--primary-color); cursor:pointer; font-weight:600; text-decoration:underline; display:inline-block; margin-top:6px;">Browse User Directory</a>
+                        </div>
+                    `;
+                    return;
+                }
+
+                list.innerHTML = conversations.map(c => {
+                    const isDriver = c.userType === 'DRIVER';
+                    const roleBadgeClass = isDriver ? 'badge-driver' : 'badge-customer';
+                    const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=${isDriver ? '004E89' : '28A745'}&color=fff`;
+                    const avatar = c.profilePic || defaultAvatar;
+                    const timeStr = formatTimestamp(c.lastMessageTime);
+
+                    return `
+                        <div class="contact-item ${activeConversationId === c.conversationId ? 'active' : ''}"
+                             onclick="selectUser(${JSON.stringify(c).replace(/"/g, '&quot;')})">
+                            <div class="contact-img-wrap">
+                                <img src="${avatar}" class="contact-img" alt="">
+                                ${c.isOnline ? '<div class="online-dot"></div>' : ''}
+                            </div>
+                            <div class="contact-info">
+                                <div class="contact-top-row">
+                                    <div class="contact-name">
+                                        ${escapeHtml(c.name)}
+                                        <span class="contact-role-badge ${roleBadgeClass}">${c.userType}</span>
+                                    </div>
+                                    <span class="contact-time">${timeStr}</span>
+                                </div>
+                                <div class="contact-bottom-row">
+                                    <div class="contact-last-msg">${escapeHtml(c.lastMessage || 'No messages yet')}</div>
+                                    ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error("Error loading conversations", e);
+            }
+        }
+
+        async function loadDirectory() {
+            try {
+                const url = `/admin/support/directory?q=${encodeURIComponent(searchQuery)}`;
+                const response = await fetch(url);
+                const users = await response.json();
+                const list = document.getElementById('contactsList');
+
+                if (!users || users.length === 0) {
+                    list.innerHTML = `
+                        <div style="padding: 24px; text-align: center; color: var(--muted-text);">
+                            <p style="font-size:0.85rem; margin:0;">No matching users found in directory</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                list.innerHTML = users.map(u => {
+                    const isDriver = u.userType === 'DRIVER';
+                    const roleBadgeClass = isDriver ? 'badge-driver' : 'badge-customer';
+                    const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=${isDriver ? '004E89' : '28A745'}&color=fff`;
+                    const avatar = u.profilePic || defaultAvatar;
+
+                    return `
+                        <div class="contact-item ${activeConversationId === u.conversationId ? 'active' : ''}"
+                             onclick="selectUser(${JSON.stringify(u).replace(/"/g, '&quot;')})">
+                            <div class="contact-img-wrap">
+                                <img src="${avatar}" class="contact-img" alt="">
+                                ${u.isOnline ? '<div class="online-dot"></div>' : ''}
+                            </div>
+                            <div class="contact-info">
+                                <div class="contact-top-row">
+                                    <div class="contact-name">
+                                        ${escapeHtml(u.name)}
+                                        <span class="contact-role-badge ${roleBadgeClass}">${u.userType}</span>
+                                    </div>
+                                </div>
+                                <div class="contact-bottom-row">
+                                    <div class="contact-last-msg">${escapeHtml(u.phone)} • ${isDriver ? escapeHtml(u.vehicleNumber || 'Driver') : 'Customer'}</div>
+                                    <span style="font-size:0.7rem; color:var(--primary-color); font-weight:600;"><i class="fas fa-comment-medical"></i> Chat</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error("Error loading directory", e);
+            }
+        }
+
+        async function selectUser(u) {
+            activeUserObject = u;
+            activeConversationId = u.conversationId;
+
             document.getElementById('emptyState').style.display = 'none';
             document.getElementById('chatWindow').style.display = 'flex';
-            document.getElementById('activeContactName').innerText = name;
-            document.getElementById('activeContactImg').src = pic || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=004E89&color=fff`;
+            document.getElementById('chatContainer').classList.add('show-chat');
 
-            document.querySelectorAll('.contact-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('activeContactName').innerText = u.name;
+            document.getElementById('activeRoleBadge').innerText = u.userType;
+            document.getElementById('activeRoleBadge').className = `contact-role-badge ${u.userType === 'DRIVER' ? 'badge-driver' : 'badge-customer'}`;
 
-            const items = document.querySelectorAll('.contact-item');
-            items.forEach(item => {
-                if (item.getAttribute('onclick').includes(convId)) {
-                    item.classList.add('active');
-                }
-            });
+            const detailsText = `${u.phone || 'No phone'} ${u.vehicleNumber ? ' • Plate: ' + u.vehicleNumber : ''} ${u.email ? ' • ' + u.email : ''}`;
+            document.getElementById('activeContactDetails').innerText = detailsText;
 
-            const response = await fetch(`/chat/history/${convId}`);
+            const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=${u.userType === 'DRIVER' ? '004E89' : '28A745'}&color=fff`;
+            document.getElementById('activeContactImg').src = u.profilePic || defaultAvatar;
+
+            document.getElementById('activePhoneBtn').href = u.phone ? `tel:${u.phone}` : '#';
+
+            // Mark conversation read on backend
+            fetch(`/chat/read/${activeConversationId}`, { method: 'POST' }).catch(_ => {});
+
+            // Highlight item
+            if (currentTab === 'directory') loadDirectory(); else loadConversations();
+
+            // Fetch History
+            const response = await fetch(`/chat/history/${activeConversationId}`);
             const messages = await response.json();
             const container = document.getElementById('messagesContainer');
             container.innerHTML = '';
-            messages.forEach(appendMessage);
+
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; color: var(--muted-text); margin-top: 40px;">
+                        <p style="font-size:0.85rem;">This is the start of support conversation with <b>${escapeHtml(u.name)}</b>.</p>
+                    </div>
+                `;
+            } else {
+                messages.forEach(appendMessage);
+            }
             scrollToBottom();
         }
 
         function appendMessage(msg) {
             const container = document.getElementById('messagesContainer');
-            const div = document.createElement('div');
-            const isMe = msg.senderType === 'admin';
-            div.className = `message ${isMe ? 'sent' : 'received'}`;
+            const row = document.createElement('div');
+            const isMe = msg.senderType === 'admin' || msg.senderType === 'support';
+            row.className = `message-row ${isMe ? 'sent' : 'received'}`;
 
-            const time = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const time = formatTimestamp(msg.createdAt);
 
-            div.innerHTML = `
-                <div>${msg.body}</div>
-                <div class="message-time">${time}</div>
+            row.innerHTML = `
+                <div class="message ${isMe ? 'sent' : 'received'}">
+                    <div>${escapeHtml(msg.body)}</div>
+                    <div class="message-meta">
+                        <span>${time}</span>
+                        ${isMe ? '<i class="fas fa-check-double" style="font-size: 0.65rem;"></i>' : ''}
+                    </div>
+                </div>
             `;
-            container.appendChild(div);
+            container.appendChild(row);
         }
 
         function scrollToBottom() {
@@ -469,8 +810,15 @@
             container.scrollTop = container.scrollHeight;
         }
 
-        document.getElementById('chatForm').onsubmit = async (e) => {
-            e.preventDefault();
+        function handleKeyDown(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSendSubmit(e);
+            }
+        }
+
+        async function handleSendSubmit(e) {
+            if (e) e.preventDefault();
             const input = document.getElementById('messageInput');
             const body = input.value.trim();
             if (!body || !activeConversationId) return;
@@ -484,22 +832,71 @@
                 read: false
             };
 
-            const response = await fetch('/chat/send', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(msg)
-            });
+            input.value = '';
 
-            if (response.ok) {
-                const savedMsg = await response.json();
-                appendMessage(savedMsg);
-                input.value = '';
-                scrollToBottom();
+            try {
+                const response = await fetch('/chat/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(msg)
+                });
+
+                if (response.ok) {
+                    const savedMsg = await response.json();
+                    appendMessage(savedMsg);
+                    scrollToBottom();
+                    if (currentTab !== 'directory') loadConversations();
+                } else {
+                    alert("Failed to send message. Please check connection.");
+                }
+            } catch (err) {
+                console.error("Failed to send message", err);
             }
-        };
+        }
+
+        async function markAsResolved() {
+            if (!activeConversationId) return;
+            if (confirm("Mark this support session as resolved?")) {
+                const msg = {
+                    conversationId: activeConversationId,
+                    senderType: 'admin',
+                    senderId: 1,
+                    body: "This support inquiry has been marked as resolved by Fameko Support Admin.",
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                await fetch('/chat/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(msg)
+                });
+                alert("Conversation resolved.");
+                loadConversations();
+            }
+        }
+
+        function showSidebarMobile() {
+            document.getElementById('chatContainer').classList.remove('show-chat');
+        }
+
+        function formatTimestamp(ts) {
+            if (!ts) return "Just now";
+            try {
+                const date = new Date(ts);
+                if (isNaN(date.getTime())) return "Just now";
+                return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch (_) {
+                return "Just now";
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
 
         window.onload = () => {
-            loadContacts();
+            loadConversations();
             connectWebSocket();
         };
     </script>

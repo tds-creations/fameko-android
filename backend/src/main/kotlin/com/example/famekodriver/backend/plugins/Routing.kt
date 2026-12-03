@@ -687,23 +687,23 @@ fun Application.configureRouting() {
                 }
 
                 get("/active-support") {
-                    val allConvIds = RedisManager.getActiveConversationIds()
-                    val supportConvIds = allConvIds.filter { it >= 1000000 }
-                    
-                    val driversWithActiveChat = supportConvIds.mapNotNull { convId ->
-                        val driverId = convId - 1000000
-                        val driver = DatabaseRepository.getDriverProfile(driverId)
-                        if (driver != null) {
-                            mapOf(
-                                "driverId" to driverId,
-                                "name" to (driver["name"] ?: "Driver $driverId"),
-                                "phone" to (driver["phone"] ?: ""),
-                                "profilePic" to (driver["profilePicture"] ?: ""),
-                                "conversationId" to convId
-                            )
-                        } else null
-                    }
-                    call.respond(driversWithActiveChat)
+                    val status = call.request.queryParameters["status"]
+                    val q = call.request.queryParameters["q"]
+                    val conversations = DatabaseRepository.getSupportConversations(status, q)
+                    call.respond(conversations)
+                }
+
+                get("/support/conversations") {
+                    val status = call.request.queryParameters["status"]
+                    val q = call.request.queryParameters["q"]
+                    val conversations = DatabaseRepository.getSupportConversations(status, q)
+                    call.respond(conversations)
+                }
+
+                get("/support/directory") {
+                    val q = call.request.queryParameters["q"] ?: ""
+                    val directory = DatabaseRepository.searchDirectoryUsers(q)
+                    call.respond(directory)
                 }
 
                 get("/support") {
@@ -2093,13 +2093,8 @@ fun Application.configureRouting() {
         route("/chat") {
             post("/send") {
                 val msg = call.receive<Message>()
-                val savedMsg = msg.copy(
-                    id = (System.currentTimeMillis() % 1000000).toInt(), // Temp ID
-                    createdAt = java.time.Instant.now().toString()
-                )
-                
-                // Store in Redis instead of Postgres
-                RedisManager.saveChatMessage(savedMsg.conversationId, com.google.gson.Gson().toJson(savedMsg))
+                // Store in PostgreSQL database and Redis
+                val savedMsg = DatabaseRepository.saveChatMessage(msg)
                 
                 // 1. Find recipient
                 if (savedMsg.conversationId >= 1000000) {
@@ -2135,10 +2130,15 @@ fun Application.configureRouting() {
 
             get("/history/{convId}") {
                 val convId = call.parameters["convId"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-                val jsonList = RedisManager.getChatHistory(convId)
-                val gson = com.google.gson.Gson()
-                val list = jsonList.map { gson.fromJson(it, Message::class.java) }
+                DatabaseRepository.markConversationAsRead(convId)
+                val list = DatabaseRepository.getChatHistory(convId)
                 call.respond(list)
+            }
+
+            post("/read/{convId}") {
+                val convId = call.parameters["convId"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                DatabaseRepository.markConversationAsRead(convId)
+                call.respond(mapOf("success" to true))
             }
         }
     }

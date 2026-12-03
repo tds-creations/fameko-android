@@ -272,7 +272,8 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 is Screen.SupportChat -> {
-                    SupportChatScreen(
+                    com.example.famekodriver.core.ui.screens.FamekoSupportScreen(
+                        userType = "driver",
                         onBack = { currentScreen = Screen.Menu }
                     )
                 }

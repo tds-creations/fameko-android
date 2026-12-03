@@ -3717,6 +3717,328 @@ object DatabaseRepository {
         }
         return null
     }
+
+    fun saveChatMessage(msg: Message): Message {
+        var savedId = msg.id
+        var createdAtStr = msg.createdAt
+        if (createdAtStr.isBlank()) {
+            createdAtStr = java.time.Instant.now().toString()
+        }
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    INSERT INTO chat_messages (conversation_id, sender_type, sender_id, body, is_read, created_at)
+                    VALUES (?, ?, ?, ?, ?, COALESCE(?::timestamp, CURRENT_TIMESTAMP))
+                    RETURNING id, created_at
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql).apply {
+                    setInt(1, msg.conversationId)
+                    setString(2, msg.senderType)
+                    setInt(3, msg.senderId)
+                    setString(4, msg.body)
+                    setBoolean(5, msg.read)
+                    setString(6, createdAtStr)
+                }
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    savedId = rs.getInt("id")
+                    val ts = rs.getTimestamp("created_at")
+                    if (ts != null) {
+                        createdAtStr = ts.toInstant().toString()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Save Chat Message Error: ${e.message}")
+        }
+
+        val result = msg.copy(id = savedId, createdAt = createdAtStr)
+        try {
+            RedisManager.saveChatMessage(msg.conversationId, com.google.gson.Gson().toJson(result))
+        } catch (e: Exception) {
+            println("Redis Save Chat Message Error: ${e.message}")
+        }
+        return result
+    }
+
+    fun getChatHistory(convId: Int): List<Message> {
+        val messages = mutableListOf<Message>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT id, conversation_id, sender_type, sender_id, body, is_read, created_at
+                    FROM chat_messages
+                    WHERE conversation_id = ?
+                    ORDER BY id ASC
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql).apply { setInt(1, convId) }
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    val ts = rs.getTimestamp("created_at")
+                    messages.add(
+                        Message(
+                            id = rs.getInt("id"),
+                            conversationId = rs.getInt("conversation_id"),
+                            senderType = rs.getString("sender_type") ?: "user",
+                            senderId = rs.getInt("sender_id"),
+                            body = rs.getString("body") ?: "",
+                            createdAt = ts?.toInstant()?.toString() ?: "",
+                            read = rs.getBoolean("is_read")
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get Chat History Error: ${e.message}")
+        }
+
+        if (messages.isNotEmpty()) {
+            return messages
+        }
+
+        return try {
+            val jsonList = RedisManager.getChatHistory(convId)
+            val gson = com.google.gson.Gson()
+            jsonList.map { gson.fromJson(it, Message::class.java) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getSupportConversations(statusFilter: String? = null, searchQuery: String? = null): List<Map<String, Any>> {
+        val conversations = mutableListOf<Map<String, Any>>()
+        val convIdsSeen = mutableSetOf<Int>()
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT c.conversation_id, c.body, c.sender_type, c.created_at,
+                        (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.conversation_id AND m.is_read = false AND m.sender_type NOT IN ('admin', 'support')) as unread_count
+                    FROM chat_messages c
+                    JOIN (
+                        SELECT conversation_id, MAX(id) as max_id
+                        FROM chat_messages
+                        WHERE conversation_id >= 1000000
+                        GROUP BY conversation_id
+                    ) latest ON c.conversation_id = latest.conversation_id AND c.id = latest.max_id
+                    ORDER BY c.created_at DESC
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql)
+                val rs = stmt.executeQuery()
+
+                while (rs.next()) {
+                    val convId = rs.getInt("conversation_id")
+                    convIdsSeen.add(convId)
+                    val lastMsg = rs.getString("body") ?: ""
+                    val lastSenderType = rs.getString("sender_type") ?: ""
+                    val lastMsgTime = rs.getTimestamp("created_at")?.toInstant()?.toString() ?: ""
+                    val unreadCount = rs.getInt("unread_count")
+
+                    val convMap = buildConversationMap(conn, convId, lastMsg, lastSenderType, lastMsgTime, unreadCount)
+                    if (convMap != null) {
+                        conversations.add(convMap)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get Support Conversations Error: ${e.message}")
+        }
+
+        try {
+            val redisConvIds = RedisManager.getActiveConversationIds().filter { it >= 1000000 }
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                for (convId in redisConvIds) {
+                    if (convId !in convIdsSeen) {
+                        convIdsSeen.add(convId)
+                        val history = RedisManager.getChatHistory(convId)
+                        val lastMsgObj = history.lastOrNull()?.let {
+                            try { com.google.gson.Gson().fromJson(it, Message::class.java) } catch (_: Exception) { null }
+                        }
+                        val lastMsg = lastMsgObj?.body ?: "Active support session"
+                        val lastSenderType = lastMsgObj?.senderType ?: "user"
+                        val lastMsgTime = lastMsgObj?.createdAt ?: java.time.Instant.now().toString()
+                        val unreadCount = 0
+
+                        val convMap = buildConversationMap(conn, convId, lastMsg, lastSenderType, lastMsgTime, unreadCount)
+                        if (convMap != null) {
+                            conversations.add(convMap)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("Redis Active Conversations Fallback Error: ${e.message}")
+        }
+
+        var filtered = conversations.toList()
+        if (!statusFilter.isNullOrBlank()) {
+            filtered = when (statusFilter.lowercase()) {
+                "unread" -> filtered.filter { (it["unreadCount"] as? Int ?: 0) > 0 }
+                "active" -> filtered.filter { (it["unreadCount"] as? Int ?: 0) > 0 || (it["lastSenderType"] as? String) !in listOf("admin", "support") }
+                "resolved" -> filtered.filter { (it["unreadCount"] as? Int ?: 0) == 0 && (it["lastSenderType"] as? String) in listOf("admin", "support") }
+                else -> filtered
+            }
+        }
+
+        if (!searchQuery.isNullOrBlank()) {
+            val q = searchQuery.trim().lowercase()
+            filtered = filtered.filter { conv ->
+                val name = (conv["name"] as? String ?: "").lowercase()
+                val phone = (conv["phone"] as? String ?: "").lowercase()
+                val email = (conv["email"] as? String ?: "").lowercase()
+                val vehicle = (conv["vehicleNumber"] as? String ?: "").lowercase()
+                val msg = (conv["lastMessage"] as? String ?: "").lowercase()
+                name.contains(q) || phone.contains(q) || email.contains(q) || vehicle.contains(q) || msg.contains(q)
+            }
+        }
+
+        return filtered
+    }
+
+    private fun buildConversationMap(
+        conn: Connection,
+        convId: Int,
+        lastMsg: String,
+        lastSenderType: String,
+        lastMsgTime: String,
+        unreadCount: Int
+    ): Map<String, Any>? {
+        return if (convId >= 2000000) {
+            val customerId = convId - 2000000
+            val stmt = conn.prepareStatement("SELECT id, name, phone, email, profile_picture FROM customers WHERE id = ?")
+            stmt.setInt(1, customerId)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                mapOf(
+                    "conversationId" to convId,
+                    "userId" to customerId,
+                    "userType" to "CUSTOMER",
+                    "name" to (rs.getString("name") ?: "Customer $customerId"),
+                    "phone" to (rs.getString("phone") ?: ""),
+                    "email" to (rs.getString("email") ?: ""),
+                    "profilePic" to (rs.getString("profile_picture") ?: ""),
+                    "vehicleNumber" to "",
+                    "isOnline" to true,
+                    "lastMessage" to lastMsg,
+                    "lastSenderType" to lastSenderType,
+                    "lastMessageTime" to lastMsgTime,
+                    "unreadCount" to unreadCount
+                )
+            } else null
+        } else {
+            val driverId = convId - 1000000
+            val stmt = conn.prepareStatement("SELECT id, full_name, phone, email, profile_picture, vehicle_number, vehicle_type, is_online, status FROM drivers WHERE id = ?")
+            stmt.setInt(1, driverId)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                mapOf(
+                    "conversationId" to convId,
+                    "userId" to driverId,
+                    "userType" to "DRIVER",
+                    "name" to (rs.getString("full_name") ?: "Driver $driverId"),
+                    "phone" to (rs.getString("phone") ?: ""),
+                    "email" to (rs.getString("email") ?: ""),
+                    "profilePic" to (rs.getString("profile_picture") ?: ""),
+                    "vehicleNumber" to (rs.getString("vehicle_number") ?: ""),
+                    "vehicleType" to (rs.getString("vehicle_type") ?: ""),
+                    "isOnline" to rs.getBoolean("is_online"),
+                    "status" to (rs.getString("status") ?: "APPROVED"),
+                    "lastMessage" to lastMsg,
+                    "lastSenderType" to lastSenderType,
+                    "lastMessageTime" to lastMsgTime,
+                    "unreadCount" to unreadCount
+                )
+            } else null
+        }
+    }
+
+    fun searchDirectoryUsers(query: String): List<Map<String, Any>> {
+        val results = mutableListOf<Map<String, Any>>()
+        val q = "%${query.trim().lowercase()}%"
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val driverSql = """
+                    SELECT id, full_name, phone, email, profile_picture, vehicle_number, vehicle_type, is_online, status
+                    FROM drivers
+                    WHERE LOWER(full_name) LIKE ? OR phone LIKE ? OR LOWER(email) LIKE ? OR LOWER(COALESCE(vehicle_number, '')) LIKE ?
+                    ORDER BY id DESC LIMIT 20
+                """.trimIndent()
+                val stmtD = conn.prepareStatement(driverSql).apply {
+                    setString(1, q)
+                    setString(2, q)
+                    setString(3, q)
+                    setString(4, q)
+                }
+                val rsD = stmtD.executeQuery()
+                while (rsD.next()) {
+                    val dId = rsD.getInt("id")
+                    results.add(
+                        mapOf(
+                            "conversationId" to (1000000 + dId),
+                            "userId" to dId,
+                            "userType" to "DRIVER",
+                            "name" to (rsD.getString("full_name") ?: "Driver $dId"),
+                            "phone" to (rsD.getString("phone") ?: ""),
+                            "email" to (rsD.getString("email") ?: ""),
+                            "profilePic" to (rsD.getString("profile_picture") ?: ""),
+                            "vehicleNumber" to (rsD.getString("vehicle_number") ?: ""),
+                            "vehicleType" to (rsD.getString("vehicle_type") ?: ""),
+                            "isOnline" to rsD.getBoolean("is_online"),
+                            "status" to (rsD.getString("status") ?: "APPROVED")
+                        )
+                    )
+                }
+
+                val customerSql = """
+                    SELECT id, name, phone, email, profile_picture
+                    FROM customers
+                    WHERE LOWER(name) LIKE ? OR phone LIKE ? OR LOWER(email) LIKE ?
+                    ORDER BY id DESC LIMIT 20
+                """.trimIndent()
+                val stmtC = conn.prepareStatement(customerSql).apply {
+                    setString(1, q)
+                    setString(2, q)
+                    setString(3, q)
+                }
+                val rsC = stmtC.executeQuery()
+                while (rsC.next()) {
+                    val cId = rsC.getInt("id")
+                    results.add(
+                        mapOf(
+                            "conversationId" to (2000000 + cId),
+                            "userId" to cId,
+                            "userType" to "CUSTOMER",
+                            "name" to (rsC.getString("name") ?: "Customer $cId"),
+                            "phone" to (rsC.getString("phone") ?: ""),
+                            "email" to (rsC.getString("email") ?: ""),
+                            "profilePic" to (rsC.getString("profile_picture") ?: ""),
+                            "vehicleNumber" to "",
+                            "isOnline" to true,
+                            "status" to "ACTIVE"
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Search Directory Error: ${e.message}")
+        }
+
+        return results
+    }
+
+    fun markConversationAsRead(convId: Int) {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("UPDATE chat_messages SET is_read = true WHERE conversation_id = ? AND sender_type NOT IN ('admin', 'support')")
+                stmt.setInt(1, convId)
+                stmt.executeUpdate()
+            }
+        } catch (e: Exception) {
+            println("DB Mark Read Error: ${e.message}")
+        }
+    }
 }
 
 data class RentalParticipants(val customerId: Int, val ownerId: Int, val vehicleName: String)
