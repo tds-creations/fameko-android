@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.data.repository.DriverRepository
+import com.example.famekodriver.core.utils.MapAppearanceMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +53,8 @@ fun DriverSettingsScreen(
     var autoAcceptTrips by remember { mutableStateOf(false) }
     var tripRadarEnabled by remember { mutableStateOf(true) }
     var selectedLanguage by remember { mutableStateOf("English (Ghana)") }
+
+    var mapAppearanceMode by remember { mutableStateOf(sessionManager.getMapAppearanceMode()) }
 
     LaunchedEffect(Unit) {
         if (driverId.isNotEmpty()) {
@@ -284,6 +287,23 @@ fun DriverSettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Map Appearance Section (SYSTEM, LIGHT, DARK)
+            item {
+                MapAppearanceSection(
+                    selectedMode = mapAppearanceMode,
+                    onModeSelected = { newMode ->
+                        mapAppearanceMode = newMode
+                        sessionManager.setMapAppearanceMode(newMode)
+                        val modeName = when (newMode) {
+                            MapAppearanceMode.SYSTEM -> "Follow System"
+                            MapAppearanceMode.LIGHT -> "Light Mode"
+                            MapAppearanceMode.DARK -> "Dark Mode"
+                        }
+                        Toast.makeText(context, "Map appearance set to $modeName", Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
 
             // Section 2: DISPATCH & SAFETY
@@ -522,5 +542,109 @@ fun DriverToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF10B981))
         )
+    }
+}
+
+@Composable
+fun MapAppearanceSection(
+    selectedMode: MapAppearanceMode,
+    onModeSelected: (MapAppearanceMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Map Appearance", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+            Text("THEMING & TILES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Gray, letterSpacing = 0.5.sp)
+        }
+
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(2.dp),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF8B5CF6).copy(alpha = 0.1f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Palette, null, tint = Color(0xFF8B5CF6), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Map Style & Appearance", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                        Text("Choose how your navigation map looks", fontSize = 11.sp, color = Color.Gray)
+                    }
+                }
+
+                // 3 Options: Follow System, Light, Dark
+                val modeOptions = listOf(
+                    Triple(MapAppearanceMode.SYSTEM, "Follow System", "Match device theme"),
+                    Triple(MapAppearanceMode.LIGHT, "Light", "Daytime style"),
+                    Triple(MapAppearanceMode.DARK, "Dark", "Nighttime style")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    modeOptions.forEach { (mode, label, desc) ->
+                        val isSelected = selectedMode == mode
+                        Surface(
+                            onClick = { onModeSelected(mode) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.5.dp, if (isSelected) Color(0xFF10B981) else Color(0xFFE2E8F0))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = when (mode) {
+                                            MapAppearanceMode.SYSTEM -> Icons.Default.BrightnessAuto
+                                            MapAppearanceMode.LIGHT -> Icons.Default.WbSunny
+                                            MapAppearanceMode.DARK -> Icons.Default.NightsStay
+                                        },
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color(0xFF059669) else Color(0xFF64748B),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) Color(0xFF059669) else Color(0xFF0F172A)
+                                    )
+                                }
+                                Text(
+                                    text = desc,
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (isSelected) {
+                                    Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.example.famekodriver.core.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.famekodriver.core.utils.MapAppearanceMode
 
 class SessionManager(val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -22,11 +23,27 @@ class SessionManager(val context: Context) {
         private const val KEY_IS_FIRST_LOGIN = "isLoginFirst"
         private const val KEY_ACCEPTED_TERMS_VERSION = "acceptedTermsVersion"
 
+        // Map Settings
+        private const val KEY_MAP_APPEARANCE_MODE = "map_appearance_mode"
+
         // Notification Settings
         private const val KEY_NOTIF_TRIP_UPDATES = "notif_trip_updates"
         private const val KEY_NOTIF_MESSAGES = "notif_messages"
         private const val KEY_NOTIF_PROMOTIONS = "notif_promotions"
         private const val KEY_NOTIF_ACCOUNT = "notif_account"
+    }
+
+    fun getMapAppearanceMode(): MapAppearanceMode {
+        val modeStr = prefs.getString(KEY_MAP_APPEARANCE_MODE, MapAppearanceMode.SYSTEM.name)
+        return try {
+            MapAppearanceMode.valueOf(modeStr ?: MapAppearanceMode.SYSTEM.name)
+        } catch (e: Exception) {
+            MapAppearanceMode.SYSTEM
+        }
+    }
+
+    fun setMapAppearanceMode(mode: MapAppearanceMode) {
+        prefs.edit().putString(KEY_MAP_APPEARANCE_MODE, mode.name).apply()
     }
 
     fun setNotificationEnabled(key: String, enabled: Boolean) {

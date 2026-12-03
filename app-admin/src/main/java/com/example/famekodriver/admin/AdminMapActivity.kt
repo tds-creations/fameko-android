@@ -49,6 +49,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.famekodriver.admin.ui.AdminDashboardScreen
 import com.example.famekodriver.admin.ui.theme.FamekoPrimary
+import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.data.repository.DriverRepository
 import com.example.famekodriver.core.domain.model.SOSAlert
 import kotlinx.coroutines.delay
@@ -360,7 +361,7 @@ fun AdminMapScreen(
                 mapView.apply {
                     getMapAsync { map ->
                         mapLibreMap = map
-                        val styleUrl = "https://api.tomtom.com/style/2/custom/style/dG9tdG9tQEBAZFVDV2NzZ09mRGhEaU9MdDsVGbKlskhOMbwzZ3vdhit8?key=${NetworkClient.TOMTOM_API_KEY}"
+                        val styleUrl = com.example.famekodriver.core.utils.MapStyleManager.getActiveStyleUrl(context, SessionManager(context))
                         map.setStyle(styleUrl) { style ->
                             motorbikeBitmap?.let { style.addImage("icon-okada", it) }
                             carBitmap?.let { style.addImage("icon-car", it) }

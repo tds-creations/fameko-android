@@ -1374,7 +1374,7 @@ fun MainMapContent(
                         mv.getMapAsync { map: MapLibreMap ->
                             if (mapLibreMap == null) {
                                 mapLibreMap = map
-                                val styleUrl = "https://api.tomtom.com/style/2/custom/style/dG9tdG9tQEBAZFVDV2NzZ09mRGhEaU9MdDsVGbKlskhOMbwzZ3vdhit8?key=${NetworkClient.TOMTOM_API_KEY}"
+                                val styleUrl = com.example.famekodriver.core.utils.MapStyleManager.getActiveStyleUrl(context, SessionManager(context))
                                 map.setStyle(styleUrl) { style ->
                                     if (hasLocationPermission) {
                                         val locationComponent = map.locationComponent
@@ -1384,7 +1384,7 @@ fun MainMapContent(
                                         locationComponent.isLocationComponentEnabled = true
                                         locationComponent.renderMode = RenderMode.NORMAL
                                     }
-                                    
+
                                     // GPU Optimization: Symbol Layers & Native Clustering for nearby drivers
                                     val geoJsonSource = org.maplibre.android.style.sources.GeoJsonSource(
                                         "drivers-source",

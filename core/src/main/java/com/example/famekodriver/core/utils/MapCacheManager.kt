@@ -43,7 +43,7 @@ object MapCacheManager {
             .build()
 
         val definition = OfflineTilePyramidRegionDefinition(
-            "https://api.tomtom.com/style/2/custom/style/dG9tdG9tQEBAZFVDV2NzZ09mRGhEaU9MdDsVGbKlskhOMbwzZ3vdhit8",
+            MapStyleManager.getActiveStyleUrl(context, com.example.famekodriver.core.data.SessionManager(context)),
             bounds,
             12.0, // min zoom
             18.0, // max zoom
@@ -122,7 +122,7 @@ object MapCacheManager {
         }
 
         val definition = OfflineTilePyramidRegionDefinition(
-            "https://api.tomtom.com/style/2/custom/style/dG9tdG9tQEBAZFVDV2NzZ09mRGhEaU9MdDsVGbKlskhOMbwzZ3vdhit8",
+            MapStyleManager.getActiveStyleUrl(context, com.example.famekodriver.core.data.SessionManager(context)),
             bounds,
             minZoom,
             maxZoom,

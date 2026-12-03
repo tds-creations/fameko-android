@@ -45,9 +45,13 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.domain.model.*
 import com.example.famekodriver.core.network.NetworkClient
 import com.example.famekodriver.core.ui.LocationDisclosureDialog
+import com.example.famekodriver.core.utils.MapAppearanceMode
+import com.example.famekodriver.core.utils.MapStyleManager
 import com.example.famekodriver.core.utils.ImageLinks
 import com.example.famekodriver.core.utils.LocationUtils
 import com.example.famekodriver.core.utils.MapCacheManager
@@ -125,6 +129,13 @@ fun MapScreen(
     var isPaddingApplied by remember { mutableStateOf(false) }
     var showLocationDisclosure by remember { mutableStateOf(!hasLocationPermission) }
 
+    val sessionManager = remember { SessionManager(context) }
+    val isSystemDark = isSystemInDarkTheme()
+    val mapMode = sessionManager.getMapAppearanceMode()
+    val isEffectiveDark = MapStyleManager.isDarkMode(context, mapMode)
+    val targetStyleUrl = MapStyleManager.getStyleUrl(context, mapMode)
+    var appliedStyleUrl by remember { mutableStateOf<String?>(null) }
+
     if (showLocationDisclosure) {
         LocationDisclosureDialog(
             onConfirm = {
@@ -183,6 +194,36 @@ fun MapScreen(
     LaunchedEffect(status) {
         if (status != "APPROVED" && viewModel.isOnline) {
             viewModel.toggleOnlineStatus(online = false)
+        }
+    }
+
+    LaunchedEffect(mapLibreMap, targetStyleUrl, isEffectiveDark, vehicleBitmap) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (appliedStyleUrl != targetStyleUrl) {
+            MapStyleManager.applyStyle(
+                context = context,
+                map = map,
+                styleUrl = targetStyleUrl,
+                onStyleLoaded = { style ->
+                    appliedStyleUrl = targetStyleUrl
+                    setupMapStyleLayers(context, style, viewModel, vehicleBitmap, isEffectiveDark)
+                },
+                onStyleError = { _ ->
+                    MapStyleManager.applyStyle(
+                        context = context,
+                        map = map,
+                        styleUrl = MapStyleManager.OSM_LIGHT_STYLE,
+                        onStyleLoaded = { fallbackStyle ->
+                            appliedStyleUrl = MapStyleManager.OSM_LIGHT_STYLE
+                            setupMapStyleLayers(context, fallbackStyle, viewModel, vehicleBitmap, false)
+                        }
+                    )
+                }
+            )
+        } else {
+            map.getStyle { style ->
+                setupMapStyleLayers(context, style, viewModel, vehicleBitmap, isEffectiveDark)
+            }
         }
     }
 
@@ -605,38 +646,8 @@ fun MapScreen(
             AndroidView(
                 factory = { ctx ->
                     MapView(ctx).apply {
-                        val styleUrl = "https://api.tomtom.com/style/2/custom/style/dG9tdG9tQEBAZFVDV2NzZ09mRGhEaU9MdDsVGbKlskhOMbwzZ3vdhit8?key=${NetworkClient.TOMTOM_API_KEY}"
                         getMapAsync { map ->
                             mapLibreMap = map
-                            map.setStyle(styleUrl) { style ->
-                                // Initialize Route Line Source and Layer (GPU-Accelerated, Zero-Flicker)
-                                if (style.getSource("route-source") == null) {
-                                    val routeSource = org.maplibre.android.style.sources.GeoJsonSource("route-source")
-                                    style.addSource(routeSource)
-                                    val routeLayer = org.maplibre.android.style.layers.LineLayer("route-layer", "route-source").apply {
-                                        withProperties(
-                                            org.maplibre.android.style.layers.PropertyFactory.lineColor(android.graphics.Color.parseColor("#004E89")),
-                                            org.maplibre.android.style.layers.PropertyFactory.lineWidth(6f),
-                                            org.maplibre.android.style.layers.PropertyFactory.lineCap(org.maplibre.android.style.layers.Property.LINE_CAP_ROUND),
-                                            org.maplibre.android.style.layers.PropertyFactory.lineJoin(org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND)
-                                        )
-                                    }
-                                    style.addLayer(routeLayer)
-                                }
-
-                                // Initialize Driver Marker Data Source and Layer
-                                if (style.getSource("driver-source") == null) {
-                                    style.addSource(org.maplibre.android.style.sources.GeoJsonSource("driver-source"))
-                                    val layer = org.maplibre.android.style.layers.SymbolLayer("driver-layer", "driver-source")
-                                    layer.withProperties(
-                                        org.maplibre.android.style.layers.PropertyFactory.iconImage("driver-icon"),
-                                        org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap(true),
-                                        org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement(true),
-                                        org.maplibre.android.style.layers.PropertyFactory.iconRotate(org.maplibre.android.style.expressions.Expression.get("bearing"))
-                                    )
-                                    style.addLayer(layer)
-                                }
-                            }
                             val initialTarget = viewModel.visualDriverLatLng ?: viewModel.driverLatLng ?: LatLng(5.6037, -0.1870)
                             map.moveCamera(CameraUpdateFactory.newLatLngZoom(initialTarget, 15.0))
                         }
@@ -644,8 +655,7 @@ fun MapScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
                 update = { _ ->
-                    // This block ensures the map stays in sync with Compose state
-                    // and prevents markers from "disappearing" due to incorrect recycling.
+                    // Ensures the map stays in sync with Compose state
                 }
             )
 
@@ -2646,5 +2656,79 @@ fun RegistrationNotice(status: String, onGoToProfile: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private fun setupMapStyleLayers(
+    context: android.content.Context,
+    style: org.maplibre.android.maps.Style,
+    viewModel: DriverMapViewModel,
+    vehicleBitmap: Bitmap?,
+    isDark: Boolean
+) {
+    val routeColorStr = MapStyleManager.getRouteLineColor(isDark)
+
+    if (style.getSource("route-source") == null) {
+        val routeSource = org.maplibre.android.style.sources.GeoJsonSource("route-source")
+        style.addSource(routeSource)
+    }
+
+    val existingRouteLayer = style.getLayer("route-layer")
+    if (existingRouteLayer != null) {
+        style.removeLayer(existingRouteLayer)
+    }
+
+    val routeLayer = org.maplibre.android.style.layers.LineLayer("route-layer", "route-source").apply {
+        withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.lineColor(android.graphics.Color.parseColor(routeColorStr)),
+            org.maplibre.android.style.layers.PropertyFactory.lineWidth(6f),
+            org.maplibre.android.style.layers.PropertyFactory.lineCap(org.maplibre.android.style.layers.Property.LINE_CAP_ROUND),
+            org.maplibre.android.style.layers.PropertyFactory.lineJoin(org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND)
+        )
+    }
+    style.addLayer(routeLayer)
+
+    if (vehicleBitmap != null && style.getImage("driver-icon") == null) {
+        style.addImage("driver-icon", vehicleBitmap)
+    }
+
+    if (style.getSource("driver-source") == null) {
+        style.addSource(org.maplibre.android.style.sources.GeoJsonSource("driver-source"))
+    }
+
+    if (style.getLayer("driver-layer") == null) {
+        val layer = org.maplibre.android.style.layers.SymbolLayer("driver-layer", "driver-source")
+        layer.withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.iconImage("driver-icon"),
+            org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap(true),
+            org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement(true),
+            org.maplibre.android.style.layers.PropertyFactory.iconRotate(org.maplibre.android.style.expressions.Expression.get("bearing"))
+        )
+        style.addLayer(layer)
+    }
+
+    val path = viewModel.remainingNavigationPath.ifEmpty { viewModel.navigationPath }
+    val routeSource = style.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>("route-source")
+    if (routeSource != null) {
+        if (path.isNotEmpty()) {
+            val feature = org.maplibre.geojson.Feature.fromGeometry(
+                org.maplibre.geojson.LineString.fromLngLats(
+                    path.map { org.maplibre.geojson.Point.fromLngLat(it.longitude, it.latitude) }
+                )
+            )
+            routeSource.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeature(feature))
+        } else {
+            routeSource.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
+        }
+    }
+
+    val driverPos = viewModel.driverLatLng
+    val driverSource = style.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>("driver-source")
+    if (driverSource != null && driverPos != null) {
+        val feature = org.maplibre.geojson.Feature.fromGeometry(
+            org.maplibre.geojson.Point.fromLngLat(driverPos.longitude, driverPos.latitude)
+        )
+        feature.addNumberProperty("bearing", viewModel.driverBearing)
+        driverSource.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeature(feature))
     }
 }
