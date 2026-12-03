@@ -347,7 +347,7 @@ fun CustomerLiveSupportChatScreen(
     val suggestionTopics = listOf("Trip issue", "Payment & Fare", "Account & Docs", "Safety & SOS", "General Help")
 
     LaunchedEffect(Unit) {
-        repository.getSupportChatHistory(customerId).onSuccess {
+        repository.getSupportChatHistory(customerId, userType = "customer").onSuccess {
             messages = it.ifEmpty {
                 listOf(
                     Message(
@@ -473,7 +473,18 @@ fun CustomerLiveSupportChatScreen(
                     ) {
                         suggestionTopics.forEach { topic ->
                             Surface(
-                                onClick = { newMessageText = topic },
+                                onClick = {
+                                    val topicText = topic.trim()
+                                    if (topicText.isNotBlank()) {
+                                        scope.launch {
+                                            repository.sendSupportMessage(customerId, topicText, userType = "customer").onSuccess { sentMsg ->
+                                                if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                                    messages = messages + sentMsg
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                                 shape = CircleShape,
                                 color = Color.White,
                                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
@@ -537,8 +548,10 @@ fun CustomerLiveSupportChatScreen(
                                     val text = newMessageText.trim()
                                     newMessageText = ""
                                     scope.launch {
-                                        repository.sendSupportMessage(customerId, text).onSuccess {
-                                            messages = messages + it
+                                        repository.sendSupportMessage(customerId, text, userType = "customer").onSuccess { sentMsg ->
+                                            if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                                messages = messages + sentMsg
+                                            }
                                         }
                                     }
                                 } else {

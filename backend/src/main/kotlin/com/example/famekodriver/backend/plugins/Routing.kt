@@ -2103,14 +2103,19 @@ fun Application.configureRouting() {
                 
                 // 1. Find recipient
                 if (savedMsg.conversationId >= 1000000) {
-                    // Support Chat (Admin <-> Driver)
-                    if (savedMsg.senderType == "driver") {
-                        // Notify all online admins
+                    // Support Chat (Admin <-> Driver / Customer)
+                    if (savedMsg.senderType == "driver" || savedMsg.senderType == "customer" || savedMsg.senderType == "user") {
+                        // Customer or Driver sending message to Support -> Notify all online admins/support agents
                         broadcastToAdmins("NEW_MESSAGE", savedMsg)
-                    } else if (savedMsg.senderType == "admin") {
-                        // Notify specific driver
-                        val driverId = savedMsg.conversationId - 1000000
-                        sendToUser("DRIVER_$driverId", "NEW_MESSAGE", savedMsg)
+                    } else if (savedMsg.senderType == "admin" || savedMsg.senderType == "support") {
+                        // Admin/Support responding -> Notify specific user (customer or driver)
+                        if (savedMsg.conversationId >= 2000000) {
+                            val customerId = savedMsg.conversationId - 2000000
+                            sendToUser("CUSTOMER_$customerId", "NEW_MESSAGE", savedMsg)
+                        } else {
+                            val driverId = savedMsg.conversationId - 1000000
+                            sendToUser("DRIVER_$driverId", "NEW_MESSAGE", savedMsg)
+                        }
                     }
                 } else {
                     // Trip Chat (Customer <-> Driver)

@@ -165,7 +165,18 @@ fun SupportChatScreen(
                     ) {
                         suggestionTopics.forEach { topic ->
                             Surface(
-                                onClick = { newMessageText = topic },
+                                onClick = {
+                                    val topicText = topic.trim()
+                                    if (topicText.isNotBlank()) {
+                                        scope.launch {
+                                            repository.sendSupportMessage(driverId, topicText, userType = "driver").onSuccess { sentMsg ->
+                                                if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                                    messages = messages + sentMsg
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                                 shape = CircleShape,
                                 color = Color.White,
                                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
@@ -229,8 +240,10 @@ fun SupportChatScreen(
                                     val text = newMessageText.trim()
                                     newMessageText = ""
                                     scope.launch {
-                                        repository.sendSupportMessage(driverId, text).onSuccess {
-                                            messages = messages + it
+                                        repository.sendSupportMessage(driverId, text, userType = "driver").onSuccess { sentMsg ->
+                                            if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                                messages = messages + sentMsg
+                                            }
                                         }
                                     }
                                 } else {

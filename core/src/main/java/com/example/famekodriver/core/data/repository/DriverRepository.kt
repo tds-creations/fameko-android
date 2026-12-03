@@ -958,16 +958,20 @@ class DriverRepository private constructor() {
         }
     }
 
-    suspend fun getSupportChatHistory(driverId: Int): Result<List<Message>> {
-        return getChatHistory(1000000 + driverId)
+    suspend fun getSupportChatHistory(userId: Int, userType: String = "driver"): Result<List<Message>> {
+        val convId = if (userType.equals("customer", ignoreCase = true)) 2000000 + userId else 1000000 + userId
+        return getChatHistory(convId)
     }
 
-    suspend fun sendSupportMessage(driverId: Int, body: String): Result<Message> {
+    suspend fun sendSupportMessage(userId: Int, body: String, userType: String = "driver"): Result<Message> {
+        val isCustomer = userType.equals("customer", ignoreCase = true)
+        val convId = if (isCustomer) 2000000 + userId else 1000000 + userId
+        val sender = if (isCustomer) "customer" else "driver"
         val msg = Message(
             id = 0,
-            conversationId = 1000000 + driverId,
-            senderType = "driver",
-            senderId = driverId,
+            conversationId = convId,
+            senderType = sender,
+            senderId = userId,
             body = body,
             createdAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()),
             read = false
