@@ -88,187 +88,77 @@ fun SupportChatScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color(0xFFF8FAFC),
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF0F172A))
-                    }
-                },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFFECFDF5),
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Mic,
-                                        contentDescription = null,
-                                        tint = Color(0xFF059669),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                                    .align(Alignment.BottomEnd)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        // 1. Header Surface
+        Surface(
+            color = Color.White,
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF0F172A))
+                }
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFFECFDF5),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = Color(0xFF059669),
+                                modifier = Modifier.size(22.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("Fameko Support", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Online", fontSize = 12.sp, color = Color(0xFF10B981), fontWeight = FontWeight.Medium)
-                                Text("•", fontSize = 12.sp, color = Color(0xFF64748B))
-                                Text("Help Center", fontSize = 12.sp, color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
-                            }
-                        }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { Toast.makeText(context, "Fameko Help Center", Toast.LENGTH_SHORT).show() }) {
-                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help", tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
-                    }
-                    IconButton(onClick = { Toast.makeText(context, "Options", Toast.LENGTH_SHORT).show() }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF10B981))
+                            .align(Alignment.BottomEnd)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Fameko Support", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Online", fontSize = 12.sp, color = Color(0xFF10B981), fontWeight = FontWeight.Medium)
+                        Text("•", fontSize = 12.sp, color = Color(0xFF64748B))
+                        Text("Help Center", fontSize = 12.sp, color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
                     }
                 }
-            )
-        },
-        bottomBar = {
-            Surface(
-                color = Color.White,
-                shadowElevation = 8.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                ) {
-                    // Suggestion Chips Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        suggestionTopics.forEach { topic ->
-                            Surface(
-                                onClick = {
-                                    val topicText = topic.trim()
-                                    if (topicText.isNotBlank()) {
-                                        scope.launch {
-                                            repository.sendSupportMessage(driverId, topicText, userType = "driver").onSuccess { sentMsg ->
-                                                if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
-                                                    messages = messages + sentMsg
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                shape = CircleShape,
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                shadowElevation = 0.5.dp
-                            ) {
-                                Text(
-                                    text = topic,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF0F172A)
-                                )
-                            }
-                        }
-                    }
-
-                    // Input Control Row
-                    Row(
-                        modifier = Modifier
-                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp)
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Plus Button
-                        Surface(
-                            onClick = { Toast.makeText(context, "Attachment options", Toast.LENGTH_SHORT).show() },
-                            shape = CircleShape,
-                            color = Color(0xFFF1F5F9),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Add, contentDescription = "Add", tint = Color(0xFF475569), modifier = Modifier.size(22.dp))
-                            }
-                        }
-
-                        // Text Field Input
-                        TextField(
-                            value = newMessageText,
-                            onValueChange = { newMessageText = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("How can we help?", fontSize = 14.sp, color = Color(0xFF94A3B8)) },
-                            shape = CircleShape,
-                            trailingIcon = {
-                                Icon(Icons.Default.Mic, contentDescription = "Mic", tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
-                            },
-                            maxLines = 4,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFF1F5F9),
-                                unfocusedContainerColor = Color(0xFFF1F5F9),
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                cursorColor = Color(0xFF059669)
-                            )
-                        )
-
-                        // Send Button
-                        Surface(
-                            onClick = {
-                                if (newMessageText.isNotBlank()) {
-                                    val text = newMessageText.trim()
-                                    newMessageText = ""
-                                    scope.launch {
-                                        repository.sendSupportMessage(driverId, text, userType = "driver").onSuccess { sentMsg ->
-                                            if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
-                                                messages = messages + sentMsg
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Toast.makeText(context, "Please type a message", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            shape = CircleShape,
-                            color = Color(0xFF059669),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "Send",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
+                IconButton(onClick = { Toast.makeText(context, "Fameko Help Center", Toast.LENGTH_SHORT).show() }) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help", tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
+                }
+                IconButton(onClick = { Toast.makeText(context, "Options", Toast.LENGTH_SHORT).show() }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
                 }
             }
         }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize().background(Color(0xFFF8FAFC))) {
+
+        // 2. Conversation Area (LazyColumn with weight = 1f)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(Color(0xFFF8FAFC))
+        ) {
             if (isLoading && messages.isEmpty()) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color(0xFF059669))
             } else if (messages.isEmpty()) {
@@ -295,7 +185,7 @@ fun SupportChatScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(16.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     var lastDate = ""
                     items(messages) { msg ->
@@ -310,7 +200,7 @@ fun SupportChatScreen(
                                 val t = SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
                                 d to t
                             } else "" to ""
-                        } catch (e: Exception) { "" to "" }
+                        } catch (_: Exception) { "" to "" }
 
                         // Date Separator
                         if (dateStr != lastDate && dateStr.isNotEmpty()) {
@@ -332,6 +222,125 @@ fun SupportChatScreen(
                         }
 
                         SupportMessageBubbleItem(msg, isMe = isMe, time = timeStr)
+                    }
+                }
+            }
+        }
+
+        // 3. Bottom Quick Replies & Message Composer Surface
+        Surface(
+            color = Color.White,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Suggestion Chips Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    suggestionTopics.forEach { topic ->
+                        Surface(
+                            onClick = {
+                                val topicText = topic.trim()
+                                if (topicText.isNotBlank()) {
+                                    scope.launch {
+                                        repository.sendSupportMessage(driverId, topicText, userType = "driver").onSuccess { sentMsg ->
+                                            if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                                messages = messages + sentMsg
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            shape = CircleShape,
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 0.5.dp
+                        ) {
+                            Text(
+                                text = topic,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+                    }
+                }
+
+                // Input Control Row
+                Row(
+                    modifier = Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Plus Button
+                    Surface(
+                        onClick = { Toast.makeText(context, "Attachment options", Toast.LENGTH_SHORT).show() },
+                        shape = CircleShape,
+                        color = Color(0xFFF1F5F9),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, contentDescription = "Add", tint = Color(0xFF475569), modifier = Modifier.size(22.dp))
+                        }
+                    }
+
+                    // Text Field Input
+                    TextField(
+                        value = newMessageText,
+                        onValueChange = { newMessageText = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("How can we help?", fontSize = 14.sp, color = Color(0xFF94A3B8)) },
+                        shape = CircleShape,
+                        trailingIcon = {
+                            Icon(Icons.Default.Mic, contentDescription = "Mic", tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                        },
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF1F5F9),
+                            unfocusedContainerColor = Color(0xFFF1F5F9),
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = Color(0xFF059669)
+                        )
+                    )
+
+                    // Send Button
+                    Surface(
+                        onClick = {
+                            if (newMessageText.isNotBlank()) {
+                                val text = newMessageText.trim()
+                                newMessageText = ""
+                                scope.launch {
+                                    repository.sendSupportMessage(driverId, text, userType = "driver").onSuccess { sentMsg ->
+                                        if (messages.none { it.id == sentMsg.id && it.id > 0 }) {
+                                            messages = messages + sentMsg
+                                        }
+                                    }
+                                }
+                            } else {
+                                Toast.makeText(context, "Please type a message", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = CircleShape,
+                        color = Color(0xFF059669),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Send",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
