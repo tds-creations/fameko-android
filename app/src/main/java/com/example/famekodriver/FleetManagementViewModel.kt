@@ -17,7 +17,7 @@ class FleetManagementViewModel(application: Application) : AndroidViewModel(appl
     var isLoading by mutableStateOf(true)
         private set
     
-    val companyName = sessionManager.getCompanyName() ?: "My Fleet"
+    val companyName = sessionManager.getCompanyName()?.ifEmpty { null } ?: "Snaxi"
     val ownerIdStr = sessionManager.getDriverId() ?: ""
     private val userRole = sessionManager.getUserRole()
 

@@ -156,9 +156,9 @@ class UserRepository {
         }
     }
 
-    suspend fun getDriverStatus(driverId: String): Result<DriverStatusResponse> = withContext(Dispatchers.IO) {
+    suspend fun getDriverStatus(driverId: String, role: String? = null): Result<DriverStatusResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = NetworkClient.famekoApi.getDriverStatus(driverId)
+            val response = NetworkClient.famekoApi.getDriverStatus(driverId, role)
             Result.success(response)
         } catch (_: Exception) {
             Result.failure(Exception("Failed to get driver status"))

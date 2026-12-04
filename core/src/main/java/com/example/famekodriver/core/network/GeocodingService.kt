@@ -94,12 +94,14 @@ interface FamekoApiService {
     suspend fun uploadDriverDocument(
         @Field("driver_id") driverId: String,
         @Field("doc_type") docType: String,
-        @Field("file_url") fileUrl: String
+        @Field("file_url") fileUrl: String,
+        @Field("role") role: String? = null
     ): AuthResponse
 
     @GET("driver/status/{id}")
     suspend fun getDriverStatus(
-        @Path("id") driverId: String
+        @Path("id") driverId: String,
+        @Query("role") role: String? = null
     ): DriverStatusResponse
 
     @GET("driver/my-deliveries/{id}")

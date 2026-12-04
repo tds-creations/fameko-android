@@ -483,12 +483,99 @@ object DatabaseRepository {
         return null
     }
 
-    fun getDriverStatus(id: Int): DriverStatusResponse? {
+    fun getDriverStatus(prefixedId: String, role: String? = null): DriverStatusResponse? {
+        val isOwner = prefixedId.startsWith("OWNER:") || role?.uppercase() == "OWNER"
+        val isDriver = prefixedId.startsWith("DRIVER:") || role?.uppercase() == "DRIVER"
+        val id = prefixedId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull()
+
+        if (id == null) return null
+
         DatabaseInitializer.getDataSource().connection.use { conn ->
+            if (isOwner) {
+                val rsOwner = conn.prepareStatement("SELECT status, profile_picture, id_front_image, id_back_image, business_certificate, emergency_contact_1, emergency_contact_2 FROM fleet_owners WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+                if (rsOwner.next()) {
+                    val missing = mutableListOf<String>()
+                    
+                    fun isMissing(col: String): Boolean {
+                        val value = rsOwner.getString(col) ?: return true
+                        val clean = value.trim()
+                        if (clean.isEmpty() || clean.lowercase() == "null" || clean.lowercase() == "undefined") return true
+                        if (clean.contains("placeholder", ignoreCase = true) || clean.contains("default", ignoreCase = true)) return true
+                        if (clean.length < 5) return true 
+                        return false
+                    }
+                    
+                    if (isMissing("profile_picture")) missing.add("profile_pic")
+                    if (isMissing("id_front_image")) missing.add("ghana_card")
+                    if (isMissing("id_back_image")) missing.add("ghana_card_back")
+                    if (isMissing("business_certificate")) missing.add("business_cert")
+                    
+                    val pic = rsOwner.getString("profile_picture")
+                    val cleanPic = if (!pic.isNullOrBlank() && pic != "null" && pic != "undefined" && !pic.contains("placeholder", ignoreCase = true)) pic else null
+
+                    return DriverStatusResponse(
+                        success = true,
+                        status = rsOwner.getString("status") ?: "PENDING",
+                        missingDocs = missing,
+                        emergencyContact1 = rsOwner.getString("emergency_contact_1"),
+                        emergencyContact2 = rsOwner.getString("emergency_contact_2"),
+                        profilePicture = cleanPic
+                    )
+                }
+                return null
+            }
+
+            if (isDriver) {
+                val rs = conn.prepareStatement("SELECT status, profile_picture, license_image, insurance_cert, roadworthy_cert, id_front_image, emergency_contact_1, emergency_contact_2, daily_fee_paid_at, daily_fee_expires_at, vehicle_category, vehicle_type, vehicle_number, vehicle_model, is_online FROM drivers WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+                if (rs.next()) {
+                    val missing = mutableListOf<String>()
+                    
+                    fun isMissing(col: String): Boolean {
+                        val value = rs.getString(col) ?: return true
+                        val clean = value.trim()
+                        if (clean.isEmpty() || clean.lowercase() == "null" || clean.lowercase() == "undefined") return true
+                        if (clean.contains("placeholder", ignoreCase = true) || clean.contains("default", ignoreCase = true)) return true
+                        if (clean.length < 5) return true 
+                        return false
+                    }
+                    
+                    if (isMissing("profile_picture")) missing.add("profile_pic")
+                    if (isMissing("license_image")) missing.add("drivers_license")
+                    if (isMissing("insurance_cert")) missing.add("insurance_cert")
+                    if (isMissing("roadworthy_cert")) missing.add("roadworthy_cert")
+                    if (isMissing("id_front_image")) missing.add("ghana_card")
+                    
+                    val isPaid = isDailyFeePaid(id)
+                    val expiryTime = rs.getString("daily_fee_expires_at")
+                    val config = getPricingConfig()
+
+                    val pic = rs.getString("profile_picture")
+                    val cleanPic = if (!pic.isNullOrBlank() && pic != "null" && pic != "undefined" && !pic.contains("placeholder", ignoreCase = true)) pic else null
+
+                    return DriverStatusResponse(
+                        success = true, 
+                        status = rs.getString("status") ?: "PENDING", 
+                        missingDocs = missing,
+                        emergencyContact1 = rs.getString("emergency_contact_1"),
+                        emergencyContact2 = rs.getString("emergency_contact_2"),
+                        profilePicture = cleanPic,
+                        isOnline = rs.getBoolean("is_online"),
+                        isDailyFeePaid = isPaid,
+                        dailyFeeAmount = config.dailyServiceFee,
+                        dailyFeeExpiryTime = expiryTime,
+                        vehicleCategory = rs.getString("vehicle_category") ?: "Economy",
+                        vehicleType = rs.getString("vehicle_type"),
+                        plateNumber = rs.getString("vehicle_number"),
+                        vehicleModel = rs.getString("vehicle_model")
+                    )
+                }
+                return null
+            }
+
+            // Unprefixed & no role specified fallback:
             val rs = conn.prepareStatement("SELECT status, profile_picture, license_image, insurance_cert, roadworthy_cert, id_front_image, emergency_contact_1, emergency_contact_2, daily_fee_paid_at, daily_fee_expires_at, vehicle_category, vehicle_type, vehicle_number, vehicle_model, is_online FROM drivers WHERE id = ?").apply { setInt(1, id) }.executeQuery()
             if (rs.next()) {
                 val missing = mutableListOf<String>()
-                
                 fun isMissing(col: String): Boolean {
                     val value = rs.getString(col) ?: return true
                     val clean = value.trim()
@@ -497,16 +584,16 @@ object DatabaseRepository {
                     if (clean.length < 5) return true 
                     return false
                 }
-                
                 if (isMissing("profile_picture")) missing.add("profile_pic")
                 if (isMissing("license_image")) missing.add("drivers_license")
                 if (isMissing("insurance_cert")) missing.add("insurance_cert")
                 if (isMissing("roadworthy_cert")) missing.add("roadworthy_cert")
                 if (isMissing("id_front_image")) missing.add("ghana_card")
-                
                 val isPaid = isDailyFeePaid(id)
                 val expiryTime = rs.getString("daily_fee_expires_at")
                 val config = getPricingConfig()
+                val pic = rs.getString("profile_picture")
+                val cleanPic = if (!pic.isNullOrBlank() && pic != "null" && pic != "undefined" && !pic.contains("placeholder", ignoreCase = true)) pic else null
 
                 return DriverStatusResponse(
                     success = true, 
@@ -514,7 +601,7 @@ object DatabaseRepository {
                     missingDocs = missing,
                     emergencyContact1 = rs.getString("emergency_contact_1"),
                     emergencyContact2 = rs.getString("emergency_contact_2"),
-                    profilePicture = rs.getString("profile_picture"),
+                    profilePicture = cleanPic,
                     isOnline = rs.getBoolean("is_online"),
                     isDailyFeePaid = isPaid,
                     dailyFeeAmount = config.dailyServiceFee,
@@ -526,11 +613,9 @@ object DatabaseRepository {
                 )
             }
 
-            // Try fleet_owners
             val rsOwner = conn.prepareStatement("SELECT status, profile_picture, id_front_image, id_back_image, business_certificate, emergency_contact_1, emergency_contact_2 FROM fleet_owners WHERE id = ?").apply { setInt(1, id) }.executeQuery()
             if (rsOwner.next()) {
                 val missing = mutableListOf<String>()
-                
                 fun isMissing(col: String): Boolean {
                     val value = rsOwner.getString(col) ?: return true
                     val clean = value.trim()
@@ -539,24 +624,27 @@ object DatabaseRepository {
                     if (clean.length < 5) return true 
                     return false
                 }
-                
                 if (isMissing("profile_picture")) missing.add("profile_pic")
                 if (isMissing("id_front_image")) missing.add("ghana_card")
                 if (isMissing("id_back_image")) missing.add("ghana_card_back")
                 if (isMissing("business_certificate")) missing.add("business_cert")
-                
+                val pic = rsOwner.getString("profile_picture")
+                val cleanPic = if (!pic.isNullOrBlank() && pic != "null" && pic != "undefined" && !pic.contains("placeholder", ignoreCase = true)) pic else null
+
                 return DriverStatusResponse(
                     success = true,
                     status = rsOwner.getString("status") ?: "PENDING",
                     missingDocs = missing,
                     emergencyContact1 = rsOwner.getString("emergency_contact_1"),
                     emergencyContact2 = rsOwner.getString("emergency_contact_2"),
-                    profilePicture = rsOwner.getString("profile_picture")
+                    profilePicture = cleanPic
                 )
             }
         }
         return null
     }
+
+    fun getDriverStatus(id: Int): DriverStatusResponse? = getDriverStatus(id.toString(), null)
 
     fun getAllDrivers(region: String?): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
@@ -1728,7 +1816,10 @@ object DatabaseRepository {
                 )
             }
         }
-        return getFleetOwnerProfile(id)
+        if (role == null) {
+            return getFleetOwnerProfile(id)
+        }
+        return null
     }
 
     fun submitRating(driverId: Int, rating: Float): Boolean {
@@ -2979,7 +3070,7 @@ object DatabaseRepository {
         }
     }
 
-    fun updateDriverDocument(driverId: String, docType: String, fileUrl: String) {
+    fun updateDriverDocument(driverId: String, docType: String, fileUrl: String, role: String? = null) {
         val column = when (docType) {
             "profile_pic" -> "profile_picture"
             "drivers_license" -> "license_image"
@@ -2992,17 +3083,12 @@ object DatabaseRepository {
         }
 
         if (column != null) {
+            val isOwner = driverId.startsWith("OWNER:") || role?.uppercase() == "OWNER"
+            val isDriver = driverId.startsWith("DRIVER:") || role?.uppercase() == "DRIVER"
+            val id = driverId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: 0
+
             DatabaseInitializer.getDataSource().connection.use { conn ->
-                val id = driverId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: 0
-                // Try drivers
-                val sql = "UPDATE drivers SET $column = ?, status = CASE WHEN status = 'PENDING' THEN 'PENDING_DOCS' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-                val stmt = conn.prepareStatement(sql)
-                stmt.setString(1, fileUrl)
-                stmt.setInt(2, id)
-                val updated = stmt.executeUpdate()
-                
-                if (updated == 0) {
-                    // Try fleet_owners
+                if (isOwner) {
                     val fleetOwnerColumns = listOf("profile_picture", "id_front_image", "id_back_image", "business_certificate")
                     if (column in fleetOwnerColumns) {
                         val sqlOwner = "UPDATE fleet_owners SET $column = ?, status = CASE WHEN status = 'PENDING' THEN 'PENDING_DOCS' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
@@ -3010,6 +3096,29 @@ object DatabaseRepository {
                         stmtOwner.setString(1, fileUrl)
                         stmtOwner.setInt(2, id)
                         stmtOwner.executeUpdate()
+                    }
+                } else if (isDriver) {
+                    val sql = "UPDATE drivers SET $column = ?, status = CASE WHEN status = 'PENDING' THEN 'PENDING_DOCS' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                    val stmt = conn.prepareStatement(sql)
+                    stmt.setString(1, fileUrl)
+                    stmt.setInt(2, id)
+                    stmt.executeUpdate()
+                } else {
+                    val sql = "UPDATE drivers SET $column = ?, status = CASE WHEN status = 'PENDING' THEN 'PENDING_DOCS' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                    val stmt = conn.prepareStatement(sql)
+                    stmt.setString(1, fileUrl)
+                    stmt.setInt(2, id)
+                    val updated = stmt.executeUpdate()
+                    
+                    if (updated == 0) {
+                        val fleetOwnerColumns = listOf("profile_picture", "id_front_image", "id_back_image", "business_certificate")
+                        if (column in fleetOwnerColumns) {
+                            val sqlOwner = "UPDATE fleet_owners SET $column = ?, status = CASE WHEN status = 'PENDING' THEN 'PENDING_DOCS' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                            val stmtOwner = conn.prepareStatement(sqlOwner)
+                            stmtOwner.setString(1, fileUrl)
+                            stmtOwner.setInt(2, id)
+                            stmtOwner.executeUpdate()
+                        }
                     }
                 }
             }
@@ -3075,25 +3184,42 @@ object DatabaseRepository {
         }
     }
 
-    fun updateEmergencyContacts(driverId: String, c1: String, c2: String) {
+    fun updateEmergencyContacts(driverId: String, c1: String, c2: String, role: String? = null) {
+        val isOwner = driverId.startsWith("OWNER:") || role?.uppercase() == "OWNER"
+        val isDriver = driverId.startsWith("DRIVER:") || role?.uppercase() == "DRIVER"
+        val id = driverId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: 0
+
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val id = driverId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: 0
-            // Try updating drivers
-            val sql = "UPDATE drivers SET emergency_contact_1 = ?, emergency_contact_2 = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-            val stmt = conn.prepareStatement(sql)
-            stmt.setString(1, c1)
-            stmt.setString(2, c2)
-            stmt.setInt(3, id)
-            val updated = stmt.executeUpdate()
-            
-            if (updated == 0) {
-                // Try updating fleet_owners
+            if (isOwner) {
                 val sqlOwner = "UPDATE fleet_owners SET emergency_contact_1 = ?, emergency_contact_2 = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
                 val stmtOwner = conn.prepareStatement(sqlOwner)
                 stmtOwner.setString(1, c1)
                 stmtOwner.setString(2, c2)
                 stmtOwner.setInt(3, id)
                 stmtOwner.executeUpdate()
+            } else if (isDriver) {
+                val sql = "UPDATE drivers SET emergency_contact_1 = ?, emergency_contact_2 = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, c1)
+                stmt.setString(2, c2)
+                stmt.setInt(3, id)
+                stmt.executeUpdate()
+            } else {
+                val sql = "UPDATE drivers SET emergency_contact_1 = ?, emergency_contact_2 = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, c1)
+                stmt.setString(2, c2)
+                stmt.setInt(3, id)
+                val updated = stmt.executeUpdate()
+                
+                if (updated == 0) {
+                    val sqlOwner = "UPDATE fleet_owners SET emergency_contact_1 = ?, emergency_contact_2 = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                    val stmtOwner = conn.prepareStatement(sqlOwner)
+                    stmtOwner.setString(1, c1)
+                    stmtOwner.setString(2, c2)
+                    stmtOwner.setInt(3, id)
+                    stmtOwner.executeUpdate()
+                }
             }
         }
     }

@@ -140,14 +140,17 @@ fun DriverProfileScreen(
                 }
             }
 
-            repository.getDriverStatus(driverId).onSuccess { resp ->
+            repository.getDriverStatus(driverId, userRole).onSuccess { resp ->
                 status = resp.status
                 sessionManager.updateStatus(resp.status)
                 missingDocs = resp.missingDocs
                 val pic: String? = resp.profilePicture
-                if (pic != null && pic.isNotBlank()) {
+                if (!pic.isNullOrBlank() && pic != "null" && pic != "undefined") {
                     profilePicUrl = pic
                     sessionManager.updateProfilePicture(pic)
+                } else {
+                    profilePicUrl = null
+                    sessionManager.updateProfilePicture(null)
                 }
             }
 
@@ -166,7 +169,7 @@ fun DriverProfileScreen(
                 val file = uriToFile(context, it)
                 if (file != null) {
                     val docType = pendingDocType ?: "profile_pic"
-                    repository.uploadDocument(driverId, docType, file).onSuccess {
+                    repository.uploadDocument(driverId, docType, file, userRole).onSuccess {
                         isLoading = false
                         Toast.makeText(context, "Upload successful! Refreshing profile...", Toast.LENGTH_SHORT).show()
                         refreshProfile()

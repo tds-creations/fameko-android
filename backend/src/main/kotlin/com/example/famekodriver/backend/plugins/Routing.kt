@@ -1821,8 +1821,8 @@ fun Application.configureRouting() {
             }
             get("/status/{id}") {
                 val idStr = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-                val numericId = idStr.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-                val status = DatabaseRepository.getDriverStatus(numericId)
+                val role = call.request.queryParameters["role"]
+                val status = DatabaseRepository.getDriverStatus(idStr, role)
                 if (status != null) call.respond(status) else call.respond(HttpStatusCode.NotFound)
             }
             get("/stats/{id}") {
@@ -1836,8 +1836,9 @@ fun Application.configureRouting() {
                 val driverId = p["driver_id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val docType = p["doc_type"] ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val fileUrl = p["file_url"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val role = p["role"]
 
-                DatabaseRepository.updateDriverDocument(driverId, docType, fileUrl)
+                DatabaseRepository.updateDriverDocument(driverId, docType, fileUrl, role)
                 call.respond(AuthResponse(true, "Document updated successfully", null, null))
             }
             post("/update-emergency-contacts") {
@@ -1845,8 +1846,9 @@ fun Application.configureRouting() {
                 val driverId = p["driver_id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val c1 = p["contact1"] ?: ""
                 val c2 = p["contact2"] ?: ""
+                val role = p["role"]
                 
-                DatabaseRepository.updateEmergencyContacts(driverId, c1, c2)
+                DatabaseRepository.updateEmergencyContacts(driverId, c1, c2, role)
                 call.respond(AuthResponse(true, "Contacts updated successfully", null, null))
             }
 

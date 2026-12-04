@@ -642,9 +642,15 @@ class DriverRepository private constructor() {
         }
     }
 
-    suspend fun uploadDocument(driverId: String, docType: String, file: File): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun uploadDocument(driverId: String, docType: String, file: File, role: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val folderName = if (docType == "profile_pic") "driver_docs" else "driver_docs"
+            val cleanId = driverId.removePrefix("DRIVER:").removePrefix("OWNER:")
+            val isOwner = driverId.startsWith("OWNER:") || role?.uppercase() == "OWNER"
+            val folderName = if (docType == "profile_pic") {
+                if (isOwner) "fleet_owner_profile_pics/$cleanId" else "driver_profile_pics/$cleanId"
+            } else {
+                if (isOwner) "fleet_owner_docs/$cleanId" else "driver_docs/$cleanId"
+            }
             val uploadResult = uploadImage(file, preset = "fameko_docs", folder = folderName)
             if (uploadResult.isFailure) {
                 val error = uploadResult.exceptionOrNull()
@@ -655,7 +661,7 @@ class DriverRepository private constructor() {
             val fileUrl = uploadResult.getOrThrow()
             Log.d("FamekoRepo", "Image uploaded to Cloudinary: $fileUrl. Updating backend...")
 
-            val backendResponse = NetworkClient.famekoApi.uploadDriverDocument(driverId, docType, fileUrl)
+            val backendResponse = NetworkClient.famekoApi.uploadDriverDocument(driverId, docType, fileUrl, role)
             if (backendResponse.success) {
                 Log.d("FamekoRepo", "Backend document update successful for $docType")
                 Result.success(Unit)
@@ -669,9 +675,9 @@ class DriverRepository private constructor() {
         }
     }
 
-    suspend fun getDriverStatus(driverId: String): Result<DriverStatusResponse> = withContext(Dispatchers.IO) {
+    suspend fun getDriverStatus(driverId: String, role: String? = null): Result<DriverStatusResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = NetworkClient.famekoApi.getDriverStatus(driverId)
+            val response = NetworkClient.famekoApi.getDriverStatus(driverId, role)
             Result.success(response)
         } catch (_: Exception) {
             Result.failure(Exception("Failed to get driver status"))

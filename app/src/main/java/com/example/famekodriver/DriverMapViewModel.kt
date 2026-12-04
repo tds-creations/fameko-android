@@ -111,9 +111,10 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun fetchDriverStatus() {
         val driverId = sessionManager.getDriverId() ?: return
+        val userRole = sessionManager.getUserRole()
         viewModelScope.launch {
             repository.getDriverStats(driverId).onSuccess { driverStats = it }
-            repository.getDriverStatus(driverId).onSuccess { resp ->
+            repository.getDriverStatus(driverId, userRole).onSuccess { resp ->
                 isDailyFeePaid = resp.isDailyFeePaid
                 dailyFeeAmount = resp.dailyFeeAmount
                 vehicleCategory = resp.vehicleCategory
@@ -305,7 +306,8 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             // Wait for fresh status
             val driverId = sessionManager.getDriverId() ?: return@launch
-            repository.getDriverStatus(driverId).onSuccess { resp ->
+            val userRole = sessionManager.getUserRole()
+            repository.getDriverStatus(driverId, userRole).onSuccess { resp ->
                 isDailyFeePaid = resp.isDailyFeePaid
                 dailyFeeAmount = resp.dailyFeeAmount
                 dailyFeeExpiryTime = resp.dailyFeeExpiryTime

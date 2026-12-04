@@ -91,9 +91,13 @@ class SessionManager(val context: Context) {
         editor.putString(KEY_DRIVER_PHONE, phone)
         editor.putString(KEY_DRIVER_STATUS, status)
         editor.putString(KEY_USER_ROLE, role)
-        if (!company.isNullOrEmpty()) editor.putString(KEY_COMPANY_NAME, company)
-        if (!vehicleType.isNullOrEmpty()) editor.putString(KEY_VEHICLE_TYPE, vehicleType)
-        if (!profilePicture.isNullOrEmpty()) editor.putString(KEY_PROFILE_PICTURE, profilePicture)
+        if (!company.isNullOrEmpty()) editor.putString(KEY_COMPANY_NAME, company) else editor.remove(KEY_COMPANY_NAME)
+        if (!vehicleType.isNullOrEmpty()) editor.putString(KEY_VEHICLE_TYPE, vehicleType) else editor.remove(KEY_VEHICLE_TYPE)
+        if (!profilePicture.isNullOrEmpty() && profilePicture != "null" && profilePicture != "undefined") {
+            editor.putString(KEY_PROFILE_PICTURE, profilePicture)
+        } else {
+            editor.remove(KEY_PROFILE_PICTURE)
+        }
         editor.apply()
     }
 
@@ -131,8 +135,12 @@ class SessionManager(val context: Context) {
         return prefs.getString(KEY_PROFILE_PICTURE, null)
     }
 
-    fun updateProfilePicture(url: String) {
-        prefs.edit().putString(KEY_PROFILE_PICTURE, url).apply()
+    fun updateProfilePicture(url: String?) {
+        if (!url.isNullOrEmpty() && url != "null" && url != "undefined") {
+            prefs.edit().putString(KEY_PROFILE_PICTURE, url).apply()
+        } else {
+            prefs.edit().remove(KEY_PROFILE_PICTURE).apply()
+        }
     }
 
     fun isLoggedIn(): Boolean {

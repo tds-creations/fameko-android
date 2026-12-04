@@ -49,10 +49,11 @@ class EarningsViewModel(application: Application) : AndroidViewModel(application
             return
         }
         isLoading = true
+        val role = sessionManager.getUserRole()
         viewModelScope.launch {
             try {
                 repository.getDriverStats(id).onSuccess { stats = it }
-                repository.getDriverStatus(id).onSuccess { resp ->
+                repository.getDriverStatus(id, role).onSuccess { resp ->
                     isDailyFeePaid = resp.isDailyFeePaid
                     dailyFeeAmount = resp.dailyFeeAmount
                 }

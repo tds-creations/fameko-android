@@ -300,8 +300,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             while (true) {
                 val driverId = sessionManager.getDriverId()
+                val role = sessionManager.getUserRole()
                 if (!driverId.isNullOrEmpty()) {
-                    repository.getDriverStatus(driverId).onSuccess { response ->
+                    repository.getDriverStatus(driverId, role).onSuccess { response ->
                         if (response.status != sessionManager.getDriverStatus()) {
                             sessionManager.updateStatus(response.status)
                         }
