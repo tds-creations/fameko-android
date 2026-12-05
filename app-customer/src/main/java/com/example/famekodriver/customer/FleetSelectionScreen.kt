@@ -339,11 +339,50 @@ fun CustomerVehicleCard(
     val transmission = vehicle["transmission"]?.toString() ?: "Automatic"
     val fuelType = vehicle["fuel_type"]?.toString() ?: "Petrol"
     val location = vehicle["location"]?.toString() ?: "Accra Central"
-    val isAvailable = vehicle["is_available"] as? Boolean ?: true
+    val status = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
+    val isAvailable = vehicle["is_available"] as? Boolean ?: (status == "AVAILABLE")
+    val isBookingEligible = (status == "AVAILABLE" && isAvailable)
     var isFavorite by remember { mutableStateOf(false) }
 
+    val badgeColor = when (status) {
+        "AVAILABLE" -> Color(0xFF059669) // Green
+        "BOOKED", "RESERVED" -> Color(0xFFD97706) // Amber / Orange
+        "RENTED", "OCCUPIED" -> Color(0xFF2563EB) // Blue
+        "INACTIVE" -> Color(0xFF64748B) // Slate
+        else -> Color(0xFFDC2626) // Red (MAINTENANCE)
+    }
+
+    val badgeText = when (status) {
+        "AVAILABLE" -> "● AVAILABLE"
+        "BOOKED", "RESERVED" -> "● BOOKED"
+        "RENTED", "OCCUPIED" -> "● RENTED"
+        "INACTIVE" -> "● INACTIVE"
+        else -> "● MAINTENANCE"
+    }
+
+    val buttonText = when (status) {
+        "AVAILABLE" -> "Book Now"
+        "BOOKED", "RESERVED" -> "Booked"
+        "RENTED", "OCCUPIED" -> "Rented"
+        "INACTIVE" -> "Inactive"
+        else -> "Maintenance"
+    }
+
+    val buttonColor = if (isBookingEligible) Color(0xFF2563EB) else Color(0xFF94A3B8)
+
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onSelect() },
+        modifier = Modifier.fillMaxWidth().clickable {
+            if (isBookingEligible) {
+                onSelect()
+            } else {
+                val message = when (status) {
+                    "BOOKED", "RESERVED" -> "This vehicle is currently booked."
+                    "RENTED", "OCCUPIED" -> "This vehicle is currently rented."
+                    else -> "This vehicle is currently unavailable for booking."
+                }
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(2.dp),
@@ -367,11 +406,11 @@ fun CustomerVehicleCard(
                 // Top Tag Badge
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-                    color = if (isAvailable) Color(0xFF059669) else Color(0xFFDC2626),
+                    color = badgeColor,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        if (isAvailable) "● INSTANT BOOKING" else "● RESERVED",
+                        badgeText,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         fontWeight = FontWeight.Bold,
@@ -438,13 +477,24 @@ fun CustomerVehicleCard(
                     }
 
                     Button(
-                        onClick = onSelect,
-                        enabled = isAvailable,
+                        onClick = {
+                            if (isBookingEligible) {
+                                onSelect()
+                            } else {
+                                val message = when (status) {
+                                    "BOOKED", "RESERVED" -> "This vehicle is currently booked."
+                                    "RENTED", "OCCUPIED" -> "This vehicle is currently rented."
+                                    else -> "This vehicle is currently unavailable for booking."
+                                }
+                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = true,
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                        colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                     ) {
-                        Text(if (isAvailable) "Book Now" else "Unavailable", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                        Text(buttonText, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                     }
                 }
             }

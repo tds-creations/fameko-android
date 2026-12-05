@@ -2517,7 +2517,7 @@ object DatabaseRepository {
                             newIsAvail = false
                         }
                         "BOOKED", "PAID", "PENDING" -> {
-                            newStatus = "RESERVED"
+                            newStatus = "BOOKED"
                             newIsAvail = false
                         }
                     }
@@ -2622,7 +2622,7 @@ object DatabaseRepository {
                 }
 
                 if (newRentalId != null) {
-                    conn.prepareStatement("UPDATE rental_vehicles SET status = 'RESERVED', is_available = false WHERE id = ?").use { uStmt ->
+                    conn.prepareStatement("UPDATE rental_vehicles SET status = 'BOOKED', is_available = false WHERE id = ?").use { uStmt ->
                         uStmt.setInt(1, req.vehicleId)
                         uStmt.executeUpdate()
                     }
@@ -3435,10 +3435,11 @@ object DatabaseRepository {
 
             val rs = conn.createStatement().executeQuery("SELECT v.*, d.full_name as owner_name FROM rental_vehicles v LEFT JOIN drivers d ON v.owner_id = d.id ORDER BY v.id DESC")
             while (rs.next()) {
-                val isAvail = rs.getBoolean("is_available")
                 val status = (rs.getString("status") ?: "AVAILABLE").uppercase()
+                val isAvail = rs.getBoolean("is_available")
 
-                if (onlyAvailable && (!isAvail || status != "AVAILABLE")) {
+                // Only exclude INACTIVE vehicles from customer catalog
+                if (status == "INACTIVE") {
                     continue
                 }
 

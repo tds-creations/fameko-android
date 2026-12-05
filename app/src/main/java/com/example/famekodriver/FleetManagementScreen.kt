@@ -241,18 +241,22 @@ fun FleetVehicleCard(
     vehicle: Map<String, Any>,
     onEdit: () -> Unit
 ) {
-    val status = vehicle["status"]?.toString() ?: "AVAILABLE"
-    val isAvailable = vehicle["is_available"] as? Boolean ?: true
+    val status = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
+    val isAvailable = vehicle["is_available"] as? Boolean ?: (status == "AVAILABLE")
 
-    val statusColor = when {
-        status == "AVAILABLE" && isAvailable -> Color(0xFF2B8A3E)
-        status == "RENTED" -> Color(0xFF004E89)
-        else -> Color(0xFFD9480F)
+    val statusColor = when (status) {
+        "AVAILABLE" -> Color(0xFF2B8A3E) // Green
+        "BOOKED", "RESERVED" -> Color(0xFFD97706) // Amber / Orange
+        "RENTED", "OCCUPIED" -> Color(0xFF004E89) // Navy Blue
+        "INACTIVE" -> Color(0xFF64748B) // Slate Gray
+        else -> Color(0xFFD9480F) // Red (MAINTENANCE)
     }
 
-    val statusLabel = when {
-        status == "AVAILABLE" && isAvailable -> "AVAILABLE"
-        status == "RENTED" -> "RENTED"
+    val statusLabel = when (status) {
+        "AVAILABLE" -> "AVAILABLE"
+        "BOOKED", "RESERVED" -> "BOOKED"
+        "RENTED", "OCCUPIED" -> "RENTED"
+        "INACTIVE" -> "INACTIVE"
         else -> "MAINTENANCE"
     }
 

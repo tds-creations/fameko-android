@@ -1560,8 +1560,7 @@ fun Application.configureRouting() {
         route("/rentals") {
             get("/vehicles") {
                 println("API: Fetching all fleet vehicles for catalog...")
-                val onlyAvailable = call.request.queryParameters["available"]?.toBooleanStrictOrNull() ?: true
-                val vehicles = DatabaseRepository.getAllFleetVehicles(onlyAvailable = onlyAvailable)
+                val vehicles = DatabaseRepository.getAllFleetVehicles(onlyAvailable = false)
                 call.respond(vehicles)
             }
             get("/{id}") {

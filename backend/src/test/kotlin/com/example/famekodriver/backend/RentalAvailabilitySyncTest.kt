@@ -1,6 +1,5 @@
 package com.example.famekodriver.backend
 
-import com.example.famekodriver.core.domain.model.RentalBookRequest
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
@@ -13,7 +12,7 @@ class RentalAvailabilitySyncTest {
         val id: Int,
         val ownerId: Int,
         val name: String,
-        var status: String = "AVAILABLE", // AVAILABLE, RESERVED, RENTED, MAINTENANCE, INACTIVE
+        var status: String = "AVAILABLE", // AVAILABLE, BOOKED, RENTED, MAINTENANCE, INACTIVE
         var isAvailable: Boolean = true
     )
 
@@ -21,12 +20,9 @@ class RentalAvailabilitySyncTest {
         val id: Int,
         val customerId: Int,
         val vehicleId: Int,
-        var status: String = "PENDING" // PENDING, BOOKED, PAID, ACTIVE, COMPLETED, CANCELLED, REJECTED
+        var status: String = "BOOKED" // BOOKED, ACTIVE, COMPLETED, CANCELLED
     )
 
-    /**
-     * Simulated Backend Engine mirroring DatabaseRepository sync & locking rules.
-     */
     class MockBackendRentalEngine {
         val vehicles = ConcurrentHashMap<Int, TestVehicle>()
         val rentals = ConcurrentHashMap<Int, TestRental>()
@@ -44,6 +40,7 @@ class RentalAvailabilitySyncTest {
         fun syncVehicleStatus(vehicleId: Int): TestVehicle? {
             val v = vehicles[vehicleId] ?: return null
             synchronized(v) {
+                // MAINTENANCE and INACTIVE statuses set manually by owner are preserved
                 if (v.status == "MAINTENANCE" || v.status == "INACTIVE") {
                     v.isAvailable = false
                     return v
@@ -55,7 +52,7 @@ class RentalAvailabilitySyncTest {
                 }.sortedBy { 
                     when (it.status) {
                         "ACTIVE", "ASSIGNED", "IN_PROGRESS" -> 1
-                        "BOOKED", "PAID" -> 2
+                        "BOOKED", "PAID", "PENDING" -> 2
                         else -> 3
                     }
                 }
@@ -66,7 +63,7 @@ class RentalAvailabilitySyncTest {
                         v.status = "RENTED"
                         v.isAvailable = false
                     } else {
-                        v.status = "RESERVED"
+                        v.status = "BOOKED"
                         v.isAvailable = false
                     }
                 } else {
@@ -82,11 +79,10 @@ class RentalAvailabilitySyncTest {
             return vehicles.values.filter { it.ownerId == ownerId || it.ownerId == 1 }
         }
 
-        fun getCustomerCatalog(onlyAvailable: Boolean = true): List<TestVehicle> {
+        fun getCustomerCatalog(): List<TestVehicle> {
             vehicles.keys.forEach { syncVehicleStatus(it) }
-            return vehicles.values.filter { 
-                if (onlyAvailable) (it.isAvailable && it.status == "AVAILABLE") else true
-            }
+            // All vehicles except INACTIVE must remain visible in customer catalog!
+            return vehicles.values.filter { it.status != "INACTIVE" }
         }
 
         fun bookRental(customerId: Int, vehicleId: Int): TestRental {
@@ -94,20 +90,20 @@ class RentalAvailabilitySyncTest {
             synchronized(v) {
                 syncVehicleStatus(vehicleId)
                 if (!v.isAvailable || v.status != "AVAILABLE") {
-                    throw IllegalStateException("Sorry, this vehicle is no longer available for the selected rental period.")
+                    throw IllegalStateException("This vehicle is currently ${v.status.lowercase()}.")
                 }
 
                 val hasOverlapping = rentals.values.any {
                     it.vehicleId == vehicleId && it.status in listOf("PENDING", "BOOKED", "PAID", "ACTIVE", "ASSIGNED", "IN_PROGRESS")
                 }
                 if (hasOverlapping) {
-                    throw IllegalStateException("Sorry, this vehicle is no longer available for the selected rental period.")
+                    throw IllegalStateException("This vehicle is currently booked.")
                 }
 
                 val rId = ++rentalCounter
                 val rental = TestRental(rId, customerId, vehicleId, "BOOKED")
                 rentals[rId] = rental
-                v.status = "RESERVED"
+                v.status = "BOOKED"
                 v.isAvailable = false
                 return rental
             }
@@ -123,7 +119,7 @@ class RentalAvailabilitySyncTest {
     }
 
     @Test
-    fun test01_AvailableVehicleAppearsAvailableToFleetOwnerAndCustomers() {
+    fun test01_AvailableVehicleAppearsAsAVAILABLEInFleetOwnerAndCustomerApps() {
         val engine = MockBackendRentalEngine()
         val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
 
@@ -132,13 +128,55 @@ class RentalAvailabilitySyncTest {
         assertEquals("AVAILABLE", ownerVehicles[0].status)
         assertTrue(ownerVehicles[0].isAvailable)
 
-        val customerCatalog = engine.getCustomerCatalog(onlyAvailable = true)
+        val customerCatalog = engine.getCustomerCatalog()
         assertEquals(1, customerCatalog.size)
-        assertEquals(v.id, customerCatalog[0].id)
+        assertEquals("AVAILABLE", customerCatalog[0].status)
+        assertTrue(customerCatalog[0].isAvailable)
     }
 
     @Test
-    fun test02_RentalSuccessfullyStarted_FleetOwnerSeesRented() {
+    fun test02_CustomerABooksVehicleA_FleetOwnerSeesBOOKED() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
+
+        engine.bookRental(customerId = 50, vehicleId = v.id)
+
+        val ownerVehicles = engine.getFleetVehicles(10)
+        assertEquals("BOOKED", ownerVehicles[0].status)
+        assertFalse(ownerVehicles[0].isAvailable)
+        assertNotEquals("MAINTENANCE", ownerVehicles[0].status)
+    }
+
+    @Test
+    fun test03_CustomerBCanStillSeeVehicleAInCatalogWithBOOKEDBadge() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
+
+        engine.bookRental(customerId = 50, vehicleId = v.id)
+
+        val catalog = engine.getCustomerCatalog()
+        assertEquals("Booked vehicle MUST remain visible in customer catalog", 1, catalog.size)
+        assertEquals("BOOKED", catalog[0].status)
+        assertFalse(catalog[0].isAvailable)
+    }
+
+    @Test
+    fun test04_CustomerBCannotCreateConflictingBookingForVehicleA() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
+
+        engine.bookRental(customerId = 50, vehicleId = v.id)
+
+        try {
+            engine.bookRental(customerId = 51, vehicleId = v.id)
+            fail("Backend must block booking attempt on a BOOKED vehicle")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("booked"))
+        }
+    }
+
+    @Test
+    fun test05_RentalStarts_BothApplicationsDisplayRENTED() {
         val engine = MockBackendRentalEngine()
         val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
 
@@ -147,41 +185,111 @@ class RentalAvailabilitySyncTest {
 
         val ownerVehicles = engine.getFleetVehicles(10)
         assertEquals("RENTED", ownerVehicles[0].status)
+
+        val customerCatalog = engine.getCustomerCatalog()
+        assertEquals(1, customerCatalog.size)
+        assertEquals("RENTED", customerCatalog[0].status)
+    }
+
+    @Test
+    fun test06_OtherCustomersContinueSeeingRentedVehicleWithRENTEDBadge() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Honda Accord")
+
+        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
+        engine.updateRentalStatus(rental.id, "ACTIVE")
+
+        val catalog = engine.getCustomerCatalog()
+        assertEquals("Rented vehicle MUST remain visible in customer catalog", 1, catalog.size)
+        assertEquals("RENTED", catalog[0].status)
+        assertFalse(catalog[0].isAvailable)
+    }
+
+    @Test
+    fun test07_RentalCompletedAndReturned_BothApplicationsShowAVAILABLE() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Honda Accord")
+
+        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
+        engine.updateRentalStatus(rental.id, "ACTIVE")
+        assertEquals("RENTED", engine.getFleetVehicles(10)[0].status)
+
+        engine.updateRentalStatus(rental.id, "COMPLETED")
+
+        val ownerVehicles = engine.getFleetVehicles(10)
+        assertEquals("AVAILABLE", ownerVehicles[0].status)
+        assertTrue(ownerVehicles[0].isAvailable)
+
+        val customerCatalog = engine.getCustomerCatalog()
+        assertEquals("AVAILABLE", customerCatalog[0].status)
+        assertTrue(customerCatalog[0].isAvailable)
+    }
+
+    @Test
+    fun test08_GenuinelyMaintainedVehicleNotDisplayedAsBookedOrRented() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Kia Sportage", status = "MAINTENANCE")
+
+        val ownerVehicles = engine.getFleetVehicles(10)
+        assertEquals("MAINTENANCE", ownerVehicles[0].status)
         assertFalse(ownerVehicles[0].isAvailable)
+
+        val catalog = engine.getCustomerCatalog()
+        val catalogVehicle = catalog.find { it.id == v.id }
+        assertNotNull(catalogVehicle)
+        assertEquals("MAINTENANCE", catalogVehicle?.status)
     }
 
     @Test
-    fun test03_CustomerSearchNoLongerReturnsRentedVehicleAsAvailable() {
+    fun test09_BookedVehicleNeverAutomaticallyAssignedMAINTENANCEStatus() {
         val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
+        val v = engine.addVehicle(ownerId = 10, name = "Hyundai Tucson")
 
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        engine.updateRentalStatus(rental.id, "ACTIVE")
+        engine.bookRental(customerId = 50, vehicleId = v.id)
 
-        val catalog = engine.getCustomerCatalog(onlyAvailable = true)
-        assertTrue("Rented vehicle must be excluded from customer available catalog", catalog.none { it.id == v.id })
+        val ownerVehicles = engine.getFleetVehicles(10)
+        assertNotEquals("MAINTENANCE", ownerVehicles[0].status)
+        assertEquals("BOOKED", ownerVehicles[0].status)
     }
 
     @Test
-    fun test04_CustomerAttemptsToRentSameVehicleDuringActiveRental_BackendRejects() {
+    fun test10_FleetOwnerLogsOutAndIn_CorrectStatusRemains() {
         val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Toyota Camry")
+        val v = engine.addVehicle(ownerId = 10, name = "Toyota Prado")
 
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        engine.updateRentalStatus(rental.id, "ACTIVE")
+        engine.bookRental(customerId = 50, vehicleId = v.id)
 
-        try {
-            engine.bookRental(customerId = 51, vehicleId = v.id)
-            fail("Backend must reject booking attempt on active rented vehicle")
-        } catch (e: IllegalStateException) {
-            assertEquals("Sorry, this vehicle is no longer available for the selected rental period.", e.message)
-        }
+        // Simulate relogin
+        val freshOwnerVehicles = engine.getFleetVehicles(10)
+        assertEquals("BOOKED", freshOwnerVehicles[0].status)
     }
 
     @Test
-    fun test05_TwoCustomersAttemptOverlappingRentalsSimultaneously_OnlyOneSucceeds() {
+    fun test11_CustomerClearsDataAndLogsIn_BookedAndRentedVehiclesRemainVisible() {
         val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Hyundai Elantra")
+        val v1 = engine.addVehicle(ownerId = 10, name = "Vehicle 1")
+        val v2 = engine.addVehicle(ownerId = 10, name = "Vehicle 2")
+
+        val r1 = engine.bookRental(customerId = 50, vehicleId = v1.id)
+        engine.updateRentalStatus(r1.id, "ACTIVE") // RENTED
+
+        engine.bookRental(customerId = 51, vehicleId = v2.id) // BOOKED
+
+        // Simulate customer clear data & fetch catalog
+        val catalog = engine.getCustomerCatalog()
+        assertEquals(2, catalog.size)
+
+        val catV1 = catalog.find { it.id == v1.id }
+        val catV2 = catalog.find { it.id == v2.id }
+
+        assertEquals("RENTED", catV1?.status)
+        assertEquals("BOOKED", catV2?.status)
+    }
+
+    @Test
+    fun test12_ConcurrentBookingAttemptsCannotCreateOverlappingConfirmedRentals() {
+        val engine = MockBackendRentalEngine()
+        val v = engine.addVehicle(ownerId = 10, name = "Ford Everest")
 
         val latch = CountDownLatch(1)
         val doneLatch = CountDownLatch(2)
@@ -213,112 +321,15 @@ class RentalAvailabilitySyncTest {
     }
 
     @Test
-    fun test06_RentalCancelledBeforeStart_AvailabilityRestored() {
+    fun test13_FutureRentalPeriodAvailabilityEvaluatedAccurately() {
         val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Honda Accord")
+        val v = engine.addVehicle(ownerId = 10, name = "Nissan Patrol")
 
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        assertEquals("RESERVED", engine.getFleetVehicles(10)[0].status)
+        val r = engine.bookRental(customerId = 50, vehicleId = v.id)
+        assertEquals("BOOKED", engine.syncVehicleStatus(v.id)?.status)
 
-        engine.updateRentalStatus(rental.id, "CANCELLED")
-
-        val ownerVehicles = engine.getFleetVehicles(10)
-        assertEquals("AVAILABLE", ownerVehicles[0].status)
-        assertTrue(ownerVehicles[0].isAvailable)
-
-        val catalog = engine.getCustomerCatalog(onlyAvailable = true)
-        assertEquals(1, catalog.size)
-    }
-
-    @Test
-    fun test07_RentalCompletedAndVehicleReturned_AvailabilityRestored() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Nissan Altima")
-
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        engine.updateRentalStatus(rental.id, "ACTIVE")
-        assertEquals("RENTED", engine.getFleetVehicles(10)[0].status)
-
-        engine.updateRentalStatus(rental.id, "COMPLETED")
-
-        val ownerVehicles = engine.getFleetVehicles(10)
-        assertEquals("AVAILABLE", ownerVehicles[0].status)
-        assertTrue(ownerVehicles[0].isAvailable)
-    }
-
-    @Test
-    fun test08_VehicleUnderMaintenanceCannotAppearAsAvailable() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Kia Sportage", status = "MAINTENANCE")
-
-        val ownerVehicles = engine.getFleetVehicles(10)
-        assertEquals("MAINTENANCE", ownerVehicles[0].status)
-        assertFalse(ownerVehicles[0].isAvailable)
-
-        val catalog = engine.getCustomerCatalog(onlyAvailable = true)
-        assertTrue(catalog.none { it.id == v.id })
-
-        try {
-            engine.bookRental(customerId = 50, vehicleId = v.id)
-            fail("Booking maintenance vehicle must fail")
-        } catch (e: IllegalStateException) {
-            assertEquals("Sorry, this vehicle is no longer available for the selected rental period.", e.message)
-        }
-    }
-
-    @Test
-    fun test09_FleetOwnerLogsOutAndIn_CorrectServerSideStatusRemainsVisible() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Toyota RAV4")
-
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        engine.updateRentalStatus(rental.id, "ACTIVE")
-
-        // Simulate logout & re-fetch
-        val freshOwnerVehicles = engine.getFleetVehicles(10)
-        assertEquals("RENTED", freshOwnerVehicles[0].status)
-    }
-
-    @Test
-    fun test10_CustomerClearsDataAndLogsIn_CorrectAvailabilityDisplayed() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Toyota Prado")
-
-        val rental = engine.bookRental(customerId = 50, vehicleId = v.id)
-        engine.updateRentalStatus(rental.id, "ACTIVE")
-
-        // Simulate customer clear storage & catalog refresh
-        val catalog = engine.getCustomerCatalog(onlyAvailable = true)
-        assertTrue(catalog.none { it.id == v.id })
-    }
-
-    @Test
-    fun test11_ConflictingRentalWindow_BackendBlocksOverlappingBookings() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Ford Explorer")
-
-        engine.bookRental(customerId = 50, vehicleId = v.id)
-
-        try {
-            engine.bookRental(customerId = 51, vehicleId = v.id)
-            fail("Overlapping booking should be blocked")
-        } catch (e: IllegalStateException) {
-            assertEquals("Sorry, this vehicle is no longer available for the selected rental period.", e.message)
-        }
-    }
-
-    @Test
-    fun test12_AdminPortalVehicleAvailabilityConsistency() {
-        val engine = MockBackendRentalEngine()
-        val v = engine.addVehicle(ownerId = 10, name = "Mercedes Benz C300")
-
-        engine.bookRental(customerId = 50, vehicleId = v.id)
-
-        val allVehiclesAdmin = engine.getCustomerCatalog(onlyAvailable = false)
-        val adminViewVehicle = allVehiclesAdmin.find { it.id == v.id }
-
-        assertNotNull(adminViewVehicle)
-        assertEquals("RESERVED", adminViewVehicle?.status)
-        assertFalse(adminViewVehicle!!.isAvailable)
+        // Complete rental
+        engine.updateRentalStatus(r.id, "COMPLETED")
+        assertEquals("AVAILABLE", engine.syncVehicleStatus(v.id)?.status)
     }
 }

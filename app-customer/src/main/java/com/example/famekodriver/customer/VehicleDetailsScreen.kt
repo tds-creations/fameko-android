@@ -38,6 +38,20 @@ fun VehicleDetailsScreen(
     val description = vehicle["description"]?.toString() ?: "No description provided."
     val features = vehicle["features"]?.toString()?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     val imageUrls = vehicle["image_urls"]?.toString()?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    val status = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
+    val isAvailable = vehicle["is_available"] as? Boolean ?: (status == "AVAILABLE")
+    val isBookingEligible = (status == "AVAILABLE" && isAvailable)
+
+    val buttonText = when (status) {
+        "AVAILABLE" -> "Book Now"
+        "BOOKED", "RESERVED" -> "Booked"
+        "RENTED", "OCCUPIED" -> "Rented"
+        "INACTIVE" -> "Inactive"
+        else -> "Maintenance"
+    }
+
+    val buttonColor = if (isBookingEligible) FamekoBlue else Color(0xFF94A3B8)
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         bottomBar = {
@@ -57,12 +71,23 @@ fun VehicleDetailsScreen(
                         Text("per day", fontSize = 12.sp, color = Color.Gray)
                     }
                     Button(
-                        onClick = { onBookNow(vehicle) },
+                        onClick = {
+                            if (isBookingEligible) {
+                                onBookNow(vehicle)
+                            } else {
+                                val message = when (status) {
+                                    "BOOKED", "RESERVED" -> "This vehicle is currently booked."
+                                    "RENTED", "OCCUPIED" -> "This vehicle is currently rented."
+                                    else -> "This vehicle is currently unavailable for booking."
+                                }
+                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         modifier = Modifier.height(56.dp).width(160.dp),
                         shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = FamekoBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = buttonColor)
                     ) {
-                        Text("Book Now", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(buttonText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }
