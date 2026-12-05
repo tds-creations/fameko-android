@@ -1560,7 +1560,8 @@ fun Application.configureRouting() {
         route("/rentals") {
             get("/vehicles") {
                 println("API: Fetching all fleet vehicles for catalog...")
-                val vehicles = DatabaseRepository.getAllFleetVehicles()
+                val onlyAvailable = call.request.queryParameters["available"]?.toBooleanStrictOrNull() ?: true
+                val vehicles = DatabaseRepository.getAllFleetVehicles(onlyAvailable = onlyAvailable)
                 call.respond(vehicles)
             }
             get("/{id}") {
@@ -1584,14 +1585,9 @@ fun Application.configureRouting() {
                     
                     val rentalId = DatabaseRepository.bookRental(req, bookingCode)
                     if (rentalId != null) {
-                        // Notify Owner
+                        // Notify Owner & Clients
                         try {
-                            val ownerInfo = DatabaseRepository.getVehicleOwnerInfo(req.vehicleId)
-                            if (ownerInfo != null) {
-                                val (ownerId, vName) = ownerInfo
-                                val token = DatabaseRepository.getUserFcmToken(ownerId, "driver")
-                                if (token != null) PushNotificationHelper.sendNotification(token, "New Rental Booking", "Your vehicle $vName has been booked.")
-                            }
+                            notifyRentalStatusUpdate(rentalId, "BOOKED")
                         } catch (_: Exception) {}
 
                         val customerEmail = DatabaseRepository.getCustomerEmail(req.customerId) ?: "customer_${req.customerId}@example.com"
@@ -1614,8 +1610,16 @@ fun Application.configureRouting() {
                             "accessCode" to paystackData?.second
                         ))
                     } else {
-                        call.respond(mapOf("success" to false, "message" to "Failed to create rental record"))
+                        call.respond(HttpStatusCode.BadRequest, mapOf(
+                            "success" to false, 
+                            "message" to "Sorry, this vehicle is no longer available for the selected rental period."
+                        ))
                     }
+                } catch (e: IllegalStateException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf(
+                        "success" to false, 
+                        "message" to (e.message ?: "Sorry, this vehicle is no longer available for the selected rental period.")
+                    ))
                 } catch (e: Throwable) {
                     application.log.error("CRITICAL: Rental booking failed", e)
                     call.respond(HttpStatusCode.InternalServerError, mapOf(

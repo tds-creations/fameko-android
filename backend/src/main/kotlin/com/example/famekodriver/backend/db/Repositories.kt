@@ -2467,64 +2467,176 @@ object DatabaseRepository {
         return null
     }
 
+    fun syncVehicleAvailabilityStatus(conn: java.sql.Connection, vehicleId: Int): Pair<String, Boolean> {
+        var currentStatus = "AVAILABLE"
+        var currentIsAvail = true
+
+        conn.prepareStatement("SELECT status, is_available FROM rental_vehicles WHERE id = ?").use { stmt ->
+            stmt.setInt(1, vehicleId)
+            stmt.executeQuery().use { rs ->
+                if (rs.next()) {
+                    currentStatus = (rs.getString("status") ?: "AVAILABLE").uppercase()
+                    currentIsAvail = rs.getBoolean("is_available")
+                } else {
+                    return "AVAILABLE" to true
+                }
+            }
+        }
+
+        if (currentStatus == "MAINTENANCE" || currentStatus == "INACTIVE") {
+            if (currentIsAvail) {
+                conn.prepareStatement("UPDATE rental_vehicles SET is_available = false WHERE id = ?").use { stmt ->
+                    stmt.setInt(1, vehicleId)
+                    stmt.executeUpdate()
+                }
+            }
+            return currentStatus to false
+        }
+
+        var newStatus = "AVAILABLE"
+        var newIsAvail = true
+
+        val sql = """
+            SELECT status FROM rentals 
+            WHERE vehicle_id = ? AND status IN ('PENDING', 'BOOKED', 'PAID', 'ACTIVE', 'ASSIGNED', 'IN_PROGRESS') 
+            ORDER BY CASE 
+                WHEN status IN ('ACTIVE', 'ASSIGNED', 'IN_PROGRESS') THEN 1 
+                WHEN status IN ('BOOKED', 'PAID') THEN 2 
+                ELSE 3 
+            END ASC, id DESC LIMIT 1
+        """.trimIndent()
+
+        conn.prepareStatement(sql).use { stmt ->
+            stmt.setInt(1, vehicleId)
+            stmt.executeQuery().use { rs ->
+                if (rs.next()) {
+                    val rStatus = (rs.getString("status") ?: "").uppercase()
+                    when (rStatus) {
+                        "ACTIVE", "ASSIGNED", "IN_PROGRESS" -> {
+                            newStatus = "RENTED"
+                            newIsAvail = false
+                        }
+                        "BOOKED", "PAID", "PENDING" -> {
+                            newStatus = "RESERVED"
+                            newIsAvail = false
+                        }
+                    }
+                }
+            }
+        }
+
+        if (newStatus != currentStatus || newIsAvail != currentIsAvail) {
+            conn.prepareStatement("UPDATE rental_vehicles SET status = ?, is_available = ? WHERE id = ?").use { stmt ->
+                stmt.setString(1, newStatus)
+                stmt.setBoolean(2, newIsAvail)
+                stmt.setInt(3, vehicleId)
+                stmt.executeUpdate()
+            }
+        }
+
+        return newStatus to newIsAvail
+    }
+
     fun bookRental(req: RentalBookRequest, bookingCode: String): Int? {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val config = getPricingConfig()
-            val guestFeePercent = config.rentalCustomerServiceFeePercent
-            val ownerCommPercent = config.rentalOwnerCommissionPercent
-            
-            val days = max(1, req.durationHours / 24)
-            val dailyRate = req.totalPrice / (days + (guestFeePercent / 100.0))
-            
-            val basePrice = days * dailyRate
-            val guestFee = req.totalPrice - basePrice
-            val ownerCommAmount = basePrice * (ownerCommPercent / 100.0)
-            val ownerEarnings = basePrice - ownerCommAmount
+            conn.autoCommit = false
+            try {
+                conn.prepareStatement("SELECT id, status, is_available FROM rental_vehicles WHERE id = ? FOR UPDATE").use { stmt ->
+                    stmt.setInt(1, req.vehicleId)
+                    stmt.executeQuery()
+                }
 
-            val sql = """
-                INSERT INTO rentals (
-                    customer_id, vehicle_id, pickup_location, pickup_lat, pickup_lng, 
-                    duration_hours, total_price, base_price, customer_service_fee, 
-                    owner_commission_amount, owner_earnings, start_time, trip_notes, 
-                    stops, booking_code, is_self_drive, status, payment_status, payment_method
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'PENDING', ?) RETURNING id
-            """.trimIndent()
-            
-            val stmt = conn.prepareStatement(sql)
-            stmt.setInt(1, req.customerId)
-            stmt.setInt(2, req.vehicleId)
-            stmt.setString(3, req.pickupLocation)
-            stmt.setDouble(4, req.pickupLat)
-            stmt.setDouble(5, req.pickupLng)
-            stmt.setInt(6, req.durationHours)
-            stmt.setDouble(7, req.totalPrice)
-            stmt.setDouble(8, basePrice)
-            stmt.setDouble(9, guestFee)
-            stmt.setDouble(10, ownerCommAmount)
-            stmt.setDouble(11, ownerEarnings)
-            
-            val startTimeStr = req.startTime
-            if (!startTimeStr.isNullOrBlank() && startTimeStr != "Select Date") {
-                try {
-                    val formatted = if (startTimeStr.length == 10) "$startTimeStr 00:00:00" else startTimeStr.replace("T", " ")
-                    stmt.setTimestamp(12, Timestamp.valueOf(formatted))
-                } catch (e: Exception) {
+                val (vStatus, vIsAvail) = syncVehicleAvailabilityStatus(conn, req.vehicleId)
+                if (!vIsAvail || vStatus == "MAINTENANCE" || vStatus == "INACTIVE" || vStatus == "RENTED") {
+                    conn.rollback()
+                    throw IllegalStateException("Sorry, this vehicle is no longer available for the selected rental period.")
+                }
+
+                val countStmt = conn.prepareStatement("""
+                    SELECT COUNT(*) FROM rentals 
+                    WHERE vehicle_id = ? AND status IN ('PENDING', 'BOOKED', 'PAID', 'ACTIVE', 'ASSIGNED', 'IN_PROGRESS')
+                """.trimIndent())
+                countStmt.setInt(1, req.vehicleId)
+                val countRs = countStmt.executeQuery()
+                if (countRs.next() && countRs.getInt(1) > 0) {
+                    conn.rollback()
+                    throw IllegalStateException("Sorry, this vehicle is no longer available for the selected rental period.")
+                }
+
+                val config = getPricingConfig()
+                val guestFeePercent = config.rentalCustomerServiceFeePercent
+                val ownerCommPercent = config.rentalOwnerCommissionPercent
+                
+                val days = max(1, req.durationHours / 24)
+                val dailyRate = req.totalPrice / (days + (guestFeePercent / 100.0))
+                
+                val basePrice = days * dailyRate
+                val guestFee = req.totalPrice - basePrice
+                val ownerCommAmount = basePrice * (ownerCommPercent / 100.0)
+                val ownerEarnings = basePrice - ownerCommAmount
+
+                val sql = """
+                    INSERT INTO rentals (
+                        customer_id, vehicle_id, pickup_location, pickup_lat, pickup_lng, 
+                        duration_hours, total_price, base_price, customer_service_fee, 
+                        owner_commission_amount, owner_earnings, start_time, trip_notes, 
+                        stops, booking_code, is_self_drive, status, payment_status, payment_method
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BOOKED', 'PENDING', ?) RETURNING id
+                """.trimIndent()
+                
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, req.customerId)
+                stmt.setInt(2, req.vehicleId)
+                stmt.setString(3, req.pickupLocation)
+                stmt.setDouble(4, req.pickupLat)
+                stmt.setDouble(5, req.pickupLng)
+                stmt.setInt(6, req.durationHours)
+                stmt.setDouble(7, req.totalPrice)
+                stmt.setDouble(8, basePrice)
+                stmt.setDouble(9, guestFee)
+                stmt.setDouble(10, ownerCommAmount)
+                stmt.setDouble(11, ownerEarnings)
+                
+                val startTimeStr = req.startTime
+                if (!startTimeStr.isNullOrBlank() && startTimeStr != "Select Date") {
+                    try {
+                        val formatted = if (startTimeStr.length == 10) "$startTimeStr 00:00:00" else startTimeStr.replace("T", " ")
+                        stmt.setTimestamp(12, Timestamp.valueOf(formatted))
+                    } catch (e: Exception) {
+                        stmt.setNull(12, java.sql.Types.TIMESTAMP)
+                    }
+                } else {
                     stmt.setNull(12, java.sql.Types.TIMESTAMP)
                 }
-            } else {
-                stmt.setNull(12, java.sql.Types.TIMESTAMP)
+                
+                stmt.setString(13, req.tripNotes ?: "")
+                stmt.setString(14, req.stops ?: "")
+                stmt.setString(15, bookingCode)
+                stmt.setBoolean(16, req.isSelfDrive)
+                stmt.setString(17, req.paymentMethod)
+                
+                val rs = stmt.executeQuery()
+                var newRentalId: Int? = null
+                if (rs.next()) {
+                    newRentalId = rs.getInt(1)
+                }
+
+                if (newRentalId != null) {
+                    conn.prepareStatement("UPDATE rental_vehicles SET status = 'RESERVED', is_available = false WHERE id = ?").use { uStmt ->
+                        uStmt.setInt(1, req.vehicleId)
+                        uStmt.executeUpdate()
+                    }
+                    conn.commit()
+                    return newRentalId
+                } else {
+                    conn.rollback()
+                    return null
+                }
+            } catch (e: Exception) {
+                conn.rollback()
+                throw e
             }
-            
-            stmt.setString(13, req.tripNotes ?: "")
-            stmt.setString(14, req.stops ?: "")
-            stmt.setString(15, bookingCode)
-            stmt.setBoolean(16, req.isSelfDrive)
-            stmt.setString(17, req.paymentMethod)
-            
-            val rs = stmt.executeQuery()
-            if (rs.next()) return rs.getInt(1)
         }
-        return null
     }
 
     fun getCustomerIdForRental(rentalId: Int): Int? {
@@ -3266,6 +3378,20 @@ object DatabaseRepository {
     fun getFleetVehicles(ownerId: Int, role: String? = null): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
+            val sqlIds = "SELECT id FROM rental_vehicles WHERE owner_id = ? OR owner_id = 1 OR owner_id IS NULL ORDER BY id DESC"
+            val stmtIds = conn.prepareStatement(sqlIds)
+            stmtIds.setInt(1, ownerId)
+
+            val vIds = mutableListOf<Int>()
+            val rsIds = stmtIds.executeQuery()
+            while (rsIds.next()) {
+                vIds.add(rsIds.getInt(1))
+            }
+
+            for (id in vIds) {
+                syncVehicleAvailabilityStatus(conn, id)
+            }
+
             val sql = "SELECT * FROM rental_vehicles WHERE owner_id = ? OR owner_id = 1 OR owner_id IS NULL ORDER BY id DESC"
             val stmt = conn.prepareStatement(sql)
             stmt.setInt(1, ownerId)
@@ -3295,11 +3421,27 @@ object DatabaseRepository {
         return list
     }
 
-    fun getAllFleetVehicles(): List<Map<String, Any>> {
+    fun getAllFleetVehicles(onlyAvailable: Boolean = false): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
+            val rsIds = conn.createStatement().executeQuery("SELECT id FROM rental_vehicles")
+            val vIds = mutableListOf<Int>()
+            while (rsIds.next()) {
+                vIds.add(rsIds.getInt(1))
+            }
+            for (id in vIds) {
+                syncVehicleAvailabilityStatus(conn, id)
+            }
+
             val rs = conn.createStatement().executeQuery("SELECT v.*, d.full_name as owner_name FROM rental_vehicles v LEFT JOIN drivers d ON v.owner_id = d.id ORDER BY v.id DESC")
             while (rs.next()) {
+                val isAvail = rs.getBoolean("is_available")
+                val status = (rs.getString("status") ?: "AVAILABLE").uppercase()
+
+                if (onlyAvailable && (!isAvail || status != "AVAILABLE")) {
+                    continue
+                }
+
                 list.add(mapOf(
                     "id" to rs.getInt("id"),
                     "name" to rs.getString("name"),
@@ -3307,8 +3449,8 @@ object DatabaseRepository {
                     "vehicle_type" to rs.getString("vehicle_type"),
                     "vehicle_number" to (rs.getString("vehicle_number") ?: ""),
                     "daily_rate" to rs.getDouble("daily_rate"),
-                    "status" to (rs.getString("status") ?: "AVAILABLE"),
-                    "is_available" to rs.getBoolean("is_available"),
+                    "status" to status,
+                    "is_available" to isAvail,
                     "description" to (rs.getString("description") ?: ""),
                     "features" to (rs.getString("features") ?: ""),
                     "image_urls" to (rs.getString("image_urls") ?: ""),
@@ -3533,13 +3675,15 @@ object DatabaseRepository {
             conn.autoCommit = false
             try {
                 println("DEBUG: Updating Rental $id to status $status")
+                val normalizedStatus = status.uppercase()
+
                 conn.prepareStatement("UPDATE rentals SET status = ? WHERE id = ?").use { stmt ->
-                    stmt.setString(1, status)
+                    stmt.setString(1, normalizedStatus)
                     stmt.setInt(2, id)
                     stmt.executeUpdate()
                 }
 
-                if (status == "BOOKED") {
+                if (normalizedStatus == "BOOKED" || normalizedStatus == "ACTIVE" || normalizedStatus == "PAID") {
                     conn.prepareStatement("UPDATE rentals SET payment_status = 'PAID' WHERE id = ?").use { stmt ->
                         stmt.setInt(1, id)
                         stmt.executeUpdate()
@@ -3557,28 +3701,7 @@ object DatabaseRepository {
                 }
 
                 if (vId != null) {
-                    val normalizedStatus = status.uppercase()
-                    val isAvail = when (normalizedStatus) {
-                        "BOOKED", "ACTIVE", "ASSIGNED", "IN_PROGRESS", "PAID" -> false
-                        "COMPLETED", "CANCELLED", "REJECTED" -> true
-                        else -> null
-                    }
-                    
-                    val vStatus = when (normalizedStatus) {
-                        "BOOKED", "PAID" -> "BOOKED"
-                        "ACTIVE", "ASSIGNED", "IN_PROGRESS" -> "OCCUPIED"
-                        "COMPLETED", "CANCELLED", "REJECTED" -> "AVAILABLE"
-                        else -> null
-                    }
-
-                    if (vStatus != null && isAvail != null) {
-                        conn.prepareStatement("UPDATE rental_vehicles SET status = ?, is_available = ? WHERE id = ?").use { stmt ->
-                            stmt.setString(1, vStatus)
-                            stmt.setBoolean(2, isAvail)
-                            stmt.setInt(3, vId)
-                            stmt.executeUpdate()
-                        }
-                    }
+                    syncVehicleAvailabilityStatus(conn, vId!!)
                 }
                 conn.commit()
             } catch (e: Exception) {
@@ -3586,6 +3709,40 @@ object DatabaseRepository {
                 throw e
             }
         }
+    }
+
+    fun auditVehicleRentalInconsistencies(): List<Map<String, Any>> {
+        val list = mutableListOf<Map<String, Any>>()
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val sql = """
+                SELECT 
+                    v.id AS vehicle_id,
+                    v.owner_id AS fleet_owner_id,
+                    v.status AS current_vehicle_status,
+                    v.is_available AS current_is_available,
+                    r.id AS rental_id,
+                    r.status AS current_rental_status,
+                    r.customer_id
+                FROM rental_vehicles v
+                JOIN rentals r ON r.vehicle_id = v.id
+                WHERE r.status IN ('PENDING', 'BOOKED', 'PAID', 'ACTIVE', 'ASSIGNED', 'IN_PROGRESS')
+                  AND (v.status = 'AVAILABLE' OR v.is_available = true)
+                ORDER BY v.id DESC
+            """.trimIndent()
+            val rs = conn.createStatement().executeQuery(sql)
+            while (rs.next()) {
+                list.add(mapOf(
+                    "vehicle_id" to rs.getInt("vehicle_id"),
+                    "fleet_owner_id" to rs.getInt("fleet_owner_id"),
+                    "current_vehicle_status" to (rs.getString("current_vehicle_status") ?: "AVAILABLE"),
+                    "current_is_available" to rs.getBoolean("current_is_available"),
+                    "rental_id" to rs.getInt("rental_id"),
+                    "current_rental_status" to (rs.getString("current_rental_status") ?: "PENDING"),
+                    "customer_id" to rs.getInt("customer_id")
+                ))
+            }
+        }
+        return list
     }
 
     fun getActiveCustomerIdForDriver(driverId: Int): Int? {
