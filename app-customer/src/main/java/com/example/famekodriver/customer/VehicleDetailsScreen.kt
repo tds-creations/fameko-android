@@ -135,7 +135,6 @@ fun VehicleDetailsScreen(
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .statusBarsPadding()
                             .padding(16.dp)
                             .align(Alignment.TopStart)
                             .background(Color.White, CircleShape)
@@ -150,7 +149,6 @@ fun VehicleDetailsScreen(
                             Toast.makeText(context, "Share vehicle link", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
-                            .statusBarsPadding()
                             .padding(16.dp)
                             .align(Alignment.TopEnd)
                             .background(Color.White, CircleShape)
