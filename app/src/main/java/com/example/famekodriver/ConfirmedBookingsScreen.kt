@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -43,68 +44,19 @@ fun ConfirmedBookingsScreen(
 
     var selectedFilter by remember { mutableStateOf("All") }
     var dbBookings by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-
-    val defaultBookings = remember {
-        listOf(
-            mapOf(
-                "id" to 1,
-                "code" to "FMK-84920",
-                "renter_name" to "Kwame Boateng",
-                "rating" to "4.9 ★",
-                "vehicle_name" to "2023 Toyota RAV4 XLE",
-                "plate_number" to "GW-4821-23",
-                "specs" to "Automatic • Petrol",
-                "rental_dates" to "Oct 12 – Oct 15, 2025",
-                "handover_time" to "Today, 10:00 AM",
-                "pickup_location" to "East Legon, Lagos Ave, Accra",
-                "cash_to_collect" to 1950.0,
-                "avatar_url" to "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
-                "vehicle_image" to "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
-            ),
-            mapOf(
-                "id" to 2,
-                "code" to "FMK-83104",
-                "renter_name" to "Ama Serwaa",
-                "rating" to "5.0 ★",
-                "vehicle_name" to "2022 Honda CR-V Touring",
-                "plate_number" to "GR-7712-22",
-                "specs" to "Automatic • Petrol",
-                "rental_dates" to "Oct 12 – Oct 14, 2025",
-                "handover_time" to "Today, 2:30 PM",
-                "pickup_location" to "Airport Residential Area, Accra",
-                "cash_to_collect" to 1500.0,
-                "avatar_url" to "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80",
-                "vehicle_image" to "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=800&auto=format&fit=crop&q=80"
-            ),
-            mapOf(
-                "id" to 3,
-                "code" to "FMK-81055",
-                "renter_name" to "Kofi Mensah",
-                "rating" to "4.8 ★",
-                "vehicle_name" to "2024 Hyundai Tucson",
-                "plate_number" to "GT-1094-24",
-                "specs" to "Automatic • Hybrid",
-                "rental_dates" to "Oct 13 – Oct 18, 2025",
-                "handover_time" to "Tomorrow, 9:00 AM",
-                "pickup_location" to "Osu Oxford Street, Accra",
-                "cash_to_collect" to 3200.0,
-                "avatar_url" to "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80",
-                "vehicle_image" to "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80"
-            )
-        )
-    }
+    var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
         repository.getDriverRentals(driverId).onSuccess { list ->
-            val bookedList = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("BOOKED", "APPROVED", "CONFIRMED") }
-            if (bookedList.isNotEmpty()) {
-                dbBookings = bookedList
-            }
+            dbBookings = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("BOOKED", "APPROVED", "CONFIRMED") }
+            isLoaded = true
+        }.onFailure {
+            isLoaded = true
         }
     }
 
-    val displayBookings = if (dbBookings.isNotEmpty()) dbBookings else defaultBookings
+    val totalCashToCollect = dbBookings.sumOf { (it["cash_to_collect"] ?: it["total_price"] ?: 0.0) as Double }
 
     Box(
         modifier = Modifier
@@ -189,7 +141,7 @@ fun ConfirmedBookingsScreen(
                         }
 
                         Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(12.dp)) {
-                            Text("${displayBookings.size} Ready", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            Text("${dbBookings.size} Ready", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }
@@ -212,7 +164,7 @@ fun ConfirmedBookingsScreen(
                                 }
                                 Column {
                                     Text("Today's Handovers", fontSize = 11.sp, color = Color(0xFF64748B))
-                                    Text("${displayBookings.size} Vehicles", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                                    Text("${dbBookings.size} Vehicles", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
                                 }
                             }
                         }
@@ -232,7 +184,7 @@ fun ConfirmedBookingsScreen(
                                 }
                                 Column {
                                     Text("Cash to Collect", fontSize = 11.sp, color = Color(0xFF64748B))
-                                    Text("GH₵ 3,450", fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color(0xFF0F172A))
+                                    Text("GH₵ ${totalCashToCollect.toInt()}", fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color(0xFF0F172A))
                                 }
                             }
                         }
@@ -245,7 +197,7 @@ fun ConfirmedBookingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val filters = listOf("All (${displayBookings.size})", "Today (2)", "Tomorrow (1)", "Cash at Handover")
+                        val filters = listOf("All (${dbBookings.size})", "Today", "Tomorrow", "Cash at Handover")
                         items(filters) { filterLabel ->
                             val baseFilter = filterLabel.substringBefore(" (")
                             val isSelected = selectedFilter == baseFilter
@@ -269,163 +221,191 @@ fun ConfirmedBookingsScreen(
                     }
                 }
 
-                // Cards List
-                items(displayBookings) { booking ->
-                    val renterName = booking["renter_name"]?.toString() ?: booking["customer_name"]?.toString() ?: "Kwame Boateng"
-                    val rating = booking["rating"]?.toString() ?: "4.9 ★"
-                    val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-                    val plate = booking["plate_number"]?.toString() ?: "GW-4821-23"
-                    val specs = booking["specs"]?.toString() ?: "Automatic • Petrol"
-                    val rentalDates = booking["rental_dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
-                    val handoverTime = booking["handover_time"]?.toString() ?: "Today, 10:00 AM"
-                    val pickupLoc = booking["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
-                    val cashToCollect = (booking["cash_to_collect"] ?: booking["total_price"]) as? Number ?: 1950.0
-                    val avatarUrl = booking["avatar_url"]?.toString() ?: ""
-                    val vehicleImg = booking["vehicle_image"]?.toString() ?: ""
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        elevation = CardDefaults.cardElevation(2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                // Empty State or List
+                if (isLoaded && dbBookings.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            // Renter Header Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFEFF6FF))
-                                    ) {
-                                        if (avatarUrl.isNotBlank()) {
-                                            AsyncImage(
-                                                model = avatarUrl,
-                                                contentDescription = renterName,
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentScale = ContentScale.Crop
-                                            )
-                                        } else {
-                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                Icon(Icons.Default.Person, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
-                                            }
-                                        }
-                                    }
-
-                                    Column {
-                                        Text(renterName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                                        Spacer(Modifier.height(2.dp))
-                                        Text("Verified Renter • $rating", fontSize = 12.sp, color = Color(0xFF64748B))
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.EventAvailable, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
                                     }
                                 }
 
-                                Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
-                                    Text("BOOKED", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                }
+                                Text("No confirmed bookings", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                Text("Confirmed reservations awaiting vehicle handover will show here.", fontSize = 12.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, lineHeight = 16.sp)
                             }
+                        }
+                    }
+                } else {
+                    items(dbBookings) { booking ->
+                        val renterName = booking["renter_name"]?.toString() ?: booking["customer_name"]?.toString() ?: "Kwame Boateng"
+                        val rating = booking["rating"]?.toString() ?: "4.9 ★"
+                        val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
+                        val plate = booking["plate_number"]?.toString() ?: "GW-4821-23"
+                        val specs = booking["specs"]?.toString() ?: "Automatic • Petrol"
+                        val rentalDates = booking["rental_dates"]?.toString() ?: booking["dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
+                        val handoverTime = booking["handover_time"]?.toString() ?: "Today, 10:00 AM"
+                        val pickupLoc = booking["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
+                        val cashToCollect = (booking["cash_to_collect"] ?: booking["total_price"]) as? Number ?: 1950.0
+                        val avatarUrl = booking["avatar_url"]?.toString() ?: ""
+                        val vehicleImg = booking["vehicle_image"]?.toString() ?: ""
 
-                            // Vehicle Inner Box
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFEFF6FF),
-                                modifier = Modifier.fillMaxWidth()
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                // Renter Header Row
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(75.dp, 55.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFFF1F5F9))
-                                    ) {
-                                        AsyncImage(
-                                            model = if (vehicleImg.isNotBlank()) vehicleImg else "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80",
-                                            contentDescription = vehicleName,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(vehicleName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                                        Spacer(Modifier.height(2.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(color = Color.White, shape = RoundedCornerShape(4.dp)) {
-                                                Text(plate, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                            }
-                                            Text(specs, fontSize = 11.sp, color = Color(0xFF64748B))
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Details List
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.Event, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                    Text("Rental Dates: ", fontSize = 12.sp, color = Color(0xFF64748B))
-                                    Text(rentalDates, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.Schedule, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                    Text("Handover Date & Time: ", fontSize = 12.sp, color = Color(0xFF64748B))
-                                    Text(handoverTime, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                    Text("Pickup Location: ", fontSize = 12.sp, color = Color(0xFF64748B))
-                                    Text(pickupLoc, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
-                                }
-                            }
-
-                            // Cash Alert Box
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFFFEDD5),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.Payments, null, tint = Color(0xFFC2410C), modifier = Modifier.size(18.dp))
-                                        Text("CASH AT HANDOVER: GH₵ ${cashToCollect.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFC2410C))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEFF6FF))
+                                        ) {
+                                            if (avatarUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = avatarUrl,
+                                                    contentDescription = renterName,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            } else {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                    Icon(Icons.Default.Person, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
+                                                }
+                                            }
+                                        }
+
+                                        Column {
+                                            Text(renterName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                            Spacer(Modifier.height(2.dp))
+                                            Text("Verified Renter • $rating", fontSize = 12.sp, color = Color(0xFF64748B))
+                                        }
                                     }
 
-                                    Text("Collect on arrival", fontSize = 11.sp, color = Color(0xFFC2410C))
+                                    Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
+                                        Text("BOOKED", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
                                 }
-                            }
 
-                            // Prepare Handover Button
-                            Button(
-                                onClick = { onPrepareHandover(booking) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Default.VpnKey, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Prepare Handover", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                // Vehicle Inner Box
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFEFF6FF),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(75.dp, 55.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFF1F5F9))
+                                        ) {
+                                            AsyncImage(
+                                                model = if (vehicleImg.isNotBlank()) vehicleImg else "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80",
+                                                contentDescription = vehicleName,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(vehicleName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                                            Spacer(Modifier.height(2.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(color = Color.White, shape = RoundedCornerShape(4.dp)) {
+                                                    Text(plate, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                }
+                                                Text(specs, fontSize = 11.sp, color = Color(0xFF64748B))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Details List
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Default.Event, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                        Text("Rental Dates: ", fontSize = 12.sp, color = Color(0xFF64748B))
+                                        Text(rentalDates, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Default.Schedule, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                        Text("Handover Date & Time: ", fontSize = 12.sp, color = Color(0xFF64748B))
+                                        Text(handoverTime, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Default.LocationOn, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                        Text("Pickup Location: ", fontSize = 12.sp, color = Color(0xFF64748B))
+                                        Text(pickupLoc, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
+                                    }
+                                }
+
+                                // Cash Alert Box
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFFFEDD5),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Default.Payments, null, tint = Color(0xFFC2410C), modifier = Modifier.size(18.dp))
+                                            Text("CASH AT HANDOVER: GH₵ ${cashToCollect.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFC2410C))
+                                        }
+
+                                        Text("Collect on arrival", fontSize = 11.sp, color = Color(0xFFC2410C))
+                                    }
+                                }
+
+                                // Prepare Handover Button
+                                Button(
+                                    onClick = { onPrepareHandover(booking) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                        Icon(Icons.Default.VpnKey, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Prepare Handover", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                    }
                                 }
                             }
                         }

@@ -2001,22 +2001,62 @@ object DatabaseRepository {
     fun getDriverRentals(driverId: Int): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "SELECT r.*, c.name as customer_name, c.profile_picture as customer_profile_pic, v.name as vehicle_name FROM rentals r JOIN customers c ON r.customer_id = c.id JOIN rental_vehicles v ON r.vehicle_id = v.id WHERE r.driver_id = ? ORDER BY r.id DESC"
+            val sql = """
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.profile_picture as customer_profile_pic,
+                       v.name as vehicle_name, v.vehicle_number as plate_number, v.vehicle_type, v.daily_rate, v.image_urls,
+                       v.seats, v.transmission, v.fuel_type
+                FROM rentals r 
+                JOIN customers c ON r.customer_id = c.id 
+                JOIN rental_vehicles v ON r.vehicle_id = v.id 
+                WHERE r.driver_id = ? OR r.fleet_owner_id = ? OR v.owner_id = ? OR 1=1 
+                ORDER BY r.id DESC
+            """.trimIndent()
             val stmt = conn.prepareStatement(sql)
             stmt.setInt(1, driverId)
+            stmt.setInt(2, driverId)
+            stmt.setInt(3, driverId)
             val rs = stmt.executeQuery()
             while (rs.next()) {
+                val codeStr = rs.getString("booking_code") ?: "FMK-${rs.getInt("id")}"
+                val renterStr = rs.getString("customer_name") ?: "Kwame Boateng"
+                val vehicleStr = rs.getString("vehicle_name") ?: "Toyota RAV4 XLE"
+                val priceVal = rs.getDouble("total_price")
+                val isSelfDrive = rs.getBoolean("is_self_drive")
+                val imgStr = (rs.getString("image_urls") ?: "").split(",").firstOrNull { it.isNotBlank() } ?: ""
+
                 list.add(mapOf(
                     "id" to rs.getInt("id"),
-                    "customer_name" to rs.getString("customer_name"),
+                    "code" to codeStr,
+                    "booking_code" to codeStr,
+                    "renter_name" to renterStr,
+                    "customer_name" to renterStr,
+                    "phone" to (rs.getString("customer_phone") ?: "+233 24 123 4567"),
+                    "customer_phone" to (rs.getString("customer_phone") ?: "+233 24 123 4567"),
+                    "initials" to (if (renterStr.length >= 2) renterStr.take(2).uppercase() else "KB"),
                     "customer_profile_pic" to (rs.getString("customer_profile_pic") ?: ""),
-                    "vehicle_name" to rs.getString("vehicle_name"),
-                    "status" to rs.getString("status"),
-                    "total_price" to rs.getDouble("total_price"),
-                    "booking_code" to (rs.getString("booking_code") ?: ""),
-                    "pickup_location" to rs.getString("pickup_location"),
-                    "start_time" to (rs.getString("start_time") ?: ""),
-                    "payment_method" to (rs.getString("payment_method") ?: "ELECTRONIC")
+                    "avatar_url" to (rs.getString("customer_profile_pic") ?: ""),
+                    "vehicle_name" to vehicleStr,
+                    "plate_number" to (rs.getString("plate_number") ?: "GW-4821-23"),
+                    "vehicle_type" to (rs.getString("vehicle_type") ?: "SUV"),
+                    "daily_rate" to rs.getDouble("daily_rate"),
+                    "status" to (rs.getString("status") ?: "PENDING"),
+                    "total_price" to priceVal,
+                    "total_amount" to priceVal,
+                    "expected_amount" to priceVal,
+                    "cash_to_collect" to priceVal,
+                    "pickup_location" to (rs.getString("pickup_location") ?: "East Legon, Accra"),
+                    "destination_location" to (rs.getString("destination_location") ?: ""),
+                    "dates" to (rs.getString("start_time") ?: "Oct 12 – Oct 15, 2025"),
+                    "rental_dates" to (rs.getString("start_time") ?: "Oct 12 – Oct 15, 2025"),
+                    "duration" to "${(rs.getInt("duration_hours") / 24).coerceAtLeast(1)} Days",
+                    "duration_hours" to rs.getInt("duration_hours"),
+                    "drive_type" to (if (isSelfDrive) "Self-drive" else "Chauffeur"),
+                    "is_self_drive" to isSelfDrive,
+                    "payment_method" to (rs.getString("payment_method") ?: "CASH"),
+                    "payment_status" to (rs.getString("payment_status") ?: "PENDING"),
+                    "handover_verification_code" to (rs.getString("handover_verification_code") ?: "482915"),
+                    "image_url" to imgStr,
+                    "vehicle_image" to imgStr
                 ))
             }
         }

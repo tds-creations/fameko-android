@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -44,62 +45,20 @@ fun FleetActiveRentalsScreen(
 
     var selectedFilter by remember { mutableStateOf("All") }
     var dbActiveRentals by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-
-    val defaultActiveRentals = remember {
-        listOf(
-            mapOf(
-                "id" to 1,
-                "code" to "FMK-84920",
-                "vehicle_name" to "2023 Toyota RAV4 XLE",
-                "renter_name" to "Kwame Boateng",
-                "drive_type" to "Self-drive",
-                "start_time" to "Oct 12, 10:14 AM",
-                "expected_return" to "Oct 15, 10:00 AM",
-                "plate_number" to "GW-4821-23",
-                "total_amount" to 1950.0,
-                "image_url" to "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
-            ),
-            mapOf(
-                "id" to 2,
-                "code" to "FMK-83104",
-                "vehicle_name" to "2022 Toyota Corolla",
-                "renter_name" to "Kofi Owusu",
-                "drive_type" to "Chauffeur",
-                "start_time" to "Oct 12, 08:30 AM",
-                "expected_return" to "Oct 14, 06:00 PM",
-                "plate_number" to "GR-1092-22",
-                "total_amount" to 1350.0,
-                "image_url" to "https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80"
-            ),
-            mapOf(
-                "id" to 3,
-                "code" to "FMK-81055",
-                "vehicle_name" to "2023 Ford Explorer",
-                "renter_name" to "Nana Ama",
-                "drive_type" to "Self-drive",
-                "start_time" to "Oct 11, 02:15 PM",
-                "expected_return" to "Oct 16, 12:00 PM",
-                "plate_number" to "GN-5510-22",
-                "total_amount" to 4250.0,
-                "image_url" to "https://images.unsplash.com/photo-1559416523-140ddc3d238c?w=800&auto=format&fit=crop&q=80"
-            )
-        )
-    }
+    var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
         repository.getDriverRentals(driverId).onSuccess { list ->
-            val activeList = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "IN_PROGRESS", "UNLOCKED") }
-            if (activeList.isNotEmpty()) {
-                dbActiveRentals = activeList
-            }
+            dbActiveRentals = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "IN_PROGRESS", "UNLOCKED") }
+            isLoaded = true
+        }.onFailure {
+            isLoaded = true
         }
     }
 
-    val displayActiveRentals = if (dbActiveRentals.isNotEmpty()) dbActiveRentals else defaultActiveRentals
-
-    val filteredList = remember(displayActiveRentals, selectedFilter) {
-        displayActiveRentals.filter { item ->
+    val filteredList = remember(dbActiveRentals, selectedFilter) {
+        dbActiveRentals.filter { item ->
             val drive = item["drive_type"]?.toString() ?: (if (item["is_self_drive"] == true) "Self-drive" else "Chauffeur")
             when (selectedFilter) {
                 "Self-drive" -> drive == "Self-drive"
@@ -210,7 +169,7 @@ fun FleetActiveRentalsScreen(
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text("On Road", fontSize = 11.sp, color = Color(0xFF64748B))
                                 Spacer(Modifier.height(4.dp))
-                                Text("${displayActiveRentals.size}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
+                                Text("${dbActiveRentals.size}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
                             }
                         }
 
@@ -223,7 +182,7 @@ fun FleetActiveRentalsScreen(
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text("Self-drive", fontSize = 11.sp, color = Color(0xFF64748B))
                                 Spacer(Modifier.height(4.dp))
-                                Text("${displayActiveRentals.count { it["drive_type"] == "Self-drive" || it["is_self_drive"] == true }}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                Text("${dbActiveRentals.count { it["drive_type"] == "Self-drive" || it["is_self_drive"] == true }}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
                             }
                         }
 
@@ -236,7 +195,7 @@ fun FleetActiveRentalsScreen(
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text("Chauffeur", fontSize = 11.sp, color = Color(0xFF64748B))
                                 Spacer(Modifier.height(4.dp))
-                                Text("${displayActiveRentals.count { it["drive_type"] == "Chauffeur" || it["is_self_drive"] == false }}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                Text("${dbActiveRentals.count { it["drive_type"] == "Chauffeur" || it["is_self_drive"] == false }}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
                             }
                         }
                     }
@@ -248,7 +207,7 @@ fun FleetActiveRentalsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val filters = listOf("All (${displayActiveRentals.size})", "Self-drive", "Chauffeur")
+                        val filters = listOf("All (${dbActiveRentals.size})", "Self-drive", "Chauffeur")
                         items(filters) { filterLabel ->
                             val baseFilter = filterLabel.substringBefore(" (")
                             val isSelected = (selectedFilter == "All" && baseFilter == "All") || selectedFilter == baseFilter
@@ -272,110 +231,144 @@ fun FleetActiveRentalsScreen(
                     }
                 }
 
-                // Active Rental Cards
-                items(filteredList) { item ->
-                    val vehicleName = item["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-                    val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: "Kwame Boateng"
-                    val driveType = item["drive_type"]?.toString() ?: (if (item["is_self_drive"] == true) "Self-drive" else "Chauffeur")
-                    val startTime = item["start_time"]?.toString() ?: "Oct 12, 10:14 AM"
-                    val expectedReturn = item["expected_return"]?.toString() ?: "Oct 15, 10:00 AM"
-                    val imgUrl = item["image_url"]?.toString() ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        elevation = CardDefaults.cardElevation(2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                // Empty State or List
+                if (isLoaded && filteredList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFFF1F5F9))
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AsyncImage(
-                                    model = imgUrl,
-                                    contentDescription = vehicleName,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-
-                                Surface(
-                                    color = Color(0xFF1D4ED8),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                                ) {
-                                    Text("ACTIVE", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.VpnKey, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
+                                    }
                                 }
 
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                Text("No active rentals", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                Text("None of your vehicles are currently out on a trip. Confirmed handovers will show here.", fontSize = 12.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, lineHeight = 16.sp)
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredList) { item ->
+                        val vehicleName = item["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
+                        val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: "Kwame Boateng"
+                        val driveType = item["drive_type"]?.toString() ?: (if (item["is_self_drive"] == true) "Self-drive" else "Chauffeur")
+                        val startTime = item["start_time"]?.toString() ?: "Oct 12, 10:14 AM"
+                        val expectedReturn = item["expected_return"]?.toString() ?: "Oct 15, 10:00 AM"
+                        val imgUrl = item["image_url"]?.toString() ?: item["vehicle_image"]?.toString() ?: ""
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFF1F5F9))
                                 ) {
-                                    Text(driveType, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    if (imgUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = imgUrl,
+                                            contentDescription = vehicleName,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(48.dp))
+                                        }
+                                    }
+
+                                    Surface(
+                                        color = Color(0xFF1D4ED8),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                                    ) {
+                                        Text("ACTIVE", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    }
+
+                                    Surface(
+                                        color = Color.White,
+                                        shape = RoundedCornerShape(20.dp),
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                                    ) {
+                                        Text(driveType, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    }
                                 }
-                            }
 
-                            Text(vehicleName, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF0F172A))
+                                Text(vehicleName, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF0F172A))
 
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Person, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp))
-                                Text(renterName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                            }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.Person, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp))
+                                    Text(renterName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                }
 
-                            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text("Rental Start", fontSize = 11.sp, color = Color(0xFF64748B))
+                                            Text(startTime, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                                        }
+
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("Expected Return", fontSize = 11.sp, color = Color(0xFF64748B))
+                                            Text(expectedReturn, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                                        }
+                                    }
+                                }
+
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        Text("Rental Start", fontSize = 11.sp, color = Color(0xFF64748B))
-                                        Text(startTime, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-                                    }
-
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("Expected Return", fontSize = 11.sp, color = Color(0xFF64748B))
-                                        Text(expectedReturn, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
-                                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(14.dp))
-                                        Text("PAYMENT CONFIRMED", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
-                                    }
-                                }
-
-                                Text(driveType, fontSize = 12.sp, color = Color(0xFF64748B))
-                            }
-
-                            Surface(
-                                onClick = { onActiveRentalDetails(item) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFEFF6FF),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("View Details", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
-                                    Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                    Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
+                                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(14.dp))
+                                            Text("PAYMENT CONFIRMED", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        }
+                                    }
+
+                                    Text(driveType, fontSize = 12.sp, color = Color(0xFF64748B))
+                                }
+
+                                Surface(
+                                    onClick = { onActiveRentalDetails(item) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFEFF6FF),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("View Details", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }

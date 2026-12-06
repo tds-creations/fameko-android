@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.famekodriver.core.data.SessionManager
@@ -41,62 +42,28 @@ fun RentalRequestsScreen(
 
     var selectedFilter by remember { mutableStateOf("Pending") }
     var dbRequests by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-
-    val defaultRequests = remember {
-        listOf(
-            mapOf(
-                "id" to 1,
-                "code" to "FMK-84920",
-                "renter_name" to "Kwame Boateng",
-                "initials" to "KB",
-                "vehicle_name" to "2023 Toyota RAV4 XLE",
-                "dates" to "Oct 12 – Oct 15, 2025",
-                "duration" to "3 Days",
-                "drive_type" to "Self-drive",
-                "pickup_location" to "Accra Airport Pickup",
-                "expected_amount" to 1950.0,
-                "status" to "REQUESTED"
-            ),
-            mapOf(
-                "id" to 2,
-                "code" to "FMK-83104",
-                "renter_name" to "Abena Osei",
-                "initials" to "AO",
-                "vehicle_name" to "2022 Honda CR-V Touring",
-                "dates" to "Oct 14 – Oct 18, 2025",
-                "duration" to "4 Days",
-                "drive_type" to "Chauffeur",
-                "pickup_location" to "East Legon, Accra",
-                "expected_amount" to 2800.0,
-                "status" to "REQUESTED"
-            ),
-            mapOf(
-                "id" to 3,
-                "code" to "FMK-81055",
-                "renter_name" to "Kofi Mensah",
-                "initials" to "KM",
-                "vehicle_name" to "2023 Toyota RAV4 XLE",
-                "dates" to "Oct 19 – Oct 21, 2025",
-                "duration" to "2 Days",
-                "drive_type" to "Self-drive",
-                "pickup_location" to "Osu, Accra",
-                "expected_amount" to 1300.0,
-                "status" to "REQUESTED"
-            )
-        )
-    }
+    var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
         repository.getDriverRentals(driverId).onSuccess { list ->
-            val pendingList = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL") }
-            if (pendingList.isNotEmpty()) {
-                dbRequests = pendingList
-            }
+            dbRequests = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL") }
+            isLoaded = true
+        }.onFailure {
+            isLoaded = true
         }
     }
 
-    val displayRequests = if (dbRequests.isNotEmpty()) dbRequests else defaultRequests
+    val filteredList = remember(dbRequests, selectedFilter) {
+        dbRequests.filter { req ->
+            val status = (req["status"]?.toString() ?: "PENDING").uppercase()
+            when (selectedFilter) {
+                "Approved" -> status in listOf("APPROVED", "BOOKED")
+                "Rejected" -> status in listOf("REJECTED", "DECLINED")
+                else -> status in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL")
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -182,7 +149,7 @@ fun RentalRequestsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val filters = listOf("Pending (${displayRequests.size})", "Approved (2)", "Rejected (1)")
+                        val filters = listOf("Pending (${dbRequests.size})", "Approved", "Rejected")
                         items(filters) { filterLabel ->
                             val baseFilter = filterLabel.substringBefore(" (")
                             val isSelected = selectedFilter == baseFilter
@@ -206,113 +173,141 @@ fun RentalRequestsScreen(
                     }
                 }
 
-                // Requests List
-                items(displayRequests) { req ->
-                    val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Kwame Boateng"
-                    val initials = req["initials"]?.toString() ?: (if (renterName.length >= 2) renterName.take(2).uppercase() else "KB")
-                    val vehicleName = req["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-                    val dates = req["dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
-                    val duration = req["duration"]?.toString() ?: "3 Days"
-                    val driveType = req["drive_type"]?.toString() ?: (if (req["is_self_drive"] == true) "Self-drive" else "Chauffeur")
-                    val pickupLoc = req["pickup_location"]?.toString() ?: "Accra Airport Pickup"
-                    val expectedAmount = (req["expected_amount"] ?: req["total_price"]) as? Number ?: 1950.0
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        elevation = CardDefaults.cardElevation(2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                // Empty State or List
+                if (isLoaded && filteredList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Inbox, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
+                                    }
+                                }
+
+                                Text("No pending booking requests", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                Text("You're all caught up. New customer trip requests will appear here for your approval.", fontSize = 12.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, lineHeight = 16.sp)
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredList) { req ->
+                        val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Kwame Boateng"
+                        val initials = req["initials"]?.toString() ?: (if (renterName.length >= 2) renterName.take(2).uppercase() else "KB")
+                        val vehicleName = req["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
+                        val dates = req["dates"]?.toString() ?: req["rental_dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
+                        val duration = req["duration"]?.toString() ?: "3 Days"
+                        val driveType = req["drive_type"]?.toString() ?: (if (req["is_self_drive"] == true) "Self-drive" else "Chauffeur")
+                        val pickupLoc = req["pickup_location"]?.toString() ?: "Accra Airport Pickup"
+                        val expectedAmount = (req["expected_amount"] ?: req["total_price"]) as? Number ?: 1950.0
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0xFFEFF6FF),
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(initials, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF1D4ED8))
-                                        }
-                                    }
-
-                                    Column {
-                                        Text(renterName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(vehicleName, fontSize = 12.sp, color = Color(0xFF64748B))
-                                    }
-                                }
-
-                                Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
-                                    Text("REQUESTED", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFEFF6FF),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Default.Event, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                            Text(dates, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color(0xFFEFF6FF),
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(initials, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF1D4ED8))
+                                            }
                                         }
-                                        Text(duration, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+
+                                        Column {
+                                            Text(renterName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(vehicleName, fontSize = 12.sp, color = Color(0xFF64748B))
+                                        }
                                     }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Default.Person, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                            Text(driveType, fontSize = 12.sp, color = Color(0xFF475569))
-                                        }
-                                        Text(pickupLoc, fontSize = 12.sp, color = Color(0xFF475569))
+                                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
+                                        Text("REQUESTED", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Expected Amount", fontSize = 12.sp, color = Color(0xFF64748B))
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("GH₵ ${expectedAmount.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF0F172A))
-                                    Text("• Cash at Handover", fontSize = 11.sp, color = Color(0xFF64748B))
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFEFF6FF),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Default.Event, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                                Text(dates, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
+                                            }
+                                            Text(duration, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Default.Person, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                                Text(driveType, fontSize = 12.sp, color = Color(0xFF475569))
+                                            }
+                                            Text(pickupLoc, fontSize = 12.sp, color = Color(0xFF475569))
+                                        }
+                                    }
                                 }
-                            }
 
-                            Button(
-                                onClick = { onReviewRequest(req) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Text("Review Request", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Expected Amount", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("GH₵ ${expectedAmount.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF0F172A))
+                                        Text("• Cash at Handover", fontSize = 11.sp, color = Color(0xFF64748B))
+                                    }
+                                }
+
+                                Button(
+                                    onClick = { onReviewRequest(req) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text("Review Request", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+                                }
                             }
                         }
                     }

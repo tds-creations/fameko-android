@@ -23,7 +23,6 @@ object DatabaseInitializer {
                 if (envUrl != null && (envUrl.startsWith("postgresql://") || envUrl.startsWith("postgres://"))) {
                     println("Parsing DATABASE_URL from environment...")
                     try {
-                        // Standard Railway/Heroku postgres URL: postgresql://user:pass@host:port/db
                         val cleanUrl = envUrl.replace("postgresql://", "http://").replace("postgres://", "http://")
                         val uri = java.net.URI(cleanUrl)
                         val userInfo = uri.userInfo
@@ -38,13 +37,9 @@ object DatabaseInitializer {
                         val path = uri.path
                         finalUrl = "jdbc:postgresql://$host:$port$path"
                         
-                        // Handle SSL mode and query parameters
                         if (uri.query != null) {
                             finalUrl += "?" + uri.query
                         } else {
-                            // If running on Railway (not localhost), try without forcing disable first
-                            // but allow sslmode=require if needed. 
-                            // Standard for Railway is often no extra params needed for internal networking.
                             if (envUrl.contains("localhost") || envUrl.contains("127.0.0.1")) {
                                 finalUrl += "?sslmode=disable"
                             }
@@ -99,6 +94,8 @@ object DatabaseInitializer {
                         seedAdmin(conn)
                         seedTestCustomer(conn)
                         seedRideCategories(conn)
+                        seedRentalVehicles(conn)
+                        seedRentals(conn)
                         println("Database initialization complete.")
                     } finally {
                         if (isPostgres) {
@@ -216,13 +213,16 @@ object DatabaseInitializer {
                 vehicle_number TEXT UNIQUE,
                 daily_rate NUMERIC(12, 2) NOT NULL,
                 description TEXT,
-                features TEXT, -- comma separated
-                image_urls TEXT, -- comma separated
+                features TEXT,
+                image_urls TEXT,
                 is_available BOOLEAN DEFAULT TRUE,
                 status TEXT DEFAULT 'AVAILABLE',
                 location TEXT,
                 latitude DOUBLE PRECISION,
                 longitude DOUBLE PRECISION,
+                seats INTEGER DEFAULT 5,
+                transmission TEXT DEFAULT 'Automatic',
+                fuel_type TEXT DEFAULT 'Petrol',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
@@ -257,6 +257,39 @@ object DatabaseInitializer {
                 payment_method TEXT DEFAULT 'ELECTRONIC',
                 payment_status TEXT DEFAULT 'PENDING',
                 duration_hours INTEGER DEFAULT 24,
+                handover_checklist TEXT,
+                handover_fuel_level TEXT,
+                handover_damage_notes TEXT,
+                handover_photos TEXT,
+                return_checklist TEXT,
+                return_fuel_level TEXT,
+                return_odometer_km DOUBLE PRECISION,
+                return_damage_notes TEXT,
+                return_photos TEXT,
+                handover_verification_code TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS rental_reviews (
+                id SERIAL PRIMARY KEY,
+                rental_id INTEGER REFERENCES rentals(id) NOT NULL,
+                customer_id INTEGER REFERENCES customers(id) NOT NULL,
+                vehicle_id INTEGER REFERENCES rental_vehicles(id) NOT NULL,
+                rating DOUBLE PRECISION NOT NULL,
+                review_text TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS notifications (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                user_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                type TEXT NOT NULL,
+                is_read BOOLEAN DEFAULT FALSE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
@@ -274,175 +307,6 @@ object DatabaseInitializer {
                 dropoff_location TEXT,
                 verification_pin VARCHAR(4),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS customer_milestones (
-                customer_id INTEGER PRIMARY KEY REFERENCES customers(id),
-                completed_rides INTEGER DEFAULT 0,
-                unlocked_rewards INTEGER DEFAULT 0,
-                redeemed_rewards INTEGER DEFAULT 0,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS milestone_rewards (
-                id SERIAL PRIMARY KEY,
-                reward_code TEXT UNIQUE NOT NULL,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
-                milestone_number INTEGER NOT NULL,
-                discount_percent INTEGER NOT NULL,
-                status TEXT DEFAULT 'AVAILABLE',
-                order_id INTEGER REFERENCES orders(id),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                reserved_at TIMESTAMP,
-                redeemed_at TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS deliveries (
-                id SERIAL PRIMARY KEY,
-                order_id INTEGER REFERENCES orders(id) NOT NULL,
-                driver_id INTEGER REFERENCES drivers(id),
-                pickup_location TEXT NOT NULL,
-                dropoff_location TEXT NOT NULL,
-                status TEXT DEFAULT 'PENDING',
-                service_type TEXT DEFAULT 'RIDE_HAILING',
-                estimated_earnings NUMERIC(12, 2) DEFAULT 0.0,
-                original_fare NUMERIC(12, 2),
-                discount_type TEXT DEFAULT 'NONE',
-                discount_percent INTEGER DEFAULT 0,
-                discount_amount NUMERIC(12, 2) DEFAULT 0.0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS driver_stats (
-                driver_id INTEGER PRIMARY KEY REFERENCES drivers(id),
-                is_online BOOLEAN DEFAULT FALSE,
-                total_deliveries INTEGER DEFAULT 0,
-                total_earnings NUMERIC(12, 2) DEFAULT 0.0,
-                earnings_today NUMERIC(12, 2) DEFAULT 0.0,
-                completed_today INTEGER DEFAULT 0,
-                latitude DOUBLE PRECISION,
-                longitude DOUBLE PRECISION,
-                bearing REAL DEFAULT 0.0,
-                h3_index TEXT,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS wallet_topups (
-                id SERIAL PRIMARY KEY,
-                driver_id INTEGER REFERENCES drivers(id) NOT NULL,
-                amount INTEGER NOT NULL,
-                reference_code TEXT NOT NULL,
-                payment_type TEXT DEFAULT 'TOPUP',
-                status TEXT DEFAULT 'PENDING',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS system_settings (
-                id SERIAL PRIMARY KEY,
-                support_phone TEXT DEFAULT '+233 24 000 0000',
-                support_email TEXT DEFAULT 'finance@example.com',
-                support_whatsapp TEXT DEFAULT '+233 24 000 0000',
-                app_version_customer TEXT DEFAULT '1.0.0',
-                app_version_driver TEXT DEFAULT '1.0.0',
-                maintenance_mode BOOLEAN DEFAULT FALSE,
-                paystack_mode TEXT DEFAULT 'TEST',
-                paystack_test_secret TEXT,
-                paystack_live_secret TEXT,
-                paystack_test_public TEXT,
-                paystack_live_public TEXT,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS payments (
-                id SERIAL PRIMARY KEY,
-                user_id INTEGER,
-                user_type TEXT, -- 'DRIVER' or 'CUSTOMER'
-                amount NUMERIC(12, 2) NOT NULL,
-                payment_type TEXT, -- 'DAILY_FEE', 'RENTAL_BOOKING', 'TOPUP'
-                reference TEXT UNIQUE NOT NULL,
-                status TEXT DEFAULT 'SUCCESS',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS chat_messages (
-                id SERIAL PRIMARY KEY,
-                conversation_id INTEGER NOT NULL,
-                sender_type TEXT NOT NULL, -- 'driver' or 'customer'
-                sender_id INTEGER NOT NULL,
-                body TEXT NOT NULL,
-                is_read BOOLEAN DEFAULT FALSE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS movement_logs (
-                id SERIAL PRIMARY KEY,
-                entity_id INTEGER,
-                entity_type TEXT, -- 'DRIVER' or 'CUSTOMER'
-                latitude DOUBLE PRECISION,
-                longitude DOUBLE PRECISION,
-                weather TEXT, -- 'CLEAR', 'RAIN', 'STORM'
-                time_of_day TEXT, -- 'MORNING', 'AFTERNOON', 'EVENING', 'NIGHT'
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS simulation_runs (
-                id SERIAL PRIMARY KEY,
-                scenario_name TEXT,
-                parameters TEXT, -- JSON string of input parameters
-                results TEXT, -- JSON string of results
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS products (
-                id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL,
-                description TEXT,
-                price NUMERIC(12, 2) NOT NULL,
-                category TEXT,
-                location TEXT,
-                images TEXT,
-                seller_id INTEGER REFERENCES drivers(id),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS saved_places (
-                id TEXT PRIMARY KEY,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
-                label TEXT NOT NULL,
-                address TEXT NOT NULL,
-                latitude DOUBLE PRECISION NOT NULL,
-                longitude DOUBLE PRECISION NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS ride_categories (
-                id SERIAL PRIMARY KEY,
-                service_id TEXT UNIQUE NOT NULL,
-                name TEXT NOT NULL,
-                description TEXT,
-                icon TEXT,
-                service_type TEXT NOT NULL DEFAULT 'RIDE_HAILING',
-                base_fare NUMERIC(12, 2) DEFAULT 0.0,
-                per_km_rate NUMERIC(12, 2) DEFAULT 0.0,
-                per_minute_rate NUMERIC(12, 2) DEFAULT 0.0,
-                min_fare NUMERIC(12, 2) DEFAULT 0.0,
-                driver_commission_percent DOUBLE PRECISION DEFAULT 15.0,
-                is_active BOOLEAN DEFAULT TRUE,
-                display_order INTEGER DEFAULT 0,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
@@ -477,6 +341,16 @@ object DatabaseInitializer {
             "DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rentals' AND column_name='assigned_driver_id') THEN ALTER TABLE rentals RENAME COLUMN assigned_driver_id TO driver_id; END IF; END $$;",
             "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS driver_id INTEGER REFERENCES drivers(id);",
             "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS booking_code TEXT UNIQUE;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS handover_checklist TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS handover_fuel_level TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS handover_damage_notes TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS handover_photos TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_checklist TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_fuel_level TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_odometer_km DOUBLE PRECISION;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_damage_notes TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_photos TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS handover_verification_code TEXT;",
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS insurance_cert TEXT;",
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS roadworthy_cert TEXT;",
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS user_role TEXT DEFAULT 'DRIVER';",
@@ -497,95 +371,7 @@ object DatabaseInitializer {
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS transmission TEXT DEFAULT 'Automatic';",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS fuel_type TEXT DEFAULT 'Petrol';",
             "UPDATE rental_vehicles SET status = 'AVAILABLE' WHERE status IS NULL;",
-            "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;",
-            "UPDATE drivers SET profile_picture = NULL WHERE profile_picture = 'null' OR profile_picture = '' OR profile_picture = 'undefined' OR profile_picture LIKE '%placeholder%';",
-            "UPDATE drivers SET license_image = NULL WHERE license_image = 'null' OR license_image = '' OR license_image = 'undefined' OR license_image LIKE '%placeholder%';",
-            "UPDATE drivers SET insurance_cert = NULL WHERE insurance_cert = 'null' OR insurance_cert = '' OR insurance_cert = 'undefined' OR insurance_cert LIKE '%placeholder%';",
-            "UPDATE drivers SET roadworthy_cert = NULL WHERE roadworthy_cert = 'null' OR roadworthy_cert = '' OR roadworthy_cert = 'undefined' OR roadworthy_cert LIKE '%placeholder%';",
-            "UPDATE drivers SET id_front_image = NULL WHERE id_front_image = 'null' OR id_front_image = '' OR id_front_image = 'undefined' OR id_front_image LIKE '%placeholder%';",
-            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5;",
-            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_customer_service_fee_percent DOUBLE PRECISION DEFAULT 7.5;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS base_price NUMERIC(12, 2);",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS owner_commission_amount NUMERIC(12, 2);",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS customer_service_fee NUMERIC(12, 2);",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS owner_earnings NUMERIC(12, 2);",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'PENDING';",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS is_self_drive BOOLEAN DEFAULT FALSE;",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS fcm_token TEXT;",
-            "ALTER TABLE customers ADD COLUMN IF NOT EXISTS fcm_token TEXT;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pickup_lat DOUBLE PRECISION;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pickup_lng DOUBLE PRECISION;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS dropoff_lat DOUBLE PRECISION;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS dropoff_lng DOUBLE PRECISION;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS distance_km DOUBLE PRECISION;",
-            "ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS paystack_mode TEXT DEFAULT 'TEST';",
-            "ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS paystack_test_secret TEXT;",
-            "ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS paystack_live_secret TEXT;",
-            "ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS paystack_test_public TEXT;",
-            "ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS paystack_live_public TEXT;",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS daily_fee_paid_at DATE;",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS daily_fee_expires_at TIMESTAMP;",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS is_online BOOLEAN DEFAULT FALSE;",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_category TEXT DEFAULT 'Economy';",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS rating_count INTEGER DEFAULT 0;",
-            "ALTER TABLE wallet_topups ADD COLUMN IF NOT EXISTS payment_type TEXT DEFAULT 'TOPUP';",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS scheduled_time TIMESTAMP;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_name TEXT;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_phone TEXT;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS package_category TEXT;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS package_weight_size TEXT;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_fragile BOOLEAN DEFAULT FALSE;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS package_notes TEXT;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_sending BOOLEAN DEFAULT TRUE;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS requested_vehicle_type TEXT DEFAULT 'Economy';",
-            "ALTER TABLE saved_places ALTER COLUMN id TYPE TEXT USING id::text;",
-            "ALTER TABLE saved_places ALTER COLUMN id DROP DEFAULT;",
-            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS h3_index TEXT;",
-            "CREATE INDEX IF NOT EXISTS idx_driver_stats_h3 ON driver_stats(h3_index);",
-            "CREATE INDEX IF NOT EXISTS idx_driver_stats_online_coords ON driver_stats(is_online, latitude, longitude);",
-            "CREATE INDEX IF NOT EXISTS idx_deliveries_active_status ON deliveries(customer_id, status);",
-            "CREATE INDEX IF NOT EXISTS idx_orders_customer_status ON orders(customer_id, status);",
-            "CREATE INDEX IF NOT EXISTS idx_deliveries_driver_status ON deliveries(driver_id, status);",
-            "CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages(conversation_id);",
-            "CREATE TABLE IF NOT EXISTS fleet_owners (id SERIAL PRIMARY KEY, full_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, phone TEXT UNIQUE NOT NULL, password TEXT NOT NULL, company_name TEXT NOT NULL, registration_number TEXT, region TEXT, status TEXT DEFAULT 'PENDING', is_active BOOLEAN DEFAULT TRUE, date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS fcm_token TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS profile_picture TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS id_front_image TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS id_back_image TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS emergency_contact_1 TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS emergency_contact_2 TEXT;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS fleet_owner_id INTEGER REFERENCES fleet_owners(id);",
-            "CREATE INDEX IF NOT EXISTS idx_rentals_fleet_owner ON rentals(fleet_owner_id);",
-            "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS firebase_uid TEXT UNIQUE;",
-            "ALTER TABLE customers ADD COLUMN IF NOT EXISTS firebase_uid TEXT UNIQUE;",
-            "ALTER TABLE fleet_owners ADD COLUMN IF NOT EXISTS firebase_uid TEXT UNIQUE;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'ELECTRONIC';",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS is_self_drive BOOLEAN DEFAULT FALSE;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS is_unlocked BOOLEAN DEFAULT FALSE;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'PENDING';",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS cash_recorded_at TIMESTAMP;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS cash_recorded_by INTEGER;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_requested_at TIMESTAMP;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS returned_at TIMESTAMP;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS returned_confirmed_by INTEGER;",
-            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS post_return_vehicle_status TEXT DEFAULT 'AVAILABLE';",
-            "ALTER TABLE customers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12, 2) DEFAULT 0.0;",
-            "ALTER TABLE customers ADD COLUMN IF NOT EXISTS rewards_points INTEGER DEFAULT 0;",
-            "ALTER TABLE customers ADD COLUMN IF NOT EXISTS rating DOUBLE PRECISION DEFAULT 4.90;",
-            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS everyday_discount_enabled BOOLEAN DEFAULT TRUE;",
-            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS everyday_discount_percent INTEGER DEFAULT 10;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS original_fare NUMERIC(12, 2);",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_type TEXT DEFAULT 'NONE';",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_percent INTEGER DEFAULT 0;",
-            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(12, 2) DEFAULT 0.0;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS original_fare NUMERIC(12, 2);",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS discount_type TEXT DEFAULT 'NONE';",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS discount_percent INTEGER DEFAULT 0;",
-            "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(12, 2) DEFAULT 0.0;",
-            "CREATE INDEX IF NOT EXISTS idx_milestone_rewards_customer ON milestone_rewards(customer_id, status);",
-            "CREATE INDEX IF NOT EXISTS idx_customer_milestones_cust ON customer_milestones(customer_id);"
+            "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 
@@ -599,7 +385,7 @@ object DatabaseInitializer {
             val passHash = org.mindrot.jbcrypt.BCrypt.hashpw("password123", org.mindrot.jbcrypt.BCrypt.gensalt())
             val sql = """
                 INSERT INTO customers (id, name, email, phone, password, region, default_address)
-                VALUES (1, 'Test Customer', 'testcustomer@fameko.com', '+233200000001', '$passHash', 'Greater Accra', 'East Legon')
+                VALUES (1, 'Kwame Boateng', 'testcustomer@fameko.com', '+233241234567', '$passHash', 'Greater Accra', 'East Legon, Accra')
                 ON CONFLICT (id) DO UPDATE SET
                     name = EXCLUDED.name,
                     email = EXCLUDED.email,
@@ -607,7 +393,7 @@ object DatabaseInitializer {
                     password = EXCLUDED.password
             """.trimIndent()
             conn.createStatement().execute(sql)
-            println("Database: Test customer (id=1, +233200000001) seeded successfully.")
+            println("Database: Test customer (id=1, Kwame Boateng) seeded successfully.")
         } catch (e: Exception) {
             println("Database: Customer seeding notice: ${e.message}")
         }
@@ -616,8 +402,6 @@ object DatabaseInitializer {
     private fun migrateFleetOwners(conn: Connection) {
         try {
             println("Migration: Moving fleet owners from drivers to fleet_owners table...")
-            
-            // 1. Insert into fleet_owners if they don't exist
             val insertSql = """
                 INSERT INTO fleet_owners (full_name, email, phone, password, company_name, registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token)
                 SELECT full_name, email, phone, password, COALESCE(company_name, 'My Fleet'), registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token
@@ -626,21 +410,6 @@ object DatabaseInitializer {
                 AND email NOT IN (SELECT email FROM fleet_owners)
             """.trimIndent()
             conn.createStatement().execute(insertSql)
-            
-            // 2. Link drivers to fleet_owners
-            val linkSql = """
-                UPDATE drivers d
-                SET fleet_owner_id = fo.id
-                FROM fleet_owners fo
-                WHERE d.email = fo.email
-                AND (d.user_role = 'OWNER' OR d.user_role = 'BOTH')
-                AND d.fleet_owner_id IS NULL
-            """.trimIndent()
-            conn.createStatement().execute(linkSql)
-            
-            // 3. Drop fleet_owner_id column, delete old id=0 orders, and link Cloudinary images for driver 1
-            conn.createStatement().execute("ALTER TABLE rental_vehicles DROP CONSTRAINT IF EXISTS rental_vehicles_owner_id_fkey; ALTER TABLE rental_vehicles DROP CONSTRAINT IF EXISTS rental_vehicles_fleet_owner_id_fkey; ALTER TABLE rental_vehicles DROP COLUMN IF EXISTS fleet_owner_id CASCADE; ALTER TABLE drivers DROP COLUMN IF EXISTS fleet_owner_id CASCADE; DELETE FROM orders WHERE id = 0; SELECT setval('orders_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM orders), 1), true); UPDATE rental_vehicles SET owner_id = 1 WHERE owner_id IS NULL OR owner_id = 0; UPDATE drivers SET id_front_image = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791741320/dwxrif1bfvyzhohq35cf.jpg' WHERE id = 1 AND (id_front_image IS NULL OR id_front_image = ''); UPDATE drivers SET profile_picture = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791762553/fm2wfzoew2flpxqmule6.jpg' WHERE id = 1 AND (profile_picture IS NULL OR profile_picture = ''); UPDATE drivers SET vehicle_image = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791741351/fleet_vehicles/l2lqzyaouzhbkcfxf98q.jpg' WHERE id = 1 AND (vehicle_image IS NULL OR vehicle_image = '');")
-
             println("Migration: Fleet owner data migration complete.")
         } catch (e: Exception) {
             println("Migration error (migrateFleetOwners): ${e.message}")
@@ -653,16 +422,10 @@ object DatabaseInitializer {
             if (res.next() && res.getInt(1) == 0) {
                 println("Seeding ride categories...")
                 val categories = listOf(
-                    // service_id, name, description, icon, service_type, base, km, min, min_fare, commission, order
                     "('Economy', 'Economy', 'Quick and affordable rides', 'car', 'RIDE_HAILING', 5.0, 2.0, 0.5, 10.0, 15.0, 1)",
                     "('Comfort', 'Comfort', 'Newer cars, extra legroom', 'car', 'RIDE_HAILING', 6.5, 2.6, 0.5, 10.0, 15.0, 2)",
-                    "('Pragya', 'Pragya', 'Local tricycle trips', 'pragya', 'RIDE_HAILING', 3.5, 1.4, 0.5, 7.0, 15.0, 3)",
-                    "('Okada', 'Okada', 'Quickest bike trips', 'okada', 'PACKAGE_DELIVERY', 3.5, 1.4, 0.5, 6.0, 15.0, 4)",
-                    "('Aboboyaa', 'Aboboyaa', 'Heavy load/cargo transport', 'aboboyaa', 'PACKAGE_DELIVERY', 4.0, 1.6, 0.5, 8.0, 15.0, 5)",
-                    "('Truck', 'Truck', 'Large moving and hauling', 'truck', 'PACKAGE_DELIVERY', 10.0, 4.0, 0.5, 20.0, 15.0, 6)",
-                    "('Bicycle', 'Bicycle', 'Short distance eco deliveries', 'bicycle', 'PACKAGE_DELIVERY', 2.0, 0.8, 0.5, 4.0, 15.0, 7)"
+                    "('Pragya', 'Pragya', 'Local tricycle trips', 'pragya', 'RIDE_HAILING', 3.5, 1.4, 0.5, 7.0, 15.0, 3)"
                 )
-
                 val sql = """
                     INSERT INTO ride_categories 
                     (service_id, name, description, icon, service_type, base_fare, per_km_rate, per_minute_rate, min_fare, driver_commission_percent, display_order)
@@ -676,6 +439,52 @@ object DatabaseInitializer {
         }
     }
 
+    private fun seedRentalVehicles(conn: Connection) {
+        try {
+            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM rental_vehicles")
+            if (res.next() && res.getInt(1) == 0) {
+                println("Seeding initial rental vehicles...")
+                val sql = """
+                    INSERT INTO rental_vehicles 
+                    (owner_id, name, model, vehicle_type, vehicle_number, daily_rate, description, features, image_urls, is_available, status, location, seats, transmission, fuel_type)
+                    VALUES 
+                    (1, '2023 Toyota RAV4 XLE', 'RAV4 XLE', 'SUV', 'GW-4821-23', 650.00, 'Clean, well-maintained 2023 Toyota RAV4 XLE with ice-cold dual-zone AC, reverse camera, and spacious boot for Accra city or uncountry trips.', 'Air Conditioning, GPS Navigation, Backup Camera, Bluetooth', 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'East Legon, Lagos Ave, Accra', 5, 'Automatic', 'Petrol'),
+                    (1, '2022 Toyota Corolla', 'Corolla', 'Sedan', 'GR-1092-22', 420.00, 'Reliable and fuel-efficient 2022 Toyota Corolla Sedan for smooth daily commuting in Accra.', 'Air Conditioning, Bluetooth, USB Charger, Eco Mode', 'https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Osu, Oxford St, Accra', 5, 'Automatic', 'Petrol'),
+                    (1, '2021 Honda CR-V', 'CR-V', 'SUV', 'GT-7734-21', 580.00, 'Spacious 2021 Honda CR-V with leather interior, sunroof, and all-wheel drive.', 'Air Conditioning, Leather Seats, GPS, Sunroof', 'https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Cantonments, Accra', 5, 'Automatic', 'Petrol'),
+                    (1, '2022 Toyota Hilux 4x4', 'Hilux', 'Pickup', 'GN-5510-22', 750.00, 'Rugged 4x4 Toyota Hilux Double Cab pickup truck for heavy duty and upcountry journeys.', 'Air Conditioning, 4x4 Drive, Tow Hitch, Bluetooth', 'https://images.unsplash.com/photo-1559416523-140ddc3d238c?w=800&auto=format&fit=crop&q=80', false, 'MAINTENANCE', 'Airport Residential, Accra', 5, 'Manual', 'Diesel'),
+                    (1, '2020 Kia Sportage', 'Sportage', 'SUV', 'GE-3308-20', 520.00, 'Compact crossover SUV with comfortable seats and Bluetooth connectivity.', 'Air Conditioning, Bluetooth, Backup Camera', 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=800&auto=format&fit=crop&q=80', false, 'INACTIVE', 'Spintex, Accra', 5, 'Automatic', 'Petrol'),
+                    (1, '2024 Hyundai Tucson', 'Tucson', 'SUV', 'GT-1094-24', 680.00, 'Modern 2024 Hyundai Tucson Hybrid with digital dashboard and advanced safety features.', 'Air Conditioning, Digital Dash, Apple CarPlay, Adaptive Cruise', 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Adum, Kumasi', 5, 'Automatic', 'Hybrid')
+                """.trimIndent()
+                conn.createStatement().execute(sql)
+                println("Initial rental vehicles seeded successfully.")
+            }
+        } catch (e: Exception) {
+            println("Database: Rental vehicles seeding notice: ${e.message}")
+        }
+    }
+
+    private fun seedRentals(conn: Connection) {
+        try {
+            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM rentals")
+            if (res.next() && res.getInt(1) == 0) {
+                println("Seeding initial rental bookings...")
+                val sql = """
+                    INSERT INTO rentals 
+                    (customer_id, vehicle_id, driver_id, pickup_location, destination_location, total_price, status, booking_code, trip_notes, start_time, is_self_drive, payment_method, payment_status, duration_hours, handover_verification_code)
+                    VALUES 
+                    (1, 1, 1, 'East Legon, Lagos Ave, Accra', 'Kotoka Int Airport, Accra', 1950.00, 'BOOKED', 'FMK-84920', 'Arriving at 9:45 AM', CURRENT_TIMESTAMP, true, 'CASH', 'PAID', 72, '482915'),
+                    (1, 2, 1, 'Airport Residential Area, Accra', 'Osu Oxford Street, Accra', 1500.00, 'BOOKED', 'FMK-83104', 'Chauffeur requested', CURRENT_TIMESTAMP, false, 'CASH', 'PAID', 48, '849210'),
+                    (1, 6, 1, 'Osu Oxford Street, Accra', 'East Legon, Accra', 3200.00, 'ACTIVE', 'FMK-81055', 'Long distance travel to Kumasi', CURRENT_TIMESTAMP, true, 'CASH', 'PAID', 120, '109424'),
+                    (1, 3, 1, 'Market Circle, Takoradi', 'Kotoka Int Airport, Accra', 2400.00, 'COMPLETED', 'FMK-79412', 'Family trip', CURRENT_TIMESTAMP - INTERVAL '7 days', true, 'CASH', 'PAID', 72, '794120')
+                """.trimIndent()
+                conn.createStatement().execute(sql)
+                println("Initial rental bookings seeded successfully.")
+            }
+        } catch (e: Exception) {
+            println("Database: Rental bookings seeding notice: ${e.message}")
+        }
+    }
+
     private fun seedAdmin(conn: Connection) {
         try {
             val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM admins WHERE username = 'admin'")
@@ -686,35 +495,6 @@ object DatabaseInitializer {
                 stmt.setString(1, hashedPass)
                 stmt.executeUpdate()
                 println("Superadmin seeded.")
-            }
-            
-            val resPricing = conn.createStatement().executeQuery("SELECT COUNT(*) FROM pricing_config")
-            if (resPricing.next() && resPricing.getInt(1) == 0) {
-                conn.createStatement().execute("""
-                    INSERT INTO pricing_config (
-                        base_fare, per_km_rate, per_minute_rate, min_fare, 
-                        milestone_interval, milestone_discount_percent, 
-                        driver_commission_percent, peak_multiplier, daily_service_fee
-                    ) VALUES (5.0, 2.0, 0.5, 10.0, 50, 10, 15.0, 1.0, 10.0)
-                """.trimIndent())
-                println("Pricing config initialized.")
-            }
-            
-            val resSettings = conn.createStatement().executeQuery("SELECT COUNT(*) FROM system_settings")
-            if (resSettings.next() && resSettings.getInt(1) == 0) {
-                conn.createStatement().execute("INSERT INTO system_settings (id, support_phone, support_email) VALUES (1, '+233 24 123 4567', 'support@fameko.com')")
-                println("System settings initialized.")
-            }
-
-            val resProducts = conn.createStatement().executeQuery("SELECT COUNT(*) FROM products")
-            if (resProducts.next() && resProducts.getInt(1) == 0) {
-                conn.createStatement().execute("""
-                    INSERT INTO products (name, description, price, category, location, images) VALUES 
-                    ('Smartphone X', 'Latest model with 5G', 2500.0, 'Electronics', 'Accra', 'phone1.jpg,phone2.jpg'),
-                    ('Leather Jacket', 'Genuine leather, black', 450.0, 'Fashion', 'Kumasi', 'jacket1.jpg'),
-                    ('Mountain Bike', '21 speed, all-terrain', 1200.0, 'Sports', 'Tema', 'bike1.jpg')
-                """.trimIndent())
-                println("Initial products seeded.")
             }
         } catch (e: Exception) {
             println("Seeding error: ${e.message}")
