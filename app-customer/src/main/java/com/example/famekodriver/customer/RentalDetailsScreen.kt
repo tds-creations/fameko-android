@@ -2,6 +2,7 @@ package com.example.famekodriver.customer
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,26 @@ fun RentalDetailsScreen(
     val repository = remember { RentalRepository() }
     val scope = rememberCoroutineScope()
 
-    var activeView by remember { mutableStateOf("DETAILS") } // DETAILS, HANDOVER_PREP, VERIFICATION, RETURN_INFO, RETURN_STATUS, RECEIPT, SUPPORT
+    val viewStack = remember { mutableStateListOf<String>("DETAILS") }
+    val currentView = viewStack.lastOrNull() ?: "DETAILS"
+
+    fun navigateToView(view: String) {
+        if (currentView != view) {
+            viewStack.add(view)
+        }
+    }
+
+    fun popView(): Boolean {
+        if (viewStack.size > 1) {
+            viewStack.removeAt(viewStack.size - 1)
+            return true
+        }
+        return false
+    }
+
+    BackHandler(enabled = viewStack.size > 1) {
+        popView()
+    }
 
     val rentalId = (rental["id"] as? Number)?.toInt() ?: 84920
     var currentStatus by remember { mutableStateOf((rental["status"]?.toString() ?: "BOOKED").uppercase()) }
@@ -62,32 +82,32 @@ fun RentalDetailsScreen(
 
     var isCancelling by remember { mutableStateOf(false) }
 
-    when (activeView) {
+    when (currentView) {
         "HANDOVER_PREP" -> {
             RentalHandoverPrepScreen(
                 rental = rental,
-                onBack = { activeView = "DETAILS" },
-                onViewHandoverCode = { activeView = "VERIFICATION" }
+                onBack = { popView() },
+                onViewHandoverCode = { navigateToView("VERIFICATION") }
             )
         }
         "VERIFICATION" -> {
             RentalHandoverVerificationScreen(
                 rental = rental,
-                onBack = { activeView = "HANDOVER_PREP" }
+                onBack = { popView() }
             )
         }
         "RETURN_INFO" -> {
             RentalReturnInfoScreen(
                 rental = rental,
-                onBack = { activeView = "DETAILS" },
-                onNotifyOwner = { activeView = "RETURN_STATUS" }
+                onBack = { popView() },
+                onNotifyOwner = { navigateToView("RETURN_STATUS") }
             )
         }
         "RETURN_STATUS" -> {
             RentalReturnStatusScreen(
                 rental = rental,
-                onBack = { activeView = "DETAILS" },
-                onContactSupport = { activeView = "SUPPORT" }
+                onBack = { popView() },
+                onContactSupport = { navigateToView("SUPPORT") }
             )
         }
         "RECEIPT" -> {
@@ -100,7 +120,7 @@ fun RentalDetailsScreen(
         "SUPPORT" -> {
             RentalSupportScreen(
                 rental = rental,
-                onBack = { activeView = "DETAILS" }
+                onBack = { popView() }
             )
         }
         else -> {
@@ -114,7 +134,7 @@ fun RentalDetailsScreen(
                 RentalReturnStatusScreen(
                     rental = rental,
                     onBack = onBack,
-                    onContactSupport = { activeView = "SUPPORT" }
+                    onContactSupport = { navigateToView("SUPPORT") }
                 )
             } else if (isOutcome) {
                 RentalBookingOutcomeScreen(
@@ -125,7 +145,7 @@ fun RentalDetailsScreen(
                 ActiveRentalDashboardScreen(
                     rental = rental,
                     onBack = onBack,
-                    onInitiateReturn = { activeView = "RETURN_INFO" }
+                    onInitiateReturn = { navigateToView("RETURN_INFO") }
                 )
             } else {
                 Box(
@@ -177,7 +197,7 @@ fun RentalDetailsScreen(
                                     }
                                 } else {
                                     IconButton(onClick = {
-                                        activeView = "SUPPORT"
+                                        navigateToView("SUPPORT")
                                     }) {
                                         Icon(Icons.Default.HeadsetMic, contentDescription = "Support", tint = Color.White)
                                     }
@@ -605,7 +625,7 @@ fun RentalDetailsScreen(
                                 item {
                                     Button(
                                         onClick = {
-                                            activeView = "HANDOVER_PREP"
+                                            navigateToView("HANDOVER_PREP")
                                         },
                                         shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
