@@ -28,6 +28,7 @@ import com.example.famekodriver.core.data.repository.RentalRepository
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RentalDashboardScreen(
+    onOpenDrawer: () -> Unit = {},
     onNavigateToAddVehicle: () -> Unit = {},
     onNavigateToInventory: () -> Unit = {},
     onNavigateToRequests: () -> Unit = {},
@@ -81,13 +82,15 @@ fun RentalDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Fameko Fleet",
                             fontWeight = FontWeight.Black,
@@ -238,7 +241,6 @@ fun RentalDashboardScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            // Total Vehicles
                             MetricCard(
                                 title = "Total Vehicles",
                                 count = totalVehiclesCount,
@@ -248,7 +250,6 @@ fun RentalDashboardScreen(
                                 icon = Icons.Default.DirectionsCar,
                                 modifier = Modifier.weight(1f)
                             )
-                            // Available
                             MetricCard(
                                 title = "Available",
                                 count = availableCount,
@@ -261,7 +262,6 @@ fun RentalDashboardScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            // Booked
                             MetricCard(
                                 title = "Booked",
                                 count = bookedCount,
@@ -271,7 +271,6 @@ fun RentalDashboardScreen(
                                 icon = Icons.Default.Event,
                                 modifier = Modifier.weight(1f)
                             )
-                            // Currently Rented
                             MetricCard(
                                 title = "Currently Rented",
                                 count = rentedCount,
@@ -284,7 +283,6 @@ fun RentalDashboardScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            // Under Maintenance
                             MetricCard(
                                 title = "Under Maintenance",
                                 count = maintenanceCount,
@@ -294,7 +292,6 @@ fun RentalDashboardScreen(
                                 icon = Icons.Default.Build,
                                 modifier = Modifier.weight(1f)
                             )
-                            // Pending Requests
                             MetricCard(
                                 title = "Pending Requests",
                                 count = pendingCount,

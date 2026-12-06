@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FleetUIStatesScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {},
     onAddVehicle: () -> Unit = {}
 ) {
@@ -51,11 +52,12 @@ fun FleetUIStatesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = onOpenDrawer) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color(0xFF0F172A)
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Spacer(Modifier.width(4.dp))

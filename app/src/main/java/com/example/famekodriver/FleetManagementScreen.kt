@@ -1,8 +1,18 @@
 package com.example.famekodriver
 
+import android.app.Activity
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.famekodriver.core.data.SessionManager
+import kotlinx.coroutines.launch
 
 @Composable
 fun FleetManagementScreen(
@@ -12,6 +22,12 @@ fun FleetManagementScreen(
     onNavigateToAddVehicle: () -> Unit = {},
     onEditVehicle: (Map<String, Any>) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val sessionManager = remember { SessionManager(context) }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
     val tabStack = remember { mutableStateListOf<String>("DASHBOARD") }
     val currentTab = tabStack.lastOrNull() ?: "DASHBOARD"
 
@@ -38,224 +54,294 @@ fun FleetManagementScreen(
         }
     }
 
-    BackHandler(enabled = tabStack.size > 1) {
+    fun openDrawer() {
+        scope.launch { drawerState.open() }
+    }
+
+    fun closeDrawer() {
+        scope.launch { drawerState.close() }
+    }
+
+    // Intercept System Back: Close drawer if open, else pop screen stack!
+    BackHandler(enabled = drawerState.isOpen) {
+        closeDrawer()
+    }
+
+    BackHandler(enabled = !drawerState.isOpen && tabStack.size > 1) {
         popBackStack()
     }
 
-    when (currentTab) {
-        "INVENTORY" -> {
-            RentalInventoryScreen(
-                onBack = { popBackStack() },
-                onNavigateToAddVehicle = { navigateTo("ADD") },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToRequests = { navigateTo("REQUESTS") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") },
-                onVehicleDetails = { v ->
-                    selectedVehicle = v
-                    navigateTo("DETAILS")
-                },
-                onEditVehicle = { v ->
-                    selectedVehicle = v
-                    navigateTo("EDIT")
-                }
-            )
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color.White,
+                modifier = Modifier.width(320.dp)
+            ) {
+                FleetOwnerDrawerContent(
+                    currentTab = currentTab,
+                    onSelectTab = { tab ->
+                        closeDrawer()
+                        navigateTo(tab)
+                    },
+                    onNavigateToProfile = {
+                        closeDrawer()
+                        onNavigateToProfile()
+                    },
+                    onNavigateToSettings = {
+                        closeDrawer()
+                        navigateTo("SETTINGS")
+                    },
+                    onLogout = {
+                        closeDrawer()
+                        sessionManager.logout()
+                        val intent = Intent(context, DriverLoginActivity::class.java)
+                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        context.startActivity(intent)
+                        (context as? Activity)?.finish()
+                    }
+                )
+            }
         }
-        "DETAILS" -> {
-            FleetVehicleDetailsScreen(
-                vehicle = selectedVehicle ?: emptyMap(),
-                onBack = { popBackStack() },
-                onEditVehicle = { v ->
-                    selectedVehicle = v
-                    navigateTo("EDIT")
-                }
-            )
-        }
-        "EDIT" -> {
-            EditVehicleAvailabilityScreen(
-                vehicle = selectedVehicle ?: emptyMap(),
-                onBack = { popBackStack() },
-                onSaveChanges = { popBackStack() }
-            )
-        }
-        "ADD" -> {
-            AddRentalVehicleScreen(
-                vehicle = null,
-                onBack = { popBackStack() },
-                onComplete = { popBackStack() }
-            )
-        }
-        "REQUESTS" -> {
-            RentalRequestsScreen(
-                onBack = { popBackStack() },
-                onReviewRequest = { req ->
-                    selectedRequest = req
-                    navigateTo("REVIEW_REQUEST")
-                },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") }
-            )
-        }
-        "REVIEW_REQUEST" -> {
-            ReviewRentalRequestScreen(
-                request = selectedRequest ?: emptyMap(),
-                onBack = { popBackStack() },
-                onApprove = { navigateTo("CONFIRM_APPROVAL") },
-                onReject = { popBackStack() }
-            )
-        }
-        "CONFIRM_APPROVAL" -> {
-            ConfirmApprovalScreen(
-                request = selectedRequest ?: emptyMap(),
-                onBack = { popBackStack() },
-                onConfirmApproval = { navigateTo("CONFIRMED_BOOKINGS") }
-            )
-        }
-        "CONFIRMED_BOOKINGS" -> {
-            ConfirmedBookingsScreen(
-                onBack = { popBackStack() },
-                onPrepareHandover = { booking ->
-                    selectedBooking = booking
-                    navigateTo("HANDOVER_PREP")
-                },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") }
-            )
-        }
-        "HANDOVER_PREP" -> {
-            FleetHandoverPrepScreen(
-                booking = selectedBooking ?: emptyMap(),
-                onBack = { popBackStack() },
-                onProceedToCashPayment = { navigateTo("CASH_PAYMENT") }
-            )
-        }
-        "CASH_PAYMENT" -> {
-            FleetCashPaymentScreen(
-                booking = selectedBooking ?: emptyMap(),
-                onBack = { popBackStack() },
-                onConfirmCashReceived = { navigateTo("HANDOVER_VERIFICATION") }
-            )
-        }
-        "HANDOVER_VERIFICATION" -> {
-            FleetHandoverVerificationScreen(
-                booking = selectedBooking ?: emptyMap(),
-                onBack = { popBackStack() },
-                onVerifySuccess = { navigateTo("HANDOVER_SUCCESS") }
-            )
-        }
-        "HANDOVER_SUCCESS" -> {
-            FleetHandoverSuccessScreen(
-                booking = selectedBooking ?: emptyMap(),
-                onViewActiveRental = { navigateTo("ACTIVE_RENTAL_DETAILS") },
-                onBackToDashboard = { navigateTo("DASHBOARD") }
-            )
-        }
-        "ACTIVE_RENTALS" -> {
-            FleetActiveRentalsScreen(
-                onBack = { popBackStack() },
-                onActiveRentalDetails = { item ->
-                    selectedActiveRental = item
-                    navigateTo("ACTIVE_RENTAL_DETAILS")
-                },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToRequests = { navigateTo("REQUESTS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") }
-            )
-        }
-        "ACTIVE_RENTAL_DETAILS" -> {
-            FleetActiveRentalDetailsScreen(
-                rental = selectedActiveRental ?: emptyMap(),
-                onBack = { popBackStack() },
-                onStartReturnInspection = { navigateTo("RETURN_INSPECTION") }
-            )
-        }
-        "EXPECTED_RETURNS" -> {
-            FleetExpectedReturnsScreen(
-                onBack = { popBackStack() },
-                onInspectReturn = { item ->
-                    selectedExpectedReturn = item
-                    navigateTo("RETURN_INSPECTION")
-                },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToRequests = { navigateTo("REQUESTS") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") }
-            )
-        }
-        "RETURN_INSPECTION" -> {
-            FleetReturnInspectionScreen(
-                rental = selectedExpectedReturn ?: emptyMap(),
-                onBack = { popBackStack() },
-                onReviewAndConfirmReturn = { navigateTo("CONFIRM_RETURN") }
-            )
-        }
-        "CONFIRM_RETURN" -> {
-            FleetConfirmReturnScreen(
-                rental = selectedExpectedReturn ?: emptyMap(),
-                onBack = { popBackStack() },
-                onConfirmCompleteReturn = { navigateTo("RETURN_SUCCESS") }
-            )
-        }
-        "RETURN_SUCCESS" -> {
-            FleetReturnSuccessScreen(
-                rental = selectedExpectedReturn ?: emptyMap(),
-                onPlaceInMaintenance = { navigateTo("INVENTORY") },
-                onBackToDashboard = { navigateTo("DASHBOARD") }
-            )
-        }
-        "RENTAL_HISTORY" -> {
-            FleetRentalHistoryScreen(
-                onBack = { popBackStack() },
-                onViewReceipt = { navigateTo("DASHBOARD") },
-                onViewDetails = { navigateTo("DASHBOARD") },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") }
-            )
-        }
-        "EARNINGS" -> {
-            FleetEarningsScreen(
-                onBack = { popBackStack() },
-                onNavigateToDashboard = { navigateTo("DASHBOARD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToRequests = { navigateTo("REQUESTS") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") }
-            )
-        }
-        "NOTIFICATIONS" -> {
-            FleetNotificationsScreen(
-                onBack = { popBackStack() }
-            )
-        }
-        "UI_STATES" -> {
-            FleetUIStatesScreen(
-                onBack = { popBackStack() },
-                onAddVehicle = { navigateTo("ADD") }
-            )
-        }
-        else -> {
-            RentalDashboardScreen(
-                onNavigateToAddVehicle = { navigateTo("ADD") },
-                onNavigateToInventory = { navigateTo("INVENTORY") },
-                onNavigateToRequests = { navigateTo("REQUESTS") },
-                onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                onNavigateToEarnings = { navigateTo("EARNINGS") },
-                onVehicleDetails = { v ->
-                    selectedVehicle = v
-                    navigateTo("DETAILS")
-                },
-                onReviewRequest = { req ->
-                    selectedRequest = req
-                    navigateTo("REVIEW_REQUEST")
-                }
-            )
+    ) {
+        when (currentTab) {
+            "SETTINGS" -> {
+                FleetOwnerSettingsScreen(
+                    onBack = { popBackStack() },
+                    onLogout = {
+                        sessionManager.logout()
+                        val intent = Intent(context, DriverLoginActivity::class.java)
+                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        context.startActivity(intent)
+                        (context as? Activity)?.finish()
+                    }
+                )
+            }
+            "INVENTORY" -> {
+                RentalInventoryScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onNavigateToAddVehicle = { navigateTo("ADD") },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToRequests = { navigateTo("REQUESTS") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onVehicleDetails = { v ->
+                        selectedVehicle = v
+                        navigateTo("DETAILS")
+                    },
+                    onEditVehicle = { v ->
+                        selectedVehicle = v
+                        navigateTo("EDIT")
+                    }
+                )
+            }
+            "DETAILS" -> {
+                FleetVehicleDetailsScreen(
+                    vehicle = selectedVehicle ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onEditVehicle = { v ->
+                        selectedVehicle = v
+                        navigateTo("EDIT")
+                    }
+                )
+            }
+            "EDIT" -> {
+                EditVehicleAvailabilityScreen(
+                    vehicle = selectedVehicle ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onSaveChanges = { popBackStack() }
+                )
+            }
+            "ADD" -> {
+                AddRentalVehicleScreen(
+                    vehicle = null,
+                    onBack = { popBackStack() },
+                    onComplete = { popBackStack() }
+                )
+            }
+            "REQUESTS" -> {
+                RentalRequestsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onReviewRequest = { req ->
+                        selectedRequest = req
+                        navigateTo("REVIEW_REQUEST")
+                    },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                )
+            }
+            "REVIEW_REQUEST" -> {
+                ReviewRentalRequestScreen(
+                    request = selectedRequest ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onApprove = { navigateTo("CONFIRM_APPROVAL") },
+                    onReject = { popBackStack() }
+                )
+            }
+            "CONFIRM_APPROVAL" -> {
+                ConfirmApprovalScreen(
+                    request = selectedRequest ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onConfirmApproval = { navigateTo("CONFIRMED_BOOKINGS") }
+                )
+            }
+            "CONFIRMED_BOOKINGS" -> {
+                ConfirmedBookingsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onPrepareHandover = { booking ->
+                        selectedBooking = booking
+                        navigateTo("HANDOVER_PREP")
+                    },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                )
+            }
+            "HANDOVER_PREP" -> {
+                FleetHandoverPrepScreen(
+                    booking = selectedBooking ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onProceedToCashPayment = { navigateTo("CASH_PAYMENT") }
+                )
+            }
+            "CASH_PAYMENT" -> {
+                FleetCashPaymentScreen(
+                    booking = selectedBooking ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onConfirmCashReceived = { navigateTo("HANDOVER_VERIFICATION") }
+                )
+            }
+            "HANDOVER_VERIFICATION" -> {
+                FleetHandoverVerificationScreen(
+                    booking = selectedBooking ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onVerifySuccess = { navigateTo("HANDOVER_SUCCESS") }
+                )
+            }
+            "HANDOVER_SUCCESS" -> {
+                FleetHandoverSuccessScreen(
+                    booking = selectedBooking ?: emptyMap(),
+                    onViewActiveRental = { navigateTo("ACTIVE_RENTAL_DETAILS") },
+                    onBackToDashboard = { navigateTo("DASHBOARD") }
+                )
+            }
+            "ACTIVE_RENTALS" -> {
+                FleetActiveRentalsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onActiveRentalDetails = { item ->
+                        selectedActiveRental = item
+                        navigateTo("ACTIVE_RENTAL_DETAILS")
+                    },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToRequests = { navigateTo("REQUESTS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                )
+            }
+            "ACTIVE_RENTAL_DETAILS" -> {
+                FleetActiveRentalDetailsScreen(
+                    rental = selectedActiveRental ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onStartReturnInspection = { navigateTo("RETURN_INSPECTION") }
+                )
+            }
+            "EXPECTED_RETURNS" -> {
+                FleetExpectedReturnsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onInspectReturn = { item ->
+                        selectedExpectedReturn = item
+                        navigateTo("RETURN_INSPECTION")
+                    },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToRequests = { navigateTo("REQUESTS") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                )
+            }
+            "RETURN_INSPECTION" -> {
+                FleetReturnInspectionScreen(
+                    rental = selectedExpectedReturn ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onReviewAndConfirmReturn = { navigateTo("CONFIRM_RETURN") }
+                )
+            }
+            "CONFIRM_RETURN" -> {
+                FleetConfirmReturnScreen(
+                    rental = selectedExpectedReturn ?: emptyMap(),
+                    onBack = { popBackStack() },
+                    onConfirmCompleteReturn = { navigateTo("RETURN_SUCCESS") }
+                )
+            }
+            "RETURN_SUCCESS" -> {
+                FleetReturnSuccessScreen(
+                    rental = selectedExpectedReturn ?: emptyMap(),
+                    onPlaceInMaintenance = { navigateTo("INVENTORY") },
+                    onBackToDashboard = { navigateTo("DASHBOARD") }
+                )
+            }
+            "RENTAL_HISTORY" -> {
+                FleetRentalHistoryScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onViewReceipt = { navigateTo("DASHBOARD") },
+                    onViewDetails = { navigateTo("DASHBOARD") },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                )
+            }
+            "EARNINGS" -> {
+                FleetEarningsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onNavigateToDashboard = { navigateTo("DASHBOARD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToRequests = { navigateTo("REQUESTS") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") }
+                )
+            }
+            "NOTIFICATIONS" -> {
+                FleetNotificationsScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() }
+                )
+            }
+            "UI_STATES" -> {
+                FleetUIStatesScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onBack = { popBackStack() },
+                    onAddVehicle = { navigateTo("ADD") }
+                )
+            }
+            else -> {
+                RentalDashboardScreen(
+                    onOpenDrawer = { openDrawer() },
+                    onNavigateToAddVehicle = { navigateTo("ADD") },
+                    onNavigateToInventory = { navigateTo("INVENTORY") },
+                    onNavigateToRequests = { navigateTo("REQUESTS") },
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onVehicleDetails = { v ->
+                        selectedVehicle = v
+                        navigateTo("DETAILS")
+                    },
+                    onReviewRequest = { req ->
+                        selectedRequest = req
+                        navigateTo("REVIEW_REQUEST")
+                    }
+                )
+            }
         }
     }
 }

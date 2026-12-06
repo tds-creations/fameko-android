@@ -31,6 +31,7 @@ import com.example.famekodriver.core.data.repository.RentalRepository
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RentalInventoryScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {},
     onNavigateToAddVehicle: () -> Unit = {},
     onNavigateToDashboard: () -> Unit = {},
@@ -93,13 +94,15 @@ fun RentalInventoryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Fameko Fleet",
                             fontWeight = FontWeight.Black,
@@ -224,7 +227,7 @@ fun RentalInventoryScreen(
                                     .fillMaxWidth()
                                     .padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
                                     Box(contentAlignment = Alignment.Center) {

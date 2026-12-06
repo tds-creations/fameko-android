@@ -29,6 +29,7 @@ import com.example.famekodriver.core.data.repository.RentalRepository
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FleetEarningsScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {},
     onNavigateToDashboard: () -> Unit = {},
     onNavigateToInventory: () -> Unit = {},
@@ -42,73 +43,23 @@ fun FleetEarningsScreen(
     var selectedMonth by remember { mutableStateOf("Oct 2024") }
     var selectedFilter by remember { mutableStateOf("All") }
     var dbTransactions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-
-    val defaultTransactions = remember {
-        listOf(
-            mapOf(
-                "code" to "FMK-8492",
-                "vehicle" to "Toyota Corolla 2022",
-                "date" to "14 Oct 2024",
-                "gross" to 4500.0,
-                "fee" to 450.0,
-                "net" to 4050.0,
-                "status" to "CASH RECEIVED"
-            ),
-            mapOf(
-                "code" to "FMK-8475",
-                "vehicle" to "Honda CR-V 2021",
-                "date" to "11 Oct 2024",
-                "gross" to 6000.0,
-                "fee" to 600.0,
-                "net" to 5400.0,
-                "status" to "CASH RECEIVED"
-            ),
-            mapOf(
-                "code" to "FMK-8501",
-                "vehicle" to "Hyundai Tucson 2023",
-                "date" to "16 Oct 2024",
-                "gross" to 2000.0,
-                "fee" to 200.0,
-                "net" to 1800.0,
-                "status" to "PENDING"
-            ),
-            mapOf(
-                "code" to "FMK-8440",
-                "vehicle" to "Kia Sportage 2020",
-                "date" to "08 Oct 2024",
-                "gross" to 2500.0,
-                "fee" to 250.0,
-                "net" to 2250.0,
-                "status" to "CASH RECEIVED"
-            ),
-            mapOf(
-                "code" to "FMK-8514",
-                "vehicle" to "Toyota Camry 2021",
-                "date" to "17 Oct 2024",
-                "gross" to 1500.0,
-                "fee" to 150.0,
-                "net" to 1350.0,
-                "status" to "PENDING"
-            )
-        )
-    }
+    var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
         repository.getDriverRentals(driverId).onSuccess { list ->
-            if (list.isNotEmpty()) {
-                dbTransactions = list
-            }
+            dbTransactions = list
+            isLoaded = true
+        }.onFailure {
+            isLoaded = true
         }
     }
 
-    val displayTransactions = if (dbTransactions.isNotEmpty()) dbTransactions else defaultTransactions
-
-    val filteredList = remember(displayTransactions, selectedFilter) {
-        displayTransactions.filter { item ->
+    val filteredList = remember(dbTransactions, selectedFilter) {
+        dbTransactions.filter { item ->
             val status = (item["status"]?.toString() ?: "").uppercase()
             when (selectedFilter) {
-                "CASH RECEIVED" -> status in listOf("CASH RECEIVED", "COMPLETED", "APPROVED")
+                "CASH RECEIVED" -> status in listOf("CASH RECEIVED", "COMPLETED", "APPROVED", "BOOKED")
                 "PENDING" -> status in listOf("PENDING", "REQUESTED", "ACTIVE")
                 else -> true
             }
@@ -136,13 +87,15 @@ fun FleetEarningsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Fameko Fleet",
                             fontWeight = FontWeight.Black,
@@ -288,7 +241,7 @@ fun FleetEarningsScreen(
                             }
 
                             Text("GH₵ 3,450", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF9A3412))
-                            Text("Due from 3 active rentals upon vehicle return or handover", fontSize = 11.sp, color = Color(0xFF9A3412))
+                            Text("Due from active rentals upon vehicle return or handover", fontSize = 11.sp, color = Color(0xFF9A3412))
                         }
                     }
                 }
@@ -344,7 +297,7 @@ fun FleetEarningsScreen(
                         Text("Detailed breakdown of completed and pending cash handovers", fontSize = 12.sp, color = Color(0xFF64748B))
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            val filters = listOf("All (${displayTransactions.size})", "CASH RECEIVED", "PENDING")
+                            val filters = listOf("All (${dbTransactions.size})", "CASH RECEIVED", "PENDING")
                             items(filters) { filterLabel ->
                                 val baseFilter = filterLabel.substringBefore(" (")
                                 val isSelected = (selectedFilter == "All" && baseFilter == "All") || selectedFilter == baseFilter

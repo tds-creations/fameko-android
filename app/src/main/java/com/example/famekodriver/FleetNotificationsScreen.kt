@@ -10,13 +10,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FleetNotificationsScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -111,20 +113,23 @@ fun FleetNotificationsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color(0xFF0F172A)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Rental Notifications",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = Color(0xFF0F172A)
                         )
                     }
-
-                    Text(
-                        text = "Rental Notifications",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = Color(0xFF0F172A)
-                    )
 
                     TextButton(onClick = {
                         Toast.makeText(context, "All notifications marked as read", Toast.LENGTH_SHORT).show()
@@ -179,15 +184,15 @@ fun FleetNotificationsScreen(
                     val time = item["time"]?.toString() ?: ""
                     val isUnread = item["is_unread"] as? Boolean ?: false
 
-                    val (icon, iconBg, badgeBg, badgeColor) = when (type) {
-                        "Pending Action" -> Quadruple(Icons.Default.NotificationsActive, Color(0xFFFFEDD5), Color(0xFFFFEDD5), Color(0xFFC2410C))
-                        "Confirmed" -> Quadruple(Icons.Default.CheckCircle, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
-                        "Declined" -> Quadruple(Icons.Default.Cancel, Color(0xFFFEE2E2), Color(0xFFFEE2E2), Color(0xFFB91C1C))
-                        "Upcoming Handover" -> Quadruple(Icons.Default.Schedule, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
-                        "Active" -> Quadruple(Icons.Default.VpnKey, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
-                        "Due Soon" -> Quadruple(Icons.Default.AssignmentReturn, Color(0xFFFFEDD5), Color(0xFFFFEDD5), Color(0xFFC2410C))
-                        "Completed" -> Quadruple(Icons.Default.CheckCircle, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
-                        else -> Quadruple(Icons.Default.EventBusy, Color(0xFFFEE2E2), Color(0xFFFEE2E2), Color(0xFFB91C1C))
+                    val visuals = when (type) {
+                        "Pending Action" -> NotificationVisuals(Icons.Default.NotificationsActive, Color(0xFFFFEDD5), Color(0xFFFFEDD5), Color(0xFFC2410C))
+                        "Confirmed" -> NotificationVisuals(Icons.Default.CheckCircle, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
+                        "Declined" -> NotificationVisuals(Icons.Default.Cancel, Color(0xFFFEE2E2), Color(0xFFFEE2E2), Color(0xFFB91C1C))
+                        "Upcoming Handover" -> NotificationVisuals(Icons.Default.Schedule, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
+                        "Active" -> NotificationVisuals(Icons.Default.VpnKey, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
+                        "Due Soon" -> NotificationVisuals(Icons.AutoMirrored.Filled.AssignmentReturn, Color(0xFFFFEDD5), Color(0xFFFFEDD5), Color(0xFFC2410C))
+                        "Completed" -> NotificationVisuals(Icons.Default.CheckCircle, Color(0xFFEFF6FF), Color(0xFFEFF6FF), Color(0xFF1D4ED8))
+                        else -> NotificationVisuals(Icons.Default.EventBusy, Color(0xFFFEE2E2), Color(0xFFFEE2E2), Color(0xFFB91C1C))
                     }
 
                     Card(
@@ -201,9 +206,9 @@ fun FleetNotificationsScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = iconBg, modifier = Modifier.size(42.dp)) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = visuals.iconBg, modifier = Modifier.size(42.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(icon, null, tint = badgeColor, modifier = Modifier.size(20.dp))
+                                    Icon(visuals.icon, null, tint = visuals.badgeColor, modifier = Modifier.size(20.dp))
                                 }
                             }
 
@@ -213,8 +218,8 @@ fun FleetNotificationsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(color = badgeBg, shape = RoundedCornerShape(6.dp)) {
-                                        Text("• $type", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = badgeColor, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    Surface(color = visuals.badgeBg, shape = RoundedCornerShape(6.dp)) {
+                                        Text("• $type", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = visuals.badgeColor, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                     }
 
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -236,4 +241,9 @@ fun FleetNotificationsScreen(
     }
 }
 
-data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+data class NotificationVisuals(
+    val icon: ImageVector,
+    val iconBg: Color,
+    val badgeBg: Color,
+    val badgeColor: Color
+)

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.famekodriver.core.data.SessionManager
@@ -27,6 +28,7 @@ import com.example.famekodriver.core.data.repository.RentalRepository
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FleetRentalHistoryScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {},
     onViewReceipt: (Map<String, Any>) -> Unit = {},
     onViewDetails: (Map<String, Any>) -> Unit = {},
@@ -42,62 +44,20 @@ fun FleetRentalHistoryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var dbHistory by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-
-    val defaultHistory = remember {
-        listOf(
-            mapOf(
-                "id" to 84920,
-                "code" to "FMK-84920",
-                "renter_name" to "Kwame Mensah",
-                "status" to "COMPLETED",
-                "vehicle_name" to "Toyota Corolla 2022",
-                "dates_duration" to "12 May 2025 – 15 May 2025 (3 days)",
-                "total_amount" to 1800.0
-            ),
-            mapOf(
-                "id" to 83104,
-                "code" to "FMK-83104",
-                "renter_name" to "Abena Osei",
-                "status" to "CANCELLED",
-                "vehicle_name" to "Hyundai Tucson 2021",
-                "dates_duration" to "08 May 2025 – 10 May 2025 (2 days)",
-                "total_amount" to 1500.0
-            ),
-            mapOf(
-                "id" to 81055,
-                "code" to "FMK-81055",
-                "renter_name" to "Kofi Boateng",
-                "status" to "REJECTED",
-                "vehicle_name" to "Kia Sportage 2023",
-                "dates_duration" to "02 May 2025 – 04 May 2025 (2 days)",
-                "total_amount" to 1700.0
-            ),
-            mapOf(
-                "id" to 79412,
-                "code" to "FMK-79412",
-                "renter_name" to "Ama Serwaa",
-                "status" to "EXPIRED",
-                "vehicle_name" to "Honda CR-V 2020",
-                "dates_duration" to "25 Apr 2025 – 28 Apr 2025 (3 days)",
-                "total_amount" to 2400.0
-            )
-        )
-    }
+    var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
         repository.getDriverRentals(driverId).onSuccess { list ->
-            val pastList = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "CANCELLED", "REJECTED", "EXPIRED") }
-            if (pastList.isNotEmpty()) {
-                dbHistory = pastList
-            }
+            dbHistory = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "CANCELLED", "REJECTED", "EXPIRED") }
+            isLoaded = true
+        }.onFailure {
+            isLoaded = true
         }
     }
 
-    val displayHistory = if (dbHistory.isNotEmpty()) dbHistory else defaultHistory
-
-    val filteredList = remember(displayHistory, searchQuery, selectedFilter) {
-        displayHistory.filter { item ->
+    val filteredList = remember(dbHistory, searchQuery, selectedFilter) {
+        dbHistory.filter { item ->
             val status = (item["status"]?.toString() ?: "").uppercase()
             val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
             val renter = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: ""
@@ -141,13 +101,15 @@ fun FleetRentalHistoryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Fameko Fleet",
                             fontWeight = FontWeight.Black,
@@ -240,90 +202,118 @@ fun FleetRentalHistoryScreen(
                     }
                 }
 
-                // History Items List
-                items(filteredList) { item ->
-                    val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
-                    val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: ""
-                    val status = (item["status"]?.toString() ?: "COMPLETED").uppercase()
-                    val vehicleName = item["vehicle_name"]?.toString() ?: ""
-                    val dates = item["dates_duration"]?.toString() ?: item["rental_dates"]?.toString() ?: ""
-                    val totalAmount = (item["total_amount"] ?: item["total_price"]) as? Number ?: 1800.0
-
-                    val isCompleted = status == "COMPLETED"
-                    val (badgeBg, badgeText, badgeLabel) = when (status) {
-                        "COMPLETED" -> Triple(Color(0xFFEFF6FF), Color(0xFF1D4ED8), "✔ COMPLETED")
-                        "CANCELLED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "⊗ CANCELLED")
-                        "REJECTED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "🚫 REJECTED")
-                        else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), "🕒 EXPIRED")
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        elevation = CardDefaults.cardElevation(2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                // Empty State or List
+                if (isLoaded && filteredList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column {
-                                    Text("#$code", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(renterName, fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF0F172A))
-                                }
-
-                                Surface(color = badgeBg, shape = RoundedCornerShape(8.dp)) {
-                                    Text(badgeLabel, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = badgeText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                }
-                            }
-
-                            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
-                                        Text(vehicleName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.Event, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp))
-                                        Text(dates, fontSize = 12.sp, color = Color(0xFF64748B))
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.History, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                Text("No rental history", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                Text("Completed, cancelled, or rejected rental records will appear here.", fontSize = 12.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, lineHeight = 16.sp)
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredList) { item ->
+                        val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
+                        val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: ""
+                        val status = (item["status"]?.toString() ?: "COMPLETED").uppercase()
+                        val vehicleName = item["vehicle_name"]?.toString() ?: ""
+                        val dates = item["dates_duration"]?.toString() ?: item["rental_dates"]?.toString() ?: ""
+                        val totalAmount = (item["total_amount"] ?: item["total_price"]) as? Number ?: 1800.0
+
+                        val isCompleted = status == "COMPLETED"
+                        val (badgeBg, badgeText, badgeLabel) = when (status) {
+                            "COMPLETED" -> Triple(Color(0xFFEFF6FF), Color(0xFF1D4ED8), "✔ COMPLETED")
+                            "CANCELLED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "⊗ CANCELLED")
+                            "REJECTED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "🚫 REJECTED")
+                            else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), "🕒 EXPIRED")
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column {
-                                    Text("Total Amount", fontSize = 11.sp, color = Color(0xFF64748B))
-                                    Text("GH₵ ${totalAmount.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 17.sp, color = Color(0xFF0F172A))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("#$code", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(renterName, fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                    }
+
+                                    Surface(color = badgeBg, shape = RoundedCornerShape(8.dp)) {
+                                        Text(badgeLabel, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = badgeText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
                                 }
 
-                                if (isCompleted) {
-                                    Button(
-                                        onClick = { onViewReceipt(item) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEFF6FF)),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                    ) {
-                                        Text("View Receipt", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
+                                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                            Text(vehicleName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Default.Event, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp))
+                                            Text(dates, fontSize = 12.sp, color = Color(0xFF64748B))
+                                        }
                                     }
-                                } else {
-                                    Button(
-                                        onClick = { onViewDetails(item) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEFF6FF)),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                    ) {
-                                        Text("Details", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Total Amount", fontSize = 11.sp, color = Color(0xFF64748B))
+                                        Text("GH₵ ${totalAmount.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 17.sp, color = Color(0xFF0F172A))
+                                    }
+
+                                    if (isCompleted) {
+                                        Button(
+                                            onClick = { onViewReceipt(item) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEFF6FF)),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text("View Receipt", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = { onViewDetails(item) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEFF6FF)),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text("Details", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
+                                        }
                                     }
                                 }
                             }

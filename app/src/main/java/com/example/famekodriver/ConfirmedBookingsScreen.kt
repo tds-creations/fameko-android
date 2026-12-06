@@ -31,6 +31,7 @@ import com.example.famekodriver.core.data.repository.RentalRepository
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfirmedBookingsScreen(
+    onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit = {},
     onPrepareHandover: (Map<String, Any>) -> Unit = {},
     onNavigateToDashboard: () -> Unit = {},
@@ -79,13 +80,15 @@ fun ConfirmedBookingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Fameko Fleet",
                             fontWeight = FontWeight.Black,
