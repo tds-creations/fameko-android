@@ -1,0 +1,504 @@
+package com.example.famekodriver
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.famekodriver.core.data.SessionManager
+import com.example.famekodriver.core.data.repository.RentalRepository
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FleetEarningsScreen(
+    onBack: () -> Unit = {},
+    onNavigateToDashboard: () -> Unit = {},
+    onNavigateToInventory: () -> Unit = {},
+    onNavigateToRequests: () -> Unit = {},
+    onNavigateToActiveRentals: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val repository = remember { RentalRepository() }
+    val sessionManager = remember { SessionManager(context) }
+
+    var selectedMonth by remember { mutableStateOf("Oct 2024") }
+    var selectedFilter by remember { mutableStateOf("All") }
+    var dbTransactions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+
+    val defaultTransactions = remember {
+        listOf(
+            mapOf(
+                "code" to "FMK-8492",
+                "vehicle" to "Toyota Corolla 2022",
+                "date" to "14 Oct 2024",
+                "gross" to 4500.0,
+                "fee" to 450.0,
+                "net" to 4050.0,
+                "status" to "CASH RECEIVED"
+            ),
+            mapOf(
+                "code" to "FMK-8475",
+                "vehicle" to "Honda CR-V 2021",
+                "date" to "11 Oct 2024",
+                "gross" to 6000.0,
+                "fee" to 600.0,
+                "net" to 5400.0,
+                "status" to "CASH RECEIVED"
+            ),
+            mapOf(
+                "code" to "FMK-8501",
+                "vehicle" to "Hyundai Tucson 2023",
+                "date" to "16 Oct 2024",
+                "gross" to 2000.0,
+                "fee" to 200.0,
+                "net" to 1800.0,
+                "status" to "PENDING"
+            ),
+            mapOf(
+                "code" to "FMK-8440",
+                "vehicle" to "Kia Sportage 2020",
+                "date" to "08 Oct 2024",
+                "gross" to 2500.0,
+                "fee" to 250.0,
+                "net" to 2250.0,
+                "status" to "CASH RECEIVED"
+            ),
+            mapOf(
+                "code" to "FMK-8514",
+                "vehicle" to "Toyota Camry 2021",
+                "date" to "17 Oct 2024",
+                "gross" to 1500.0,
+                "fee" to 150.0,
+                "net" to 1350.0,
+                "status" to "PENDING"
+            )
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        val driverId = sessionManager.getDriverId() ?: "1"
+        repository.getDriverRentals(driverId).onSuccess { list ->
+            if (list.isNotEmpty()) {
+                dbTransactions = list
+            }
+        }
+    }
+
+    val displayTransactions = if (dbTransactions.isNotEmpty()) dbTransactions else defaultTransactions
+
+    val filteredList = remember(displayTransactions, selectedFilter) {
+        displayTransactions.filter { item ->
+            val status = (item["status"]?.toString() ?: "").uppercase()
+            when (selectedFilter) {
+                "CASH RECEIVED" -> status in listOf("CASH RECEIVED", "COMPLETED", "APPROVED")
+                "PENDING" -> status in listOf("PENDING", "REQUESTED", "ACTIVE")
+                else -> true
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header Bar
+            Surface(
+                color = Color.White,
+                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 1.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.DirectionsCar,
+                            contentDescription = "Logo",
+                            tint = Color(0xFF1D4ED8),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Fameko Fleet",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 20.sp,
+                            color = Color(0xFF1D4ED8)
+                        )
+                    }
+
+                    IconButton(onClick = {
+                        Toast.makeText(context, "No new notifications", Toast.LENGTH_SHORT).show()
+                    }) {
+                        BadgedBox(
+                            badge = { Badge(containerColor = Color(0xFFEF4444)) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsNone,
+                                contentDescription = "Notifications",
+                                tint = Color(0xFF0F172A)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Scrollable Content
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Title Section
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Rental Earnings",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 26.sp,
+                            color = Color(0xFF0F172A)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Track collected cash, platform commissions, and pending handover balances.",
+                            fontSize = 13.sp,
+                            color = Color(0xFF64748B),
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+
+                // Date Selector & Export Bar
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { Toast.makeText(context, "Select month", Toast.LENGTH_SHORT).show() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Event, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(18.dp))
+                                Text(selectedMonth, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                Icon(Icons.Default.ArrowDropDown, null, tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        Button(
+                            onClick = { Toast.makeText(context, "Exporting earnings report PDF...", Toast.LENGTH_SHORT).show() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Download, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Text("Export", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                            }
+                        }
+                    }
+                }
+
+                // Card 1: Confirmed Cash Collections
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(36.dp)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Column {
+                                        Text("Confirmed Cash Collections", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(6.dp)) {
+                                            Text("• Verified & Collected", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                        }
+                                    }
+                                }
+                                Icon(Icons.Default.Payments, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
+                            }
+
+                            Text("GH₵ 14,850", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF0F172A))
+                            Text("Cash payments collected and confirmed at handover", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                    }
+                }
+
+                // Card 2: Expected / Pending Cash at Handover
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
+                        border = BorderStroke(1.dp, Color(0xFFFFEDD5))
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(shape = CircleShape, color = Color(0xFFFFEDD5), modifier = Modifier.size(36.dp)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Schedule, null, tint = Color(0xFFC2410C), modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Column {
+                                        Text("Expected / Pending Cash at Handover", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF9A3412))
+                                        Surface(color = Color(0xFFFFEDD5), shape = RoundedCornerShape(6.dp)) {
+                                            Text("• Not yet collected", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                        }
+                                    }
+                                }
+                                Icon(Icons.Default.HourglassBottom, null, tint = Color(0xFFC2410C), modifier = Modifier.size(20.dp))
+                            }
+
+                            Text("GH₵ 3,450", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF9A3412))
+                            Text("Due from 3 active rentals upon vehicle return or handover", fontSize = 11.sp, color = Color(0xFF9A3412))
+                        }
+                    }
+                }
+
+                // Cards 3, 4, 5: Breakdown Cards
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Gross Rental Amounts
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("Gross Rental Amounts", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("GH₵ 16,500", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                    Text("Total booking value before fees", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+                                Icon(Icons.Default.AccountBalanceWallet, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
+                            }
+                        }
+
+                        // Platform Fees / Commission
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("Platform Fees / Commission", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("GH₵ 1,650", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                    Text("10% Fameko Fleet service fee", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+                                Icon(Icons.Default.Percent, null, tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
+                            }
+                        }
+
+                        // Net Owner Earnings
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("Net Owner Earnings", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("GH₵ 14,850", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
+                                    Text("90% net payout to fleet owner", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+                                Icon(Icons.AutoMirrored.Filled.TrendingUp, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Rental Transaction History Section
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Rental Transaction History", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("Detailed breakdown of completed and pending cash handovers", fontSize = 12.sp, color = Color(0xFF64748B))
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            val filters = listOf("All (${displayTransactions.size})", "CASH RECEIVED", "PENDING")
+                            items(filters) { filterLabel ->
+                                val baseFilter = filterLabel.substringBefore(" (")
+                                val isSelected = (selectedFilter == "All" && baseFilter == "All") || selectedFilter == baseFilter
+
+                                Surface(
+                                    onClick = { selectedFilter = baseFilter },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isSelected) Color(0xFF1D4ED8) else Color.White,
+                                    border = if (isSelected) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                    shadowElevation = if (isSelected) 2.dp else 0.dp
+                                ) {
+                                    Text(
+                                        text = filterLabel,
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else Color(0xFF334155)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Transaction Items List
+                items(filteredList) { item ->
+                    val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
+                    val vehicle = item["vehicle"]?.toString() ?: item["vehicle_name"]?.toString() ?: ""
+                    val date = item["date"]?.toString() ?: item["created_at"]?.toString() ?: "14 Oct 2024"
+                    val gross = (item["gross"] ?: item["total_price"]) as? Number ?: 4500.0
+                    val fee = (item["fee"] ?: (gross.toDouble() * 0.1)) as? Number ?: 450.0
+                    val net = (item["net"] ?: (gross.toDouble() - fee.toDouble())) as? Number ?: 4050.0
+                    val status = (item["status"]?.toString() ?: "CASH RECEIVED").uppercase()
+
+                    val isPending = status in listOf("PENDING", "REQUESTED", "ACTIVE")
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("#$code", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                    Text(vehicle, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                                    Text(date, fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+
+                                Surface(color = if (isPending) Color(0xFFFFEDD5) else Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = if (isPending) "• PENDING" else "• CASH RECEIVED",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text("Gross GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text("${gross.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                    }
+
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Fee", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text("${fee.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF64748B))
+                                    }
+
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("Net GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text("${net.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 14.sp, color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Navigation Bar
+            Surface(
+                color = Color.White,
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Dashboard
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onNavigateToDashboard() }
+                    ) {
+                        Icon(Icons.Default.GridView, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text("Dashboard", fontSize = 11.sp, color = Color(0xFF64748B))
+                    }
+
+                    // Inventory
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onNavigateToInventory() }
+                    ) {
+                        Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text("Inventory", fontSize = 11.sp, color = Color(0xFF64748B))
+                    }
+
+                    // Requests
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onNavigateToRequests() }
+                    ) {
+                        Icon(Icons.Default.Inbox, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text("Requests", fontSize = 11.sp, color = Color(0xFF64748B))
+                    }
+
+                    // Active
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onNavigateToActiveRentals() }
+                    ) {
+                        Icon(Icons.Default.VpnKey, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text("Active", fontSize = 11.sp, color = Color(0xFF64748B))
+                    }
+
+                    // Earnings (Selected)
+                    Surface(
+                        shape = RoundedCornerShape(50.dp),
+                        color = Color(0xFFEFF6FF)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.Payments, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                            Text("Earnings", color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

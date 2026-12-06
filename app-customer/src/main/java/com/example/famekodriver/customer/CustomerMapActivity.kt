@@ -380,7 +380,11 @@ fun CustomerMapScreen() {
 
     Scaffold(
         bottomBar = {
-            val showBottomBar = (mapViewModel.currentScreen == CustomerScreen.Landing || mapViewModel.currentScreen == CustomerScreen.MainMap || mapViewModel.currentScreen == CustomerScreen.Account)
+            val showBottomBar = (mapViewModel.currentScreen == CustomerScreen.Landing ||
+                    mapViewModel.currentScreen == CustomerScreen.MainMap ||
+                    mapViewModel.currentScreen == CustomerScreen.Account ||
+                    mapViewModel.currentScreen == CustomerScreen.Rentals ||
+                    mapViewModel.currentScreen == CustomerScreen.FleetBrowse)
                     && mapViewModel.polylinePoints.isEmpty() && (mapViewModel.currentOrderId == null || mapViewModel.orderStatusData == null)
             
             if (showBottomBar) {
@@ -433,7 +437,34 @@ fun CustomerMapScreen() {
                             )
                         }
 
-                        // 3. Account
+                        // 3. Rentals (Featured Light Blue Pill when selected)
+                        val isRentalsSelected = mapViewModel.currentScreen == CustomerScreen.Rentals || mapViewModel.currentScreen == CustomerScreen.FleetBrowse
+                        if (isRentalsSelected) {
+                            Surface(
+                                onClick = { mapViewModel.navigateTo(CustomerScreen.Rentals) },
+                                shape = RoundedCornerShape(50.dp),
+                                color = Color(0xFFEFF6FF),
+                                shadowElevation = 2.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Default.Assignment, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(15.dp))
+                                    Text("Rentals", color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
+                        } else {
+                            BottomNavItem(
+                                icon = Icons.Default.Assignment,
+                                label = "Rentals",
+                                selected = false,
+                                onClick = { mapViewModel.navigateTo(CustomerScreen.Rentals) }
+                            )
+                        }
+
+                        // 4. Account
                         BottomNavItem(
                             icon = Icons.Default.Person,
                             label = "Account",
@@ -490,11 +521,23 @@ fun CustomerMapScreen() {
                     )
                 }
                 CustomerScreen.Rentals -> {
-                    RentalsScreen(
-                        onBack = { if (!mapViewModel.navigateBack()) mapViewModel.navigateTo(CustomerScreen.Account) },
-                        onNavigateToDetails = { rental -> mapViewModel.navigateTo(CustomerScreen.RentalDetails(rental)) },
-                        onRebook = { }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                        RentalsScreen(
+                            onBack = { if (!mapViewModel.navigateBack()) mapViewModel.navigateTo(CustomerScreen.Landing) },
+                            onSearchVehicles = { loc, pDate, rDate, cat ->
+                                mapViewModel.navigateTo(CustomerScreen.FleetBrowse)
+                            },
+                            onSelectCategory = { cat ->
+                                mapViewModel.navigateTo(CustomerScreen.FleetBrowse)
+                            },
+                            onVehicleDetails = { vehicle ->
+                                mapViewModel.navigateTo(CustomerScreen.VehicleDetails(vehicle))
+                            },
+                            onNavigateToDetails = { rental ->
+                                mapViewModel.navigateTo(CustomerScreen.RentalDetails(rental))
+                            }
+                        )
+                    }
                 }
                 is CustomerScreen.RentalDetails -> {
                     RentalDetailsScreen(
@@ -505,12 +548,14 @@ fun CustomerMapScreen() {
                     )
                 }
                 CustomerScreen.FleetBrowse -> {
-                    FleetSelectionScreen(
-                        onBack = { if (!mapViewModel.navigateBack()) mapViewModel.navigateTo(CustomerScreen.Account) },
-                        onVehicleDetails = { vehicle ->
-                            mapViewModel.navigateTo(CustomerScreen.VehicleDetails(vehicle))
-                        }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                        FleetSelectionScreen(
+                            onBack = { if (!mapViewModel.navigateBack()) mapViewModel.navigateTo(CustomerScreen.Rentals) },
+                            onVehicleDetails = { vehicle ->
+                                mapViewModel.navigateTo(CustomerScreen.VehicleDetails(vehicle))
+                            }
+                        )
+                    }
                 }
                 is CustomerScreen.VehicleDetails -> {
                     VehicleDetailsScreen(

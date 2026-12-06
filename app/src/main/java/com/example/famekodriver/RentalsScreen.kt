@@ -42,7 +42,10 @@ fun RentalsScreen(onBack: () -> Unit) {
     var showVerifyDialog by remember { mutableStateOf<Int?>(null) } // rentalId
     var verificationCode by remember { mutableStateOf("") }
     var isVerifying by remember { mutableStateOf(false) }
-    var isEndingTrip by remember { mutableStateOf<Int?>(null) } // rentalId
+
+    var showReturnDialog by remember { mutableStateOf<Int?>(null) } // rentalId
+    var postReturnStatus by remember { mutableStateOf("AVAILABLE") }
+    var isConfirmingReturn by remember { mutableStateOf(false) }
 
     fun fetchRentals() {
         isLoading = true
@@ -72,15 +75,15 @@ fun RentalsScreen(onBack: () -> Unit) {
     if (showVerifyDialog != null) {
         AlertDialog(
             onDismissRequest = { if (!isVerifying) showVerifyDialog = null },
-            title = { Text("Verify Rental Start") },
+            title = { Text("Verify Rental Handshake Code") },
             text = {
                 Column {
-                    Text("Enter the Booking Code provided by the customer to unlock the trip details.")
+                    Text("Ensure Cash Payment has been recorded before verifying the customer's handshake code.")
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = verificationCode,
                         onValueChange = { verificationCode = it.uppercase() },
-                        label = { Text("Booking Code (FAM-XXXX)") },
+                        label = { Text("Booking Code (4 Digits)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -93,12 +96,12 @@ fun RentalsScreen(onBack: () -> Unit) {
                         scope.launch {
                             repository.verifyRentalCode(showVerifyDialog!!, verificationCode).onSuccess { success ->
                                 if (success) {
-                                    Toast.makeText(context, "Handshake Successful! Trip Unlocked.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Handshake Successful! Trip Activated.", Toast.LENGTH_LONG).show()
                                     showVerifyDialog = null
                                     verificationCode = ""
                                     fetchRentals()
                                 } else {
-                                    Toast.makeText(context, "Invalid Code. Please try again.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Handshake failed. Ensure cash payment is recorded & code is correct.", Toast.LENGTH_LONG).show()
                                 }
                                 isVerifying = false
                             }.onFailure {
@@ -110,11 +113,72 @@ fun RentalsScreen(onBack: () -> Unit) {
                     enabled = verificationCode.length >= 4 && !isVerifying
                 ) {
                     if (isVerifying) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
-                    else Text("Verify & Start")
+                    else Text("Verify & Activate")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showVerifyDialog = null }, enabled = !isVerifying) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showReturnDialog != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isConfirmingReturn) showReturnDialog = null },
+            title = { Text("Confirm Vehicle Return") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Confirm physical receipt of returned vehicle and select post-return condition:")
+                    
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = postReturnStatus == "AVAILABLE",
+                            onClick = { postReturnStatus = "AVAILABLE" }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Available (Ready for next booking)", fontWeight = FontWeight.Bold)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = postReturnStatus == "MAINTENANCE",
+                            onClick = { postReturnStatus = "MAINTENANCE" }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Maintenance (Vehicle requires repairs)", fontWeight = FontWeight.Bold, color = Color(0xFFD9480F))
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isConfirmingReturn = true
+                        val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 1
+                        scope.launch {
+                            repository.confirmVehicleReturn(showReturnDialog!!, ownerId, postReturnStatus).onSuccess { success ->
+                                if (success) {
+                                    Toast.makeText(context, "Return confirmed successfully!", Toast.LENGTH_LONG).show()
+                                    showReturnDialog = null
+                                    fetchRentals()
+                                } else {
+                                    Toast.makeText(context, "Failed to confirm return", Toast.LENGTH_SHORT).show()
+                                }
+                                isConfirmingReturn = false
+                            }.onFailure {
+                                Toast.makeText(context, "Error: ${it.message}", Toast.LENGTH_SHORT).show()
+                                isConfirmingReturn = false
+                            }
+                        }
+                    },
+                    enabled = !isConfirmingReturn
+                ) {
+                    if (isConfirmingReturn) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
+                    else Text("Confirm Return")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReturnDialog = null }, enabled = !isConfirmingReturn) {
                     Text("Cancel")
                 }
             }
@@ -152,7 +216,10 @@ fun RentalsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(rentals) { rental ->
-                    val isUnlocked = rental["is_unlocked"] == true
+                    val rId = (rental["id"] as? Number)?.toInt() ?: 0
+                    val rStatus = (rental["status"]?.toString() ?: "PENDING").uppercase()
+                    val pStatus = (rental["payment_status"]?.toString() ?: "PENDING").uppercase()
+                    val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 1
                     
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -186,25 +253,34 @@ fun RentalsScreen(onBack: () -> Unit) {
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp
                                     )
-                                    val pMethod = rental["payment_method"]?.toString() ?: "ELECTRONIC"
                                     Text(
-                                        text = if (pMethod == "CASH") "Pay by Cash" else "Electronic Transfer",
+                                        text = "Payment: $pStatus (CASH)",
                                         fontSize = 12.sp,
-                                        color = if (pMethod == "CASH") Color(0xFFF08C00) else FamekoBlue,
+                                        color = if (pStatus == "PAID") Color(0xFF2B8A3E) else Color(0xFFD97706),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 Spacer(modifier = Modifier.weight(1f))
                                 Surface(
-                                    color = if (isUnlocked) FamekoLightBlue else Color(0xFFFFF9DB),
-                                    shape = RoundedCornerShape(4.dp)
+                                    color = when (rStatus) {
+                                        "ACTIVE" -> Color(0xFFE6F4EA)
+                                        "BOOKED" -> Color(0xFFFEF3C7)
+                                        "RETURN_PENDING" -> Color(0xFFFED7AA)
+                                        else -> Color(0xFFF1F5F9)
+                                    },
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = if (isUnlocked) "UNLOCKED" else "LOCKED",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        text = rStatus,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isUnlocked) FamekoBlue else Color(0xFFF08C00)
+                                        color = when (rStatus) {
+                                            "ACTIVE" -> Color(0xFF2B8A3E)
+                                            "BOOKED" -> Color(0xFFD97706)
+                                            "RETURN_PENDING" -> Color(0xFFC2410C)
+                                            else -> Color.DarkGray
+                                        }
                                     )
                                 }
                             }
@@ -214,129 +290,97 @@ fun RentalsScreen(onBack: () -> Unit) {
                             DetailRow(Icons.Default.DirectionsCar, "Vehicle", rental["vehicle_name"].toString())
                             DetailRow(Icons.Default.LocationOn, "Pickup", rental["pickup_location"].toString())
 
-                            if (isUnlocked) {
-                                val dest = rental["destination_location"]?.toString()
-                                val stops = rental["stops"]?.toString() ?: ""
-                                
-                                Column {
-                                    if (!dest.isNullOrBlank()) {
-                                        DetailRow(Icons.Default.Flag, "Destination", dest)
-                                    } else {
-                                        DetailRow(Icons.Default.Schedule, "Status", "Waiting for customer to set destination")
-                                    }
-                                    
-                                    if (stops.isNotEmpty()) {
-                                        stops.split("|").forEachIndexed { index, stop ->
-                                            DetailRow(Icons.Default.StopCircle, "Stop ${index + 1}", stop)
+                            val dest = rental["destination_location"]?.toString()
+                            if (!dest.isNullOrBlank()) {
+                                DetailRow(Icons.Default.Flag, "Destination", dest)
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Action Row per Status
+                            when (rStatus) {
+                                "PENDING_OWNER_APPROVAL", "PENDING" -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    repository.approveRental(rId, ownerId).onSuccess {
+                                                        Toast.makeText(context, "Booking Approved!", Toast.LENGTH_SHORT).show()
+                                                        fetchRentals()
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2B8A3E)),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("Approve Request")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    repository.rejectRental(rId, ownerId).onSuccess {
+                                                        Toast.makeText(context, "Booking Rejected", Toast.LENGTH_SHORT).show()
+                                                        fetchRentals()
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("Reject", color = Color.Red)
                                         }
                                     }
                                 }
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            if (!isUnlocked) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            val lat = rental["pickup_lat"]
-                                            val lng = rental["pickup_lng"]
-                                            if (lat != null && lng != null) {
-                                                val gmmIntentUri = Uri.parse("google.navigation:q=$lat,$lng")
-                                                val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                                                mapIntent.setPackage("com.google.android.apps.maps")
-                                                try {
-                                                    context.startActivity(mapIntent)
-                                                } catch (e: java.lang.Exception) {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, gmmIntentUri))
-                                                }
+                                "APPROVED_AWAITING_PAYMENT", "BOOKED" -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (pStatus != "PAID") {
+                                            Button(
+                                                onClick = {
+                                                    val amount = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
+                                                    scope.launch {
+                                                        repository.recordCashPayment(rId, ownerId, amount).onSuccess {
+                                                            Toast.makeText(context, "Cash Payment Recorded!", Toast.LENGTH_SHORT).show()
+                                                            fetchRentals()
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Icon(Icons.Default.Payments, null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Record Cash Payment")
                                             }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C757D)),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.Navigation, null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Navigate to Pickup", fontSize = 12.sp)
+                                        }
+                                        Button(
+                                            onClick = { showVerifyDialog = rId },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF004E89)),
+                                            enabled = pStatus == "PAID",
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Icon(Icons.Default.LockOpen, null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(if (pStatus == "PAID") "Verify Booking Code & Activate" else "Awaiting Cash Payment")
+                                        }
                                     }
-
+                                }
+                                "ACTIVE", "IN_PROGRESS", "RETURN_PENDING" -> {
                                     Button(
-                                        onClick = { showVerifyDialog = (rental["id"] as? Double)?.toInt() ?: 0 },
-                                        modifier = Modifier.weight(1f),
+                                        onClick = { showReturnDialog = rId },
+                                        modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF004E89)),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Icon(Icons.Default.LockOpen, null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Enter Code", fontSize = 12.sp)
+                                        Icon(Icons.Default.AssignmentTurnedIn, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Confirm Vehicle Return & Inspect")
                                     }
                                 }
-                            } else {
-                                val destLat = rental["destination_lat"] as? Double
-                                val destLng = rental["destination_lng"] as? Double
-                                val hasDest = destLat != null && destLng != null && destLat != 0.0
-                                val rentalId = (rental["id"] as? Double)?.toInt() ?: 0
-
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            if (hasDest) {
-                                                val gmmIntentUri = Uri.parse("google.navigation:q=$destLat,$destLng")
-                                                val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                                                mapIntent.setPackage("com.google.android.apps.maps")
-                                                try {
-                                                    context.startActivity(mapIntent)
-                                                } catch (e: java.lang.Exception) {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, gmmIntentUri))
-                                                }
-                                            } else {
-                                                Toast.makeText(context, "Customer hasn't set a destination yet", Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (hasDest) FamekoPrimary else Color.LightGray
-                                        ),
-                                        enabled = hasDest,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.Directions, null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(if (hasDest) "Navigate to Destination" else "Awaiting Destination")
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            isEndingTrip = rentalId
-                                            scope.launch {
-                                                repository.endRental(rentalId).onSuccess { success ->
-                                                    if (success) {
-                                                        Toast.makeText(context, "Trip Completed Successfully", Toast.LENGTH_LONG).show()
-                                                        fetchRentals()
-                                                    } else {
-                                                        Toast.makeText(context, "Failed to end trip", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                    isEndingTrip = null
-                                                }.onFailure {
-                                                    Toast.makeText(context, "Error: ${it.message}", Toast.LENGTH_SHORT).show()
-                                                    isEndingTrip = null
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC3545)),
-                                        shape = RoundedCornerShape(8.dp),
-                                        enabled = isEndingTrip == null
-                                    ) {
-                                        if (isEndingTrip == rentalId) {
-                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                                        } else {
-                                            Icon(Icons.Default.DoneAll, null)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("End Trip")
-                                        }
-                                    }
+                                else -> {
+                                    Text("Status: $rStatus", fontSize = 12.sp, color = Color.Gray)
                                 }
                             }
                         }
@@ -352,7 +396,7 @@ fun DetailRow(icon: ImageVector, label: String, value: String) {
     Row(modifier = Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, modifier = Modifier.size(16.dp), tint = Color.Gray)
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = "$label: ", fontSize = 14.sp, color = Color.Gray)
-        Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text = "$label: ", fontSize = 13.sp, color = Color.Gray)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
     }
 }

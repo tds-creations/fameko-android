@@ -28,18 +28,45 @@ private suspend fun checkAndEndExpiredRentals() {
     
     for (rental in expiredRentals) {
         val rentalId = rental["id"] as Int
-        val startTime = (rental["start_time"] as java.sql.Timestamp).toLocalDateTime()
-        val durationHours = rental["duration_hours"] as Int
+        val status = (rental["status"]?.toString() ?: "").uppercase()
+        val startTime = (rental["start_time"] as? java.sql.Timestamp)?.toLocalDateTime() ?: LocalDateTime.now()
+        val durationHours = (rental["duration_hours"] as? Number)?.toInt() ?: 24
         
         val expiryTime = startTime.plusHours(durationHours.toLong())
         val now = LocalDateTime.now()
         
         if (now.isAfter(expiryTime)) {
-            println("DEBUG: Rental $rentalId has expired. Ending it automatically.")
-            DatabaseRepository.updateRentalStatus(rentalId, "COMPLETED")
-            notifyRentalEnded(rentalId, isManual = false)
+            if (status == "PENDING_OWNER_APPROVAL" || status == "APPROVED_AWAITING_PAYMENT" || status == "PENDING") {
+                println("DEBUG: Rental $rentalId request expired before confirmation. Setting status EXPIRED.")
+                DatabaseRepository.updateRentalStatus(rentalId, "EXPIRED")
+                notifyRentalStatusUpdate(rentalId, "EXPIRED")
+            } else if (status == "ACTIVE" || status == "IN_PROGRESS") {
+                // Overdue active rental notification - DO NOT auto-complete unreturned vehicles
+                println("DEBUG: Rental $rentalId is overdue. Sending overdue reminder.")
+                notifyRentalOverdue(rentalId)
+            }
         }
     }
+}
+
+suspend fun notifyRentalOverdue(rentalId: Int) {
+    val participants = DatabaseRepository.getRentalParticipants(rentalId) ?: return
+    val title = "Rental Return Overdue"
+    val body = "The scheduled duration for ${participants.vehicleName} has ended. Please initiate return or request an extension."
+    
+    sendToUser("CUSTOMER_${participants.customerId}", "NOTIFICATION_RECEIVED", mapOf(
+        "title" to title,
+        "message" to body,
+        "type" to "RENTAL_OVERDUE",
+        "rentalId" to rentalId
+    ))
+    
+    sendToUser("DRIVER_${participants.ownerId}", "NOTIFICATION_RECEIVED", mapOf(
+        "title" to title,
+        "message" to body,
+        "type" to "RENTAL_OVERDUE",
+        "rentalId" to rentalId
+    ))
 }
 
 suspend fun notifyRentalEnded(rentalId: Int, isManual: Boolean) {

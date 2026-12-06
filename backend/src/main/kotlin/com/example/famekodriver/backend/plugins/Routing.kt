@@ -1578,35 +1578,21 @@ fun Application.configureRouting() {
             post("/book") {
                 try {
                     val req = call.receive<RentalBookRequest>()
-                    application.log.info("Processing rental booking: customer=${req.customerId}, vehicle=${req.vehicleId}, total=${req.totalPrice}")
+                    application.log.info("Processing rental booking request: customer=${req.customerId}, vehicle=${req.vehicleId}, total=${req.totalPrice}")
                     
                     val bookingCode = (1000..9999).random().toString()
                     
                     val rentalId = DatabaseRepository.bookRental(req, bookingCode)
                     if (rentalId != null) {
-                        // Notify Owner & Clients
                         try {
-                            notifyRentalStatusUpdate(rentalId, "BOOKED")
+                            notifyRentalStatusUpdate(rentalId, "PENDING_OWNER_APPROVAL")
                         } catch (_: Exception) {}
 
-                        val customerEmail = DatabaseRepository.getCustomerEmail(req.customerId) ?: "customer_${req.customerId}@example.com"
-                        val reference = "RENTAL_${rentalId}_${System.currentTimeMillis()}"
-                        
-                        val paystackData = if (req.paymentMethod == "ELECTRONIC") {
-                            try { 
-                                DatabaseRepository.initializePaystackPayment(customerEmail, req.totalPrice, reference)
-                            } catch (e: Exception) {
-                                application.log.error("Paystack initialization failed", e)
-                                null
-                            }
-                        } else null
-                        
                         call.respond(mapOf(
                             "success" to true, 
                             "rentalId" to rentalId, 
                             "bookingCode" to bookingCode,
-                            "checkoutUrl" to paystackData?.first,
-                            "accessCode" to paystackData?.second
+                            "message" to "Rental request submitted. Awaiting owner approval."
                         ))
                     } else {
                         call.respond(HttpStatusCode.BadRequest, mapOf(
@@ -1625,6 +1611,68 @@ fun Application.configureRouting() {
                         "success" to false, 
                         "message" to "Server error: ${e.localizedMessage ?: "Unknown error"}"
                     ))
+                }
+            }
+            post("/approve/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val p = call.receiveParameters()
+                val ownerId = p["ownerId"]?.toIntOrNull() ?: 1
+                val success = DatabaseRepository.approveRental(id, ownerId)
+                if (success) {
+                    notifyRentalStatusUpdate(id, "APPROVED_AWAITING_PAYMENT")
+                    call.respond(mapOf("success" to true, "message" to "Rental approved."))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Failed to approve rental."))
+                }
+            }
+            post("/reject/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val p = call.receiveParameters()
+                val ownerId = p["ownerId"]?.toIntOrNull() ?: 1
+                val success = DatabaseRepository.rejectRental(id, ownerId)
+                if (success) {
+                    notifyRentalStatusUpdate(id, "REJECTED")
+                    call.respond(mapOf("success" to true, "message" to "Rental rejected."))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Failed to reject rental."))
+                }
+            }
+            post("/record-cash-payment") {
+                val p = call.receiveParameters()
+                val rentalId = p["rentalId"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val ownerId = p["ownerId"]?.toIntOrNull() ?: 1
+                val amount = p["amount"]?.toDoubleOrNull() ?: 0.0
+                val success = DatabaseRepository.recordCashPayment(rentalId, ownerId, amount)
+                if (success) {
+                    notifyRentalStatusUpdate(rentalId, "BOOKED")
+                    call.respond(mapOf("success" to true, "message" to "Cash payment recorded."))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Failed to record cash payment."))
+                }
+            }
+            post("/request-return/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val p = call.receiveParameters()
+                val customerId = p["customerId"]?.toIntOrNull() ?: 1
+                val success = DatabaseRepository.requestRentalReturn(id, customerId)
+                if (success) {
+                    notifyRentalStatusUpdate(id, "RETURN_PENDING")
+                    call.respond(mapOf("success" to true, "message" to "Return requested."))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Failed to request return."))
+                }
+            }
+            post("/confirm-return") {
+                val p = call.receiveParameters()
+                val rentalId = p["rentalId"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val ownerId = p["ownerId"]?.toIntOrNull() ?: 1
+                val postStatus = p["postReturnStatus"] ?: "AVAILABLE"
+                val success = DatabaseRepository.confirmVehicleReturn(rentalId, ownerId, postStatus)
+                if (success) {
+                    notifyRentalEnded(rentalId, isManual = true)
+                    call.respond(mapOf("success" to true, "message" to "Return confirmed."))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Failed to confirm return."))
                 }
             }
             get("/active/{customerId}") {

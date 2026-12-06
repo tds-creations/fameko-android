@@ -1,0 +1,456 @@
+package com.example.famekodriver
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun EditVehicleAvailabilityScreen(
+    vehicle: Map<String, Any> = emptyMap(),
+    onBack: () -> Unit = {},
+    onSaveChanges: () -> Unit = {}
+) {
+    val context = LocalContext.current
+
+    val name = vehicle["name"]?.toString() ?: "2023 Toyota RAV4 XLE"
+    val plate = vehicle["plate_number"]?.toString() ?: "GW-4821-23"
+    val mainImage = vehicle["image_urls"]?.toString()?.split(",")?.firstOrNull { it.isNotBlank() }
+        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+
+    var selectedStatus by remember { mutableStateOf("AVAILABLE") }
+    var dailyRateText by remember { mutableStateOf("650") }
+    var pickupLocation by remember { mutableStateOf("East Legon, Accra") }
+    var rentalTerms by remember {
+        mutableStateOf("Valid Ghana Driver's License required. Minimum age 23. Fuel policy: Full-to-Full. No smoking inside the vehicle.")
+    }
+
+    Scaffold(
+        topBar = {
+            Surface(
+                color = Color.White,
+                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 1.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color(0xFF0F172A)
+                        )
+                    }
+
+                    Text(
+                        text = "Edit Vehicle & Availability",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color(0xFF0F172A)
+                    )
+
+                    Spacer(Modifier.width(48.dp))
+                }
+            }
+        },
+        bottomBar = {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 12.dp,
+                color = Color.White
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .navigationBarsPadding()
+                ) {
+                    Button(
+                        onClick = {
+                            Toast.makeText(context, "Vehicle availability updated successfully!", Toast.LENGTH_SHORT).show()
+                            onSaveChanges()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Save Changes",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(Color(0xFFF8FAFC)),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. Vehicle Summary Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(85.dp, 65.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF1F5F9))
+                        ) {
+                            AsyncImage(
+                                model = mainImage,
+                                contentDescription = name,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(name, fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF0F172A))
+                            Spacer(Modifier.height(2.dp))
+                            Surface(color = Color(0xFFF1F5F9), shape = RoundedCornerShape(6.dp)) {
+                                Text(plate, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text("Automatic • Petrol", fontSize = 12.sp, color = Color(0xFF64748B))
+                        }
+                    }
+                }
+            }
+
+            // 2. Vehicle Availability & Condition Selector
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text("Vehicle Availability & Condition", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+
+                        // Option 1: AVAILABLE
+                        Surface(
+                            onClick = { selectedStatus = "AVAILABLE" },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selectedStatus == "AVAILABLE") Color.White else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.5.dp, if (selectedStatus == "AVAILABLE") Color(0xFF1D4ED8) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(38.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("AVAILABLE", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1D4ED8))
+                                    Text("Visible in customer marketplace", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+
+                                RadioButton(
+                                    selected = selectedStatus == "AVAILABLE",
+                                    onClick = { selectedStatus = "AVAILABLE" },
+                                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF1D4ED8))
+                                )
+                            }
+                        }
+
+                        // Option 2: MAINTENANCE
+                        Surface(
+                            onClick = { selectedStatus = "MAINTENANCE" },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selectedStatus == "MAINTENANCE") Color.White else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.5.dp, if (selectedStatus == "MAINTENANCE") Color(0xFFB91C1C) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFFFEE2E2), modifier = Modifier.size(38.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Build, null, tint = Color(0xFFB91C1C), modifier = Modifier.size(20.dp))
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("MAINTENANCE", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFFB91C1C))
+                                    Text("Set when vehicle requires repairs; hidden from booking", fontSize = 11.sp, color = Color(0xFF64748B), lineHeight = 15.sp)
+                                }
+
+                                RadioButton(
+                                    selected = selectedStatus == "MAINTENANCE",
+                                    onClick = { selectedStatus = "MAINTENANCE" },
+                                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFB91C1C))
+                                )
+                            }
+                        }
+
+                        // Option 3: INACTIVE
+                        Surface(
+                            onClick = { selectedStatus = "INACTIVE" },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selectedStatus == "INACTIVE") Color.White else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.5.dp, if (selectedStatus == "INACTIVE") Color(0xFF475569) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFFF1F5F9), modifier = Modifier.size(38.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF475569), modifier = Modifier.size(20.dp))
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("INACTIVE", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF475569))
+                                    Text("Remove from customer marketplace", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+
+                                RadioButton(
+                                    selected = selectedStatus == "INACTIVE",
+                                    onClick = { selectedStatus = "INACTIVE" },
+                                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF475569))
+                                )
+                            }
+                        }
+
+                        // Info Warning Box
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFFEE2E2),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(Icons.Default.Info, null, tint = Color(0xFFB91C1C), modifier = Modifier.size(18.dp))
+                                Text("Note: MAINTENANCE is strictly for repairs and servicing, not for active bookings.", fontSize = 11.sp, color = Color(0xFF991B1B), lineHeight = 15.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Update Daily Rate Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Update Daily Rate", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+
+                        OutlinedTextField(
+                            value = dailyRateText,
+                            onValueChange = { dailyRateText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            prefix = { Text("GH₵ ", fontWeight = FontWeight.Bold, color = Color(0xFF0F172A)) },
+                            suffix = { Text("/ day", fontSize = 12.sp, color = Color(0xFF64748B)) },
+                            singleLine = true
+                        )
+                    }
+                }
+            }
+
+            // 4. Update Images Card (3 of 6 photos)
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Update Images", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                            Text("3 of 6 photos", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+
+                        val imagesList = listOf(
+                            mainImage,
+                            "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80",
+                            "https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80"
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            imagesList.forEach { url ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(100.dp, 80.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF1F5F9))
+                                ) {
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+
+                                    Surface(
+                                        onClick = {
+                                            Toast.makeText(context, "Photo removed", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.6f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Add Photo Dashed Box
+                            Surface(
+                                onClick = {
+                                    Toast.makeText(context, "Select photo from gallery", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFEFF6FF),
+                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                modifier = Modifier.size(100.dp, 80.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.AddAPhoto, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("Add Photo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Update Location & Terms Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Update Location & Terms", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Pickup Location", fontSize = 12.sp, color = Color(0xFF64748B))
+                            OutlinedTextField(
+                                value = pickupLocation,
+                                onValueChange = { pickupLocation = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = { Icon(Icons.Default.LocationOn, null, tint = Color(0xFF1D4ED8)) },
+                                singleLine = true
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Rental Terms & Conditions", fontSize = 12.sp, color = Color(0xFF64748B))
+                            OutlinedTextField(
+                                value = rentalTerms,
+                                onValueChange = { rentalTerms = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

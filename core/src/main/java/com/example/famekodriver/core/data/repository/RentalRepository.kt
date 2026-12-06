@@ -169,6 +169,51 @@ class RentalRepository {
         }
     }
 
+    suspend fun approveRental(id: Int, ownerId: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.approveRental(id, ownerId)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun rejectRental(id: Int, ownerId: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.rejectRental(id, ownerId)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recordCashPayment(rentalId: Int, ownerId: Int, amount: Double): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.recordCashPayment(rentalId, ownerId, amount)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestRentalReturn(id: Int, customerId: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.requestRentalReturn(id, customerId)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun confirmVehicleReturn(rentalId: Int, ownerId: Int, postReturnStatus: String = "AVAILABLE"): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.confirmVehicleReturn(rentalId, ownerId, postReturnStatus)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getFleetVehicles(ownerId: Int): Result<List<Map<String, Any>>> = withContext(Dispatchers.IO) {
         try {
             val response = NetworkClient.famekoApi.getFleetVehicles(ownerId.toString())

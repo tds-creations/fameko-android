@@ -12,7 +12,7 @@ data class RentalBookRequest(
     val tripNotes: String? = null,
     val stops: String? = null,
     val isSelfDrive: Boolean = false,
-    val paymentMethod: String = "ELECTRONIC" // CASH, ELECTRONIC
+    val paymentMethod: String = "CASH" // CASH ONLY for rentals
 )
 
 data class Rental(
@@ -31,7 +31,12 @@ data class Rental(
     val status: RentalStatus,
     val isUnlocked: Boolean,
     val bookingCode: String? = null,
-    val paymentMethod: String = "ELECTRONIC"
+    val paymentMethod: String = "CASH",
+    val paymentStatus: String = "PENDING",
+    val approvedAt: String? = null,
+    val cashRecordedAt: String? = null,
+    val returnRequestedAt: String? = null,
+    val returnedAt: String? = null
 )
 
 data class RentalVehicle(
@@ -45,7 +50,7 @@ data class RentalVehicle(
     val description: String? = null,
     val features: List<String> = emptyList(),
     val imageUrls: List<String> = emptyList(),
-    val status: String = "AVAILABLE", // AVAILABLE, RENTED, MAINTENANCE
+    val status: String = "AVAILABLE", // AVAILABLE, BOOKED, RENTED, MAINTENANCE, INACTIVE
     val location: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null

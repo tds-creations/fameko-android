@@ -338,6 +338,43 @@ interface FamekoApiService {
     @POST("rentals/book")
     suspend fun bookRental(@Body request: RentalBookRequest): Map<String, Any>
 
+    @FormUrlEncoded
+    @POST("rentals/approve/{id}")
+    suspend fun approveRental(
+        @Path("id") id: Int,
+        @Field("ownerId") ownerId: Int
+    ): Map<String, Any>
+
+    @FormUrlEncoded
+    @POST("rentals/reject/{id}")
+    suspend fun rejectRental(
+        @Path("id") id: Int,
+        @Field("ownerId") ownerId: Int
+    ): Map<String, Any>
+
+    @FormUrlEncoded
+    @POST("rentals/record-cash-payment")
+    suspend fun recordCashPayment(
+        @Field("rentalId") rentalId: Int,
+        @Field("ownerId") ownerId: Int,
+        @Field("amount") amount: Double
+    ): Map<String, Any>
+
+    @FormUrlEncoded
+    @POST("rentals/request-return/{id}")
+    suspend fun requestRentalReturn(
+        @Path("id") id: Int,
+        @Field("customerId") customerId: Int
+    ): Map<String, Any>
+
+    @FormUrlEncoded
+    @POST("rentals/confirm-return")
+    suspend fun confirmVehicleReturn(
+        @Field("rentalId") rentalId: Int,
+        @Field("ownerId") ownerId: Int,
+        @Field("postReturnStatus") postReturnStatus: String
+    ): Map<String, Any>
+
     @GET("rentals/{id}")
     suspend fun getRentalById(
         @Path("id") id: Int
