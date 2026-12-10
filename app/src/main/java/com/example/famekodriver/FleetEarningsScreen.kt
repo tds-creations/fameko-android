@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.famekodriver.core.data.SessionManager
@@ -53,6 +54,30 @@ fun FleetEarningsScreen(
         }.onFailure {
             isLoaded = true
         }
+    }
+
+    val confirmedCollections = remember(dbTransactions) {
+        dbTransactions.filter { 
+            (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "ACTIVE", "IN_PROGRESS", "BOOKED", "APPROVED") 
+        }.sumOf { ((it["total_price"] ?: it["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0 }
+    }
+
+    val pendingCash = remember(dbTransactions) {
+        dbTransactions.filter { 
+            (it["status"]?.toString() ?: "").uppercase() in listOf("PENDING", "REQUESTED", "PENDING_OWNER_APPROVAL") 
+        }.sumOf { ((it["total_price"] ?: it["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0 }
+    }
+
+    val grossRentalAmounts = remember(dbTransactions) {
+        dbTransactions.sumOf { ((it["total_price"] ?: it["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0 }
+    }
+
+    val platformFees = remember(grossRentalAmounts) {
+        grossRentalAmounts * 0.10
+    }
+
+    val netOwnerEarnings = remember(grossRentalAmounts, platformFees) {
+        grossRentalAmounts - platformFees
     }
 
     val filteredList = remember(dbTransactions, selectedFilter) {
@@ -208,7 +233,7 @@ fun FleetEarningsScreen(
                                 Icon(Icons.Default.Payments, null, tint = Color(0xFF64748B), modifier = Modifier.size(20.dp))
                             }
 
-                            Text("GH₵ 14,850", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF0F172A))
+                            Text("GH₵ ${confirmedCollections.toInt()}", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF0F172A))
                             Text("Cash payments collected and confirmed at handover", fontSize = 11.sp, color = Color(0xFF64748B))
                         }
                     }
@@ -240,7 +265,7 @@ fun FleetEarningsScreen(
                                 Icon(Icons.Default.HourglassBottom, null, tint = Color(0xFFC2410C), modifier = Modifier.size(20.dp))
                             }
 
-                            Text("GH₵ 3,450", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF9A3412))
+                            Text("GH₵ ${pendingCash.toInt()}", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Color(0xFF9A3412))
                             Text("Due from active rentals upon vehicle return or handover", fontSize = 11.sp, color = Color(0xFF9A3412))
                         }
                     }
@@ -255,7 +280,7 @@ fun FleetEarningsScreen(
                                 Column {
                                     Text("Gross Rental Amounts", fontSize = 12.sp, color = Color(0xFF64748B))
                                     Spacer(Modifier.height(4.dp))
-                                    Text("GH₵ 16,500", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                    Text("GH₵ ${grossRentalAmounts.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
                                     Text("Total booking value before fees", fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
                                 Icon(Icons.Default.AccountBalanceWallet, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
@@ -268,7 +293,7 @@ fun FleetEarningsScreen(
                                 Column {
                                     Text("Platform Fees / Commission", fontSize = 12.sp, color = Color(0xFF64748B))
                                     Spacer(Modifier.height(4.dp))
-                                    Text("GH₵ 1,650", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                    Text("GH₵ ${platformFees.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
                                     Text("10% Fameko Fleet service fee", fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
                                 Icon(Icons.Default.Percent, null, tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
@@ -281,7 +306,7 @@ fun FleetEarningsScreen(
                                 Column {
                                     Text("Net Owner Earnings", fontSize = 12.sp, color = Color(0xFF64748B))
                                     Spacer(Modifier.height(4.dp))
-                                    Text("GH₵ 14,850", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
+                                    Text("GH₵ ${netOwnerEarnings.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
                                     Text("90% net payout to fleet owner", fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
                                 Icon(Icons.AutoMirrored.Filled.TrendingUp, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
@@ -322,58 +347,86 @@ fun FleetEarningsScreen(
                     }
                 }
 
-                // Transaction Items List
-                items(filteredList) { item ->
-                    val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
-                    val vehicle = item["vehicle"]?.toString() ?: item["vehicle_name"]?.toString() ?: ""
-                    val date = item["date"]?.toString() ?: item["created_at"]?.toString() ?: "14 Oct 2024"
-                    val gross = (item["gross"] ?: item["total_price"]) as? Number ?: 4500.0
-                    val fee = (item["fee"] ?: (gross.toDouble() * 0.1)) as? Number ?: 450.0
-                    val net = (item["net"] ?: (gross.toDouble() - fee.toDouble())) as? Number ?: 4050.0
-                    val status = (item["status"]?.toString() ?: "CASH RECEIVED").uppercase()
-
-                    val isPending = status in listOf("PENDING", "REQUESTED", "ACTIVE")
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text("#$code", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
-                                    Text(vehicle, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                                    Text(date, fontSize = 11.sp, color = Color(0xFF64748B))
+                // Empty State or List
+                if (isLoaded && filteredList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color(0xFFEFF6FF), modifier = Modifier.size(52.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Payments, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(24.dp))
+                                    }
                                 }
 
-                                Surface(color = if (isPending) Color(0xFFFFEDD5) else Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
-                                    Text(
-                                        text = if (isPending) "• PENDING" else "• CASH RECEIVED",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
+                                Text("No rental transactions recorded yet", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                                Text("Completed cash handovers and rental payout records will appear here.", fontSize = 12.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, lineHeight = 16.sp)
                             }
+                        }
+                    }
+                } else {
+                    items(filteredList) { item ->
+                        val code = item["code"]?.toString() ?: item["booking_code"]?.toString() ?: ""
+                        val vehicle = item["vehicle"]?.toString() ?: item["vehicle_name"]?.toString() ?: ""
+                        val date = item["date"]?.toString() ?: item["created_at"]?.toString() ?: "14 Oct 2024"
+                        val gross = (item["gross"] ?: item["total_price"]) as? Number ?: 4500.0
+                        val fee = (item["fee"] ?: (gross.toDouble() * 0.1)) as? Number ?: 450.0
+                        val net = (item["net"] ?: (gross.toDouble() - fee.toDouble())) as? Number ?: 4050.0
+                        val status = (item["status"]?.toString() ?: "CASH RECEIVED").uppercase()
 
-                            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
-                                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        val isPending = status in listOf("PENDING", "REQUESTED", "ACTIVE")
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column {
-                                        Text("Gross GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
-                                        Text("${gross.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        Text("#$code", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        Text(vehicle, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                                        Text(date, fontSize = 11.sp, color = Color(0xFF64748B))
                                     }
 
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Fee", fontSize = 10.sp, color = Color(0xFF64748B))
-                                        Text("${fee.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF64748B))
+                                    Surface(color = if (isPending) Color(0xFFFFEDD5) else Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
+                                        Text(
+                                            text = if (isPending) "• PENDING" else "• CASH RECEIVED",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
                                     }
+                                }
 
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("Net GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
-                                        Text("${net.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 14.sp, color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8))
+                                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column {
+                                            Text("Gross GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
+                                            Text("${gross.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        }
+
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("Fee", fontSize = 10.sp, color = Color(0xFF64748B))
+                                            Text("${fee.toDouble().toInt()}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF64748B))
+                                        }
+
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("Net GH₵", fontSize = 10.sp, color = Color(0xFF64748B))
+                                            Text("${net.toDouble().toInt()}", fontWeight = FontWeight.Black, fontSize = 14.sp, color = if (isPending) Color(0xFFC2410C) else Color(0xFF1D4ED8))
+                                        }
                                     }
                                 }
                             }
