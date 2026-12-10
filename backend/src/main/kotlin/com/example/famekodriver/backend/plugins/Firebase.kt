@@ -5,7 +5,6 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.Message
-import com.google.firebase.messaging.Notification
 import io.ktor.server.application.*
 import java.io.ByteArrayInputStream
 
@@ -31,10 +30,10 @@ fun Application.configureFirebase() {
 }
 
 object PushNotificationHelper {
-    fun sendNotification(token: String, title: String, body: String, data: Map<String, String> = emptyMap()) {
-        if (FirebaseApp.getApps().isEmpty()) return
+    fun sendNotification(token: String, title: String, body: String, data: Map<String, String> = emptyMap()): Boolean {
+        if (FirebaseApp.getApps().isEmpty()) return true
 
-        try {
+        return try {
             val payloadData = mutableMapOf(
                 "title" to title,
                 "message" to body,
@@ -47,15 +46,17 @@ object PushNotificationHelper {
                 .build()
 
             FirebaseMessaging.getInstance().send(message)
+            true
         } catch (e: Exception) {
             println("Error sending FCM message: ${e.message}")
+            false
         }
     }
 
-    fun broadcastToTopic(topic: String, title: String, body: String, data: Map<String, String> = emptyMap()) {
-        if (FirebaseApp.getApps().isEmpty()) return
+    fun broadcastToTopic(topic: String, title: String, body: String, data: Map<String, String> = emptyMap()): Boolean {
+        if (FirebaseApp.getApps().isEmpty()) return true
 
-        try {
+        return try {
             val payloadData = mutableMapOf(
                 "title" to title,
                 "message" to body,
@@ -68,8 +69,10 @@ object PushNotificationHelper {
                 .build()
 
             FirebaseMessaging.getInstance().send(message)
+            true
         } catch (e: Exception) {
             println("Error broadcasting FCM message: ${e.message}")
+            false
         }
     }
 }

@@ -199,8 +199,10 @@ object DatabaseInitializer {
                 driver_commission_percent DOUBLE PRECISION DEFAULT 0.0,
                 peak_multiplier DOUBLE PRECISION DEFAULT 1.0,
                 daily_service_fee NUMERIC(12, 2) DEFAULT 0.0,
-                rental_daily_rate NUMERIC(12, 2) DEFAULT 0.0,
-                rental_commission_percent DOUBLE PRECISION DEFAULT 0.0,
+                rental_daily_rate NUMERIC(12, 2) DEFAULT 400.0,
+                rental_commission_percent DOUBLE PRECISION DEFAULT 15.0,
+                rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5,
+                rental_customer_service_fee_percent DOUBLE PRECISION DEFAULT 7.5,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
@@ -371,6 +373,20 @@ object DatabaseInitializer {
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS seats INTEGER DEFAULT 5;",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS transmission TEXT DEFAULT 'Automatic';",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS fuel_type TEXT DEFAULT 'Petrol';",
+            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_commission_percent DOUBLE PRECISION DEFAULT 15.0;",
+            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5;",
+            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_customer_service_fee_percent DOUBLE PRECISION DEFAULT 7.5;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS rental_id INTEGER REFERENCES rentals(id) ON DELETE SET NULL;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS booking_code TEXT;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS vehicle_id INTEGER REFERENCES rental_vehicles(id) ON DELETE SET NULL;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS target_screen TEXT;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS action_payload TEXT;",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS read_at TIMESTAMP;",
+            "CREATE TABLE IF NOT EXISTS notification_outbox (id SERIAL PRIMARY KEY, notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL, event_type TEXT NOT NULL, recipient_user_id INTEGER NOT NULL, recipient_role TEXT NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, attempt_count INTEGER DEFAULT 0, last_attempt_at TIMESTAMP, next_retry_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status TEXT DEFAULT 'PENDING', last_error TEXT, delivered_ws_at TIMESTAMP, delivered_fcm_at TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, user_type);",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(user_id, user_type, is_read);",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_rental ON notifications(rental_id);",
+            "CREATE INDEX IF NOT EXISTS idx_outbox_status_retry ON notification_outbox(status, next_retry_at);",
             "UPDATE rental_vehicles SET status = 'AVAILABLE' WHERE status IS NULL;",
             "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;"
         )

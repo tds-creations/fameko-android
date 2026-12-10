@@ -17,7 +17,8 @@ object SchemaValidator {
             "deliveries" to listOf("id", "order_id", "driver_id", "pickup_location", "dropoff_location", "status", "service_type", "estimated_earnings"),
             "pricing_config" to listOf("id", "base_fare", "per_km_rate", "per_minute_rate", "min_fare", "driver_commission_percent", "rental_owner_commission_percent", "rental_customer_service_fee_percent"),
             "payments" to listOf("id", "user_id", "user_type", "amount", "payment_type", "reference", "status"),
-            "notifications" to listOf("id", "user_id", "user_type", "title", "message", "type", "is_read")
+            "notifications" to listOf("id", "user_id", "user_type", "title", "message", "type", "is_read", "rental_id", "booking_code", "vehicle_id", "target_screen", "action_payload", "read_at"),
+            "notification_outbox" to listOf("id", "notification_id", "event_type", "recipient_user_id", "recipient_role", "payload", "status")
         )
 
         var missingCount = 0

@@ -68,6 +68,10 @@ object DatabaseRepository {
             if (rs.next()) {
                 val everydayEnabled = try { rs.getBoolean("everyday_discount_enabled") } catch (e: Exception) { true }
                 val everydayPercent = try { rs.getInt("everyday_discount_percent").let { if (it <= 0) 10 else it } } catch (e: Exception) { 10 }
+                val ownerComm = try { rs.getDouble("rental_owner_commission_percent").let { if (it <= 0.0) 7.5 else it } } catch (e: Exception) { 7.5 }
+                val guestFee = try { rs.getDouble("rental_customer_service_fee_percent").let { if (it <= 0.0) 7.5 else it } } catch (e: Exception) { 7.5 }
+                val rentalComm = try { rs.getDouble("rental_commission_percent").let { if (it <= 0.0) (ownerComm + guestFee) else it } } catch (e: Exception) { ownerComm + guestFee }
+
                 val config = PricingConfig(
                     baseFare = rs.getDouble("base_fare"), perKmRate = rs.getDouble("per_km_rate"), perMinuteRate = rs.getDouble("per_minute_rate"),
                     minFare = rs.getDouble("min_fare"), milestoneInterval = rs.getInt("milestone_interval"), milestoneDiscountPercent = rs.getInt("milestone_discount_percent"),
@@ -75,9 +79,9 @@ object DatabaseRepository {
                     everydayDiscountPercent = everydayPercent,
                     peakMultiplier = rs.getDouble("peak_multiplier"), driverCommissionPercent = rs.getDouble("driver_commission_percent"),
                     dailyServiceFee = rs.getDouble("daily_service_fee"), rentalDailyRate = rs.getDouble("rental_daily_rate"), 
-                    rentalCommissionPercent = rs.getDouble("rental_commission_percent"),
-                    rentalOwnerCommissionPercent = rs.getDouble("rental_owner_commission_percent"),
-                    rentalCustomerServiceFeePercent = rs.getDouble("rental_customer_service_fee_percent")
+                    rentalCommissionPercent = rentalComm,
+                    rentalOwnerCommissionPercent = ownerComm,
+                    rentalCustomerServiceFeePercent = guestFee
                 )
                 RedisManager.set("config:pricing", com.google.gson.Gson().toJson(config), 3600)
                 return config
@@ -92,15 +96,25 @@ object DatabaseRepository {
         peakMultiplier: Double?, dailyServiceFee: Double?,
         rentalOwnerComm: Double? = null, rentalGuestFee: Double? = null,
         everydayDiscountEnabled: Boolean? = null,
-        everydayDiscountPercent: Int? = null
+        everydayDiscountPercent: Int? = null,
+        rentalCommission: Double? = null
     ) {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent)"
+            val calcRentalComm = if (rentalCommission != null) rentalCommission else {
+                if (rentalOwnerComm != null || rentalGuestFee != null) {
+                    val current = getPricingConfig()
+                    val oComm = rentalOwnerComm ?: current.rentalOwnerCommissionPercent
+                    val gFee = rentalGuestFee ?: current.rentalCustomerServiceFeePercent
+                    oComm + gFee
+                } else null
+            }
+            val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent), rental_commission_percent=COALESCE(?, rental_commission_percent)"
             conn.prepareStatement(sql).apply {
                 setObject(1, baseFare); setObject(2, perKmRate); setObject(3, perMinuteRate); setObject(4, minFare)
                 setObject(5, milestoneInterval); setObject(6, milestoneDiscount); setObject(7, driverCommission); setObject(8, peakMultiplier); setObject(9, dailyServiceFee)
                 setObject(10, rentalOwnerComm); setObject(11, rentalGuestFee)
                 setObject(12, everydayDiscountEnabled); setObject(13, everydayDiscountPercent)
+                setObject(14, calcRentalComm)
                 executeUpdate()
             }
         }
@@ -2000,6 +2014,9 @@ object DatabaseRepository {
 
     fun getDriverRentals(driverId: Int): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
+        val config = getPricingConfig()
+        val ownerCommRate = if (config.rentalOwnerCommissionPercent > 0) config.rentalOwnerCommissionPercent else 7.5
+
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val sql = """
                 SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.profile_picture as customer_profile_pic,
@@ -2021,6 +2038,13 @@ object DatabaseRepository {
                 val renterStr = rs.getString("customer_name") ?: "Kwame Boateng"
                 val vehicleStr = rs.getString("vehicle_name") ?: "Toyota RAV4 XLE"
                 val priceVal = rs.getDouble("total_price")
+                val basePrice = try { rs.getDouble("base_price").let { if (it > 0) it else priceVal } } catch (e: Exception) { priceVal }
+                val dbOwnerComm = try { rs.getDouble("owner_commission_amount") } catch (e: Exception) { 0.0 }
+                val feeVal = if (dbOwnerComm > 0) dbOwnerComm else (basePrice * (ownerCommRate / 100.0))
+                val dbOwnerEarnings = try { rs.getDouble("owner_earnings") } catch (e: Exception) { 0.0 }
+                val netVal = if (dbOwnerEarnings > 0) dbOwnerEarnings else (basePrice - feeVal)
+                val dbGuestFee = try { rs.getDouble("customer_service_fee") } catch (e: Exception) { 0.0 }
+
                 val isSelfDrive = rs.getBoolean("is_self_drive")
                 val imgStr = (rs.getString("image_urls") ?: "").split(",").firstOrNull { it.isNotBlank() } ?: ""
 
@@ -2044,6 +2068,15 @@ object DatabaseRepository {
                     "total_amount" to priceVal,
                     "expected_amount" to priceVal,
                     "cash_to_collect" to priceVal,
+                    "base_price" to basePrice,
+                    "gross" to priceVal,
+                    "fee" to feeVal,
+                    "owner_commission_amount" to feeVal,
+                    "net" to netVal,
+                    "owner_earnings" to netVal,
+                    "customer_service_fee" to dbGuestFee,
+                    "owner_commission_percent" to ownerCommRate,
+                    "rental_commission_percent" to config.rentalCommissionPercent,
                     "pickup_location" to (rs.getString("pickup_location") ?: "East Legon, Accra"),
                     "destination_location" to (rs.getString("destination_location") ?: ""),
                     "dates" to (rs.getString("start_time") ?: "Oct 12 – Oct 15, 2025"),
@@ -4518,6 +4551,417 @@ object DatabaseRepository {
             println("DB Mark Read Error: ${e.message}")
         }
     }
+
+    // Notification & Outbox Persistence Operations
+    fun createPersistentNotificationWithOutbox(
+        userId: Int,
+        userType: String,
+        title: String,
+        message: String,
+        type: String,
+        rentalId: Int? = null,
+        bookingCode: String? = null,
+        vehicleId: Int? = null,
+        targetScreen: String? = null,
+        actionPayload: String? = null
+    ): Int {
+        var notificationId = 0
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                conn.autoCommit = false
+                try {
+                    val sqlNotif = """
+                        INSERT INTO notifications (user_id, user_type, title, message, type, rental_id, booking_code, vehicle_id, target_screen, action_payload)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                    """.trimIndent()
+                    val stmtNotif = conn.prepareStatement(sqlNotif)
+                    stmtNotif.setInt(1, userId)
+                    stmtNotif.setString(2, userType.lowercase())
+                    stmtNotif.setString(3, title)
+                    stmtNotif.setString(4, message)
+                    stmtNotif.setString(5, type)
+                    if (rentalId != null) stmtNotif.setInt(6, rentalId) else stmtNotif.setNull(6, java.sql.Types.INTEGER)
+                    stmtNotif.setString(7, bookingCode)
+                    if (vehicleId != null) stmtNotif.setInt(8, vehicleId) else stmtNotif.setNull(8, java.sql.Types.INTEGER)
+                    stmtNotif.setString(9, targetScreen)
+                    stmtNotif.setString(10, actionPayload)
+
+                    val rs = stmtNotif.executeQuery()
+                    if (rs.next()) {
+                        notificationId = rs.getInt(1)
+                    }
+
+                    if (notificationId > 0) {
+                        val payloadMap = mutableMapOf<String, Any>(
+                            "notification_id" to notificationId,
+                            "id" to notificationId,
+                            "title" to title,
+                            "message" to message,
+                            "type" to type,
+                            "is_unread" to true
+                        )
+                        if (rentalId != null) payloadMap["rental_id"] = rentalId
+                        if (bookingCode != null) payloadMap["booking_code"] = bookingCode
+                        if (vehicleId != null) payloadMap["vehicle_id"] = vehicleId
+                        if (targetScreen != null) payloadMap["target_screen"] = targetScreen
+                        if (actionPayload != null) payloadMap["action_payload"] = actionPayload
+
+                        val payloadJson = com.google.gson.Gson().toJson(payloadMap)
+
+                        val sqlOutbox = """
+                            INSERT INTO notification_outbox (notification_id, event_type, recipient_user_id, recipient_role, payload, status)
+                            VALUES (?, ?, ?, ?, ?, 'PENDING')
+                        """.trimIndent()
+                        val stmtOutbox = conn.prepareStatement(sqlOutbox)
+                        stmtOutbox.setInt(1, notificationId)
+                        stmtOutbox.setString(2, type)
+                        stmtOutbox.setInt(3, userId)
+                        stmtOutbox.setString(4, userType.lowercase())
+                        stmtOutbox.setString(5, payloadJson)
+                        stmtOutbox.executeUpdate()
+                    }
+
+                    conn.commit()
+                } catch (e: Exception) {
+                    conn.rollback()
+                    println("DB Error inserting persistent notification: ${e.message}")
+                } finally {
+                    conn.autoCommit = true
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Connection Error in createPersistentNotification: ${e.message}")
+        }
+        return notificationId
+    }
+
+    fun getUserNotifications(userId: Int, userType: String, category: String? = null, limit: Int = 50, offset: Int = 0): List<Map<String, Any>> {
+        val list = mutableListOf<Map<String, Any>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val baseSql = StringBuilder("SELECT * FROM notifications WHERE user_id = ? AND user_type ILIKE ?")
+                if (!category.isNullOrBlank() && !category.equals("All", ignoreCase = true)) {
+                    baseSql.append(" AND type ILIKE ?")
+                }
+                baseSql.append(" ORDER BY id DESC LIMIT ? OFFSET ?")
+
+                val stmt = conn.prepareStatement(baseSql.toString())
+                var pIdx = 1
+                stmt.setInt(pIdx++, userId)
+                stmt.setString(pIdx++, userType)
+                if (!category.isNullOrBlank() && !category.equals("All", ignoreCase = true)) {
+                    stmt.setString(pIdx++, "%$category%")
+                }
+                stmt.setInt(pIdx++, limit)
+                stmt.setInt(pIdx++, offset)
+
+                val rs = stmt.executeQuery()
+                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                while (rs.next()) {
+                    val createdAtTs = rs.getTimestamp("created_at")
+                    val createdAtStr = if (createdAtTs != null) sdf.format(createdAtTs) else ""
+                    val readAtTs = rs.getTimestamp("read_at")
+                    val readAtStr = if (readAtTs != null) sdf.format(readAtTs) else null
+
+                    val item = mutableMapOf<String, Any>(
+                        "id" to rs.getInt("id"),
+                        "notification_id" to rs.getInt("id"),
+                        "user_id" to rs.getInt("user_id"),
+                        "user_type" to rs.getString("user_type"),
+                        "title" to rs.getString("title"),
+                        "message" to rs.getString("message"),
+                        "text" to rs.getString("message"),
+                        "type" to rs.getString("type"),
+                        "is_read" to rs.getBoolean("is_read"),
+                        "is_unread" to !rs.getBoolean("is_read"),
+                        "created_at" to createdAtStr,
+                        "time" to createdAtStr
+                    )
+                    rs.getInt("rental_id").let { if (!rs.wasNull()) item["rental_id"] = it }
+                    rs.getString("booking_code")?.let { item["booking_code"] = it }
+                    rs.getInt("vehicle_id").let { if (!rs.wasNull()) item["vehicle_id"] = it }
+                    rs.getString("target_screen")?.let { item["target_screen"] = it }
+                    rs.getString("action_payload")?.let { item["action_payload"] = it }
+                    if (readAtStr != null) item["read_at"] = readAtStr
+
+                    list.add(item)
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get User Notifications Error: ${e.message}")
+        }
+        return list
+    }
+
+    fun getUnreadNotificationCount(userId: Int, userType: String): Int {
+        var count = 0
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND user_type ILIKE ? AND is_read = FALSE")
+                stmt.setInt(1, userId)
+                stmt.setString(2, userType)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    count = rs.getInt(1)
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get Unread Count Error: ${e.message}")
+        }
+        return count
+    }
+
+    fun markNotificationAsRead(notificationId: Int, userId: Int, userType: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("UPDATE notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND user_type ILIKE ?")
+                stmt.setInt(1, notificationId)
+                stmt.setInt(2, userId)
+                stmt.setString(3, userType)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("DB Mark Notification Read Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun markNotificationAsUnread(notificationId: Int, userId: Int, userType: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("UPDATE notifications SET is_read = FALSE, read_at = NULL WHERE id = ? AND user_id = ? AND user_type ILIKE ?")
+                stmt.setInt(1, notificationId)
+                stmt.setInt(2, userId)
+                stmt.setString(3, userType)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("DB Mark Notification Unread Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun markAllNotificationsAsRead(userId: Int, userType: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("UPDATE notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP WHERE user_id = ? AND user_type ILIKE ? AND is_read = FALSE")
+                stmt.setInt(1, userId)
+                stmt.setString(2, userType)
+                return stmt.executeUpdate() >= 0
+            }
+        } catch (e: Exception) {
+            println("DB Mark All Read Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun deleteNotification(notificationId: Int, userId: Int, userType: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("DELETE FROM notifications WHERE id = ? AND user_id = ? AND user_type ILIKE ?")
+                stmt.setInt(1, notificationId)
+                stmt.setInt(2, userId)
+                stmt.setString(3, userType)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("DB Delete Notification Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun clearUserNotifications(userId: Int, userType: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("DELETE FROM notifications WHERE user_id = ? AND user_type ILIKE ?")
+                stmt.setInt(1, userId)
+                stmt.setString(2, userType)
+                return stmt.executeUpdate() >= 0
+            }
+        } catch (e: Exception) {
+            println("DB Clear Notifications Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun claimPendingOutboxEvents(limit: Int = 50, staleLeaseMinutes: Int = 5): List<Map<String, Any>> {
+        val list = mutableListOf<Map<String, Any>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                conn.autoCommit = false
+                try {
+                    val selectSql = """
+                        SELECT id FROM notification_outbox 
+                        WHERE (status = 'PENDING' OR (status = 'PROCESSING' AND last_attempt_at < CURRENT_TIMESTAMP - (INTERVAL '1 minute' * ?))) 
+                          AND next_retry_at <= CURRENT_TIMESTAMP 
+                        ORDER BY id ASC LIMIT ? 
+                        FOR UPDATE SKIP LOCKED
+                    """.trimIndent()
+
+                    val stmtSelect = conn.prepareStatement(selectSql)
+                    stmtSelect.setInt(1, staleLeaseMinutes)
+                    stmtSelect.setInt(2, limit)
+
+                    val rsSelect = stmtSelect.executeQuery()
+                    val claimedIds = mutableListOf<Int>()
+                    while (rsSelect.next()) {
+                        claimedIds.add(rsSelect.getInt("id"))
+                    }
+                    rsSelect.close()
+                    stmtSelect.close()
+
+                    if (claimedIds.isNotEmpty()) {
+                        val placeholders = claimedIds.joinToString(",") { "?" }
+                        val updateSql = """
+                            UPDATE notification_outbox 
+                            SET status = 'PROCESSING', last_attempt_at = CURRENT_TIMESTAMP 
+                            WHERE id IN ($placeholders) 
+                            RETURNING *
+                        """.trimIndent()
+
+                        val stmtUpdate = conn.prepareStatement(updateSql)
+                        claimedIds.forEachIndexed { idx, id -> stmtUpdate.setInt(idx + 1, id) }
+                        val rsUpdate = stmtUpdate.executeQuery()
+
+                        while (rsUpdate.next()) {
+                            val notifIdVal = rsUpdate.getInt("notification_id")
+                            val wsDeliveredTs = rsUpdate.getTimestamp("delivered_ws_at")
+                            val fcmDeliveredTs = rsUpdate.getTimestamp("delivered_fcm_at")
+                            val item = mutableMapOf<String, Any>(
+                                "id" to rsUpdate.getInt("id"),
+                                "event_type" to rsUpdate.getString("event_type"),
+                                "recipient_user_id" to rsUpdate.getInt("recipient_user_id"),
+                                "recipient_role" to rsUpdate.getString("recipient_role"),
+                                "payload" to rsUpdate.getString("payload"),
+                                "attempt_count" to rsUpdate.getInt("attempt_count"),
+                                "status" to rsUpdate.getString("status"),
+                                "already_delivered_ws" to (wsDeliveredTs != null),
+                                "already_delivered_fcm" to (fcmDeliveredTs != null)
+                            )
+                            if (!rsUpdate.wasNull()) {
+                                item["notification_id"] = notifIdVal
+                            }
+                            list.add(item)
+                        }
+                        rsUpdate.close()
+                        stmtUpdate.close()
+                    }
+
+                    conn.commit()
+                } catch (e: Exception) {
+                    conn.rollback()
+                    println("DB Error claiming pending outbox events: ${e.message}")
+                } finally {
+                    conn.autoCommit = true
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Connection Error in claimPendingOutboxEvents: ${e.message}")
+        }
+        return list
+    }
+
+    fun getOutboxEventById(outboxId: Int): Map<String, Any>? {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val stmt = conn.prepareStatement("SELECT * FROM notification_outbox WHERE id = ?")
+                stmt.setInt(1, outboxId)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    val notifIdVal = rs.getInt("notification_id")
+                    val item = mutableMapOf<String, Any>(
+                        "id" to rs.getInt("id"),
+                        "event_type" to rs.getString("event_type"),
+                        "recipient_user_id" to rs.getInt("recipient_user_id"),
+                        "recipient_role" to rs.getString("recipient_role"),
+                        "payload" to rs.getString("payload"),
+                        "status" to rs.getString("status"),
+                        "attempt_count" to rs.getInt("attempt_count")
+                    )
+                    if (!rs.wasNull()) {
+                        item["notification_id"] = notifIdVal
+                    } else {
+                        item["notification_id_is_null"] = true
+                    }
+                    return item
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get Outbox By ID Error: ${e.message}")
+        }
+        return null
+    }
+
+    fun getPendingOutboxEvents(limit: Int = 50): List<Map<String, Any>> {
+        val list = mutableListOf<Map<String, Any>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT * FROM notification_outbox WHERE status = 'PENDING' AND next_retry_at <= CURRENT_TIMESTAMP ORDER BY id ASC LIMIT ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, limit)
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    list.add(mapOf(
+                        "id" to rs.getInt("id"),
+                        "notification_id" to rs.getInt("notification_id"),
+                        "event_type" to rs.getString("event_type"),
+                        "recipient_user_id" to rs.getInt("recipient_user_id"),
+                        "recipient_role" to rs.getString("recipient_role"),
+                        "payload" to rs.getString("payload"),
+                        "attempt_count" to rs.getInt("attempt_count")
+                    ))
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Get Outbox Error: ${e.message}")
+        }
+        return list
+    }
+
+    fun markOutboxEventProcessing(ids: List<Int>): Boolean {
+        if (ids.isEmpty()) return true
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val placeholders = ids.joinToString(",") { "?" }
+                val sql = "UPDATE notification_outbox SET status = 'PROCESSING', last_attempt_at = CURRENT_TIMESTAMP WHERE id IN ($placeholders)"
+                val stmt = conn.prepareStatement(sql)
+                ids.forEachIndexed { index, id -> stmt.setInt(index + 1, id) }
+                stmt.executeUpdate()
+                return true
+            }
+        } catch (e: Exception) {
+            println("DB Mark Outbox Processing Error: ${e.message}")
+        }
+        return false
+    }
+
+    fun updateOutboxEventStatus(outboxId: Int, status: String, lastError: String? = null, wsDelivered: Boolean = false, fcmDelivered: Boolean = false) {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    UPDATE notification_outbox 
+                    SET status = ?, 
+                        attempt_count = attempt_count + 1, 
+                        last_attempt_at = CURRENT_TIMESTAMP, 
+                        next_retry_at = CURRENT_TIMESTAMP + (INTERVAL '1 second' * (POWER(2, LEAST(attempt_count, 10)) * 10)),
+                        last_error = COALESCE(?, last_error),
+                        delivered_ws_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE delivered_ws_at END,
+                        delivered_fcm_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE delivered_fcm_at END
+                    WHERE id = ?
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, status)
+                stmt.setString(2, lastError)
+                stmt.setBoolean(3, wsDelivered)
+                stmt.setBoolean(4, fcmDelivered)
+                stmt.setInt(5, outboxId)
+                stmt.executeUpdate()
+            }
+        } catch (e: Exception) {
+            println("DB Update Outbox Status Error: ${e.message}")
+        }
+    }
 }
 
 data class RentalParticipants(val customerId: Int, val ownerId: Int, val vehicleName: String)
+

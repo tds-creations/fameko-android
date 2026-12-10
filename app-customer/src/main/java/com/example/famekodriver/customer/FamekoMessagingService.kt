@@ -3,6 +3,7 @@ package com.example.famekodriver.customer
 import android.content.Intent
 import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.data.repository.DriverRepository
+import com.example.famekodriver.core.domain.model.NotificationNavigationContract
 import com.example.famekodriver.core.utils.NotificationHelper
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -16,18 +17,22 @@ class FamekoMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
 
-        if (remoteMessage.data.isNotEmpty()) {
-            val title = remoteMessage.data["title"] ?: "Fameko"
-            val message = remoteMessage.data["message"] ?: ""
-            NotificationHelper.showNotification(applicationContext, title, message, intent)
-        }
+        val dataMap = remoteMessage.data
+        val contract = NotificationNavigationContract.fromMap(dataMap)
 
-        remoteMessage.notification?.let {
+        val title = dataMap["title"] ?: remoteMessage.notification?.title ?: "Fameko"
+        val message = dataMap["message"] ?: dataMap["body"] ?: remoteMessage.notification?.body ?: ""
+        val type = dataMap["type"] ?: dataMap["event_type"] ?: "GENERAL"
+
+        if (title.isNotEmpty() || message.isNotEmpty()) {
             NotificationHelper.showNotification(
-                applicationContext,
-                it.title ?: "Fameko",
-                it.body ?: "",
-                intent
+                context = applicationContext,
+                title = title,
+                message = message,
+                intent = intent,
+                type = type,
+                notificationId = contract.notificationId ?: 0,
+                contract = contract
             )
         }
     }

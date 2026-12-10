@@ -71,6 +71,31 @@ fun FleetManagementScreen(
         popBackStack()
     }
 
+    val repository = remember { com.example.famekodriver.core.data.repository.RentalRepository() }
+    val driverRepository = remember { com.example.famekodriver.core.data.repository.DriverRepository.getInstance() }
+    val ownerIdStr = sessionManager.getDriverId() ?: "1"
+    val ownerIdInt = ownerIdStr.toIntOrNull() ?: 1
+    val userRole = sessionManager.getUserRole().lowercase()
+
+    var unreadCount by remember { mutableStateOf(0) }
+    var profileName by remember { mutableStateOf(sessionManager.getDriverName() ?: "Fleet Owner") }
+    var profileRole by remember { mutableStateOf(if (userRole == "fleet") "Fleet Owner" else "Verified Driver") }
+    var profileImage by remember { mutableStateOf("") }
+
+    LaunchedEffect(ownerIdInt, currentTab) {
+        repository.getUnreadNotificationCount(ownerIdInt, userRole).onSuccess { count ->
+            unreadCount = count
+        }
+        driverRepository.getDriverProfile(ownerIdStr, userRole).onSuccess { profileMap ->
+            val name = profileMap["name"]?.toString() ?: profileMap["driverName"]?.toString()
+            if (!name.isNullOrBlank()) profileName = name
+            val pic = profileMap["profile_pic"]?.toString() ?: profileMap["profilePicUrl"]?.toString() ?: profileMap["imageUrl"]?.toString()
+            if (!pic.isNullOrBlank()) profileImage = pic
+            val roleName = profileMap["role"]?.toString() ?: profileMap["userType"]?.toString()
+            if (!roleName.isNullOrBlank()) profileRole = roleName
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = true,
@@ -81,6 +106,10 @@ fun FleetManagementScreen(
             ) {
                 FleetOwnerDrawerContent(
                     currentTab = currentTab,
+                    unreadCount = unreadCount,
+                    profileName = profileName,
+                    profileRole = profileRole,
+                    profileImage = profileImage,
                     onSelectTab = { tab ->
                         closeDrawer()
                         navigateTo(tab)
@@ -88,10 +117,6 @@ fun FleetManagementScreen(
                     onNavigateToProfile = {
                         closeDrawer()
                         onNavigateToProfile()
-                    },
-                    onNavigateToSettings = {
-                        closeDrawer()
-                        navigateTo("SETTINGS")
                     },
                     onLogout = {
                         closeDrawer()
@@ -314,7 +339,17 @@ fun FleetManagementScreen(
             "NOTIFICATIONS" -> {
                 FleetNotificationsScreen(
                     onOpenDrawer = { openDrawer() },
-                    onBack = { popBackStack() }
+                    onBack = { popBackStack() },
+                    onNavigateToScreen = { targetRoute, _ ->
+                        navigateTo(targetRoute)
+                    },
+                    onRefreshUnreadCount = {
+                        scope.launch {
+                            repository.getUnreadNotificationCount(ownerIdInt, userRole).onSuccess { count ->
+                                unreadCount = count
+                            }
+                        }
+                    }
                 )
             }
             "UI_STATES" -> {

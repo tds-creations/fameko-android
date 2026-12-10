@@ -45,6 +45,8 @@ fun FleetEarningsScreen(
     var selectedFilter by remember { mutableStateOf("All") }
     var dbTransactions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var isLoaded by remember { mutableStateOf(false) }
+    var rentalOwnerCommPercent by remember { mutableDoubleStateOf(7.5) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val driverId = sessionManager.getDriverId() ?: "1"
@@ -53,6 +55,12 @@ fun FleetEarningsScreen(
             isLoaded = true
         }.onFailure {
             isLoaded = true
+        }
+
+        repository.getPricingConfig().onSuccess { config ->
+            if (config.rentalOwnerCommissionPercent > 0) {
+                rentalOwnerCommPercent = config.rentalOwnerCommissionPercent
+            }
         }
     }
 
@@ -72,12 +80,45 @@ fun FleetEarningsScreen(
         dbTransactions.sumOf { ((it["total_price"] ?: it["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0 }
     }
 
-    val platformFees = remember(grossRentalAmounts) {
-        grossRentalAmounts * 0.10
+    val platformFees = remember(dbTransactions, rentalOwnerCommPercent) {
+        if (dbTransactions.isNotEmpty()) {
+            dbTransactions.sumOf { item ->
+                val gross = ((item["total_price"] ?: item["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0
+                val fee = (item["fee"] ?: item["owner_commission_amount"] ?: (gross * (rentalOwnerCommPercent / 100.0))) as? Number
+                fee?.toDouble() ?: (gross * (rentalOwnerCommPercent / 100.0))
+            }
+        } else 0.0
     }
 
-    val netOwnerEarnings = remember(grossRentalAmounts, platformFees) {
-        grossRentalAmounts - platformFees
+    val netOwnerEarnings = remember(dbTransactions, platformFees, rentalOwnerCommPercent) {
+        if (dbTransactions.isNotEmpty()) {
+            dbTransactions.sumOf { item ->
+                val gross = ((item["total_price"] ?: item["total_amount"] ?: 0.0) as? Number)?.toDouble() ?: 0.0
+                val fee = (item["fee"] ?: item["owner_commission_amount"] ?: (gross * (rentalOwnerCommPercent / 100.0))) as? Number
+                val feeVal = fee?.toDouble() ?: (gross * (rentalOwnerCommPercent / 100.0))
+                val net = (item["net"] ?: item["owner_earnings"] ?: (gross - feeVal)) as? Number
+                net?.toDouble() ?: (gross - feeVal)
+            }
+        } else 0.0
+    }
+
+    val ownerCommLabel = remember(rentalOwnerCommPercent) {
+        val formatted = if (rentalOwnerCommPercent % 1.0 == 0.0) {
+            "${rentalOwnerCommPercent.toInt()}%"
+        } else {
+            "${String.format(java.util.Locale.US, "%.1f", rentalOwnerCommPercent)}%"
+        }
+        "$formatted Fameko Fleet service fee"
+    }
+
+    val netOwnerLabel = remember(rentalOwnerCommPercent) {
+        val netPercent = 100.0 - rentalOwnerCommPercent
+        val formatted = if (netPercent % 1.0 == 0.0) {
+            "${netPercent.toInt()}%"
+        } else {
+            "${String.format(java.util.Locale.US, "%.1f", netPercent)}%"
+        }
+        "$formatted net payout to fleet owner"
     }
 
     val filteredList = remember(dbTransactions, selectedFilter) {
@@ -88,6 +129,41 @@ fun FleetEarningsScreen(
                 "PENDING" -> status in listOf("PENDING", "REQUESTED", "ACTIVE")
                 else -> true
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDatePicker = false
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val sdf = java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.US)
+                        selectedMonth = sdf.format(java.util.Date(millis))
+                    }
+                }) {
+                    Text("Select Month", fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel", color = Color(0xFF64748B))
+                }
+            }
+        ) {
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    selectedDayContainerColor = Color(0xFF1D4ED8),
+                    selectedDayContentColor = Color.White,
+                    todayDateBorderColor = Color(0xFF1D4ED8),
+                    todayContentColor = Color(0xFF1D4ED8)
+                )
+            )
         }
     }
 
@@ -180,7 +256,7 @@ fun FleetEarningsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
-                            onClick = { Toast.makeText(context, "Select month", Toast.LENGTH_SHORT).show() },
+                            onClick = { showDatePicker = true },
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -294,7 +370,7 @@ fun FleetEarningsScreen(
                                     Text("Platform Fees / Commission", fontSize = 12.sp, color = Color(0xFF64748B))
                                     Spacer(Modifier.height(4.dp))
                                     Text("GH₵ ${platformFees.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
-                                    Text("10% Fameko Fleet service fee", fontSize = 11.sp, color = Color(0xFF64748B))
+                                    Text(ownerCommLabel, fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
                                 Icon(Icons.Default.Percent, null, tint = Color(0xFF64748B), modifier = Modifier.size(22.dp))
                             }
@@ -307,7 +383,7 @@ fun FleetEarningsScreen(
                                     Text("Net Owner Earnings", fontSize = 12.sp, color = Color(0xFF64748B))
                                     Spacer(Modifier.height(4.dp))
                                     Text("GH₵ ${netOwnerEarnings.toInt()}", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF1D4ED8))
-                                    Text("90% net payout to fleet owner", fontSize = 11.sp, color = Color(0xFF64748B))
+                                    Text(netOwnerLabel, fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
                                 Icon(Icons.AutoMirrored.Filled.TrendingUp, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
                             }
@@ -380,8 +456,8 @@ fun FleetEarningsScreen(
                         val vehicle = item["vehicle"]?.toString() ?: item["vehicle_name"]?.toString() ?: ""
                         val date = item["date"]?.toString() ?: item["created_at"]?.toString() ?: "14 Oct 2024"
                         val gross = (item["gross"] ?: item["total_price"]) as? Number ?: 4500.0
-                        val fee = (item["fee"] ?: (gross.toDouble() * 0.1)) as? Number ?: 450.0
-                        val net = (item["net"] ?: (gross.toDouble() - fee.toDouble())) as? Number ?: 4050.0
+                        val fee = (item["fee"] ?: item["owner_commission_amount"] ?: (gross.toDouble() * (rentalOwnerCommPercent / 100.0))) as? Number ?: (gross.toDouble() * (rentalOwnerCommPercent / 100.0))
+                        val net = (item["net"] ?: item["owner_earnings"] ?: (gross.toDouble() - fee.toDouble())) as? Number ?: (gross.toDouble() - fee.toDouble())
                         val status = (item["status"]?.toString() ?: "CASH RECEIVED").uppercase()
 
                         val isPending = status in listOf("PENDING", "REQUESTED", "ACTIVE")

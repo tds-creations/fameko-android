@@ -586,4 +586,45 @@ interface FamekoApiService {
         @Field("token") token: String,
         @Field("type") type: String
     ): Map<String, Any>
+
+    @GET("notifications/{userType}/{userId}")
+    suspend fun getUserNotifications(
+        @Path("userType") userType: String,
+        @Path("userId") userId: Int,
+        @Query("category") category: String? = null,
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0
+    ): Map<String, Any>
+
+    @GET("notifications/unread-count/{userType}/{userId}")
+    suspend fun getUnreadNotificationCount(
+        @Path("userType") userType: String,
+        @Path("userId") userId: Int
+    ): Map<String, Any>
+
+    @POST("notifications/mark-read/{id}")
+    suspend fun markNotificationAsRead(
+        @Path("id") notificationId: Int,
+        @Query("userId") userId: Int,
+        @Query("userType") userType: String
+    ): Map<String, Any>
+
+    @POST("notifications/mark-all-read")
+    suspend fun markAllNotificationsAsRead(
+        @Query("userId") userId: Int,
+        @Query("userType") userType: String
+    ): Map<String, Any>
+
+    @DELETE("notifications/{id}")
+    suspend fun deleteNotification(
+        @Path("id") notificationId: Int,
+        @Query("userId") userId: Int,
+        @Query("userType") userType: String
+    ): Map<String, Any>
+
+    @DELETE("notifications")
+    suspend fun clearUserNotifications(
+        @Query("userId") userId: Int,
+        @Query("userType") userType: String
+    ): Map<String, Any>
 }

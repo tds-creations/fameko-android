@@ -2143,6 +2143,255 @@ fun Application.configureRouting() {
             call.respond(mapOf("success" to true))
         }
 
+        route("/notifications") {
+            get {
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                    ?: call.request.headers["X-JWT-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                val userId = call.request.queryParameters["userId"]?.toIntOrNull()
+                    ?: call.request.queryParameters["user_id"]?.toIntOrNull()
+                    ?: 0
+                val userType = (call.request.queryParameters["userType"]
+                    ?: call.request.queryParameters["user_type"]
+                    ?: "customer").lowercase()
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != userType || tokenId != userId)) {
+                            return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied. You are not authorized to view these notifications."))
+                        }
+                    }
+                }
+
+                val category = call.request.queryParameters["category"]
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+                val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+
+                val list = DatabaseRepository.getUserNotifications(userId, userType, category, limit, offset)
+                val unreadCount = DatabaseRepository.getUnreadNotificationCount(userId, userType)
+
+                call.respond(mapOf(
+                    "success" to true,
+                    "unread_count" to unreadCount,
+                    "notifications" to list
+                ))
+            }
+
+            get("/{userType}/{userId}") {
+                val requestedUserId = call.parameters["userId"]?.toIntOrNull()
+                    ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid user ID"))
+                val requestedUserType = (call.parameters["userType"] ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                    ?: call.request.headers["X-JWT-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != requestedUserType || tokenId != requestedUserId)) {
+                            return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied. You are not authorized to view these notifications."))
+                        }
+                    }
+                }
+
+                val category = call.request.queryParameters["category"]
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+                val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+
+                val list = DatabaseRepository.getUserNotifications(requestedUserId, requestedUserType, category, limit, offset)
+                val unreadCount = DatabaseRepository.getUnreadNotificationCount(requestedUserId, requestedUserType)
+
+                call.respond(mapOf(
+                    "success" to true,
+                    "unread_count" to unreadCount,
+                    "notifications" to list
+                ))
+            }
+
+            get("/unread-count/{userType}/{userId}") {
+                val requestedUserId = call.parameters["userId"]?.toIntOrNull()
+                    ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid user ID"))
+                val requestedUserType = (call.parameters["userType"] ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != requestedUserType || tokenId != requestedUserId)) {
+                            return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied."))
+                        }
+                    }
+                }
+
+                val count = DatabaseRepository.getUnreadNotificationCount(requestedUserId, requestedUserType)
+                call.respond(mapOf("success" to true, "unread_count" to count))
+            }
+
+            post("/mark-read/{id}") {
+                val notifId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid notification ID"))
+                val p = try { call.receiveParameters() } catch (_: Exception) { io.ktor.http.Parameters.Empty }
+                val userId = p["userId"]?.toIntOrNull()
+                    ?: p["user_id"]?.toIntOrNull()
+                    ?: call.request.queryParameters["userId"]?.toIntOrNull()
+                    ?: call.request.queryParameters["user_id"]?.toIntOrNull()
+                    ?: 0
+                val userType = (p["userType"]
+                    ?: p["user_type"]
+                    ?: call.request.queryParameters["userType"]
+                    ?: call.request.queryParameters["user_type"]
+                    ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != userType || tokenId != userId)) {
+                            return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied."))
+                        }
+                    }
+                }
+
+                val success = DatabaseRepository.markNotificationAsRead(notifId, userId, userType)
+                call.respond(mapOf("success" to success))
+            }
+
+            post("/mark-all-read") {
+                val p = try { call.receiveParameters() } catch (_: Exception) { io.ktor.http.Parameters.Empty }
+                val userId = p["userId"]?.toIntOrNull()
+                    ?: p["user_id"]?.toIntOrNull()
+                    ?: call.request.queryParameters["userId"]?.toIntOrNull()
+                    ?: call.request.queryParameters["user_id"]?.toIntOrNull()
+                    ?: 0
+                val userType = (p["userType"]
+                    ?: p["user_type"]
+                    ?: call.request.queryParameters["userType"]
+                    ?: call.request.queryParameters["user_type"]
+                    ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != userType || tokenId != userId)) {
+                            return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied."))
+                        }
+                    }
+                }
+
+                val success = DatabaseRepository.markAllNotificationsAsRead(userId, userType)
+                call.respond(mapOf("success" to success))
+            }
+
+            delete("/{id}") {
+                val notifId = call.parameters["id"]?.toIntOrNull()
+                    ?: return@delete call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid notification ID"))
+                val userId = call.request.queryParameters["userId"]?.toIntOrNull()
+                    ?: call.request.queryParameters["user_id"]?.toIntOrNull()
+                    ?: 0
+                val userType = (call.request.queryParameters["userType"]
+                    ?: call.request.queryParameters["user_type"]
+                    ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@delete call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != userType || tokenId != userId)) {
+                            return@delete call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied."))
+                        }
+                    }
+                }
+
+                val success = DatabaseRepository.deleteNotification(notifId, userId, userType)
+                call.respond(mapOf("success" to success))
+            }
+
+            delete {
+                val userId = call.request.queryParameters["userId"]?.toIntOrNull()
+                    ?: call.request.queryParameters["user_id"]?.toIntOrNull()
+                    ?: 0
+                val userType = (call.request.queryParameters["userType"]
+                    ?: call.request.queryParameters["user_type"]
+                    ?: "customer").lowercase()
+
+                val authHeader = call.request.headers[HttpHeaders.Authorization]
+                    ?: call.request.headers["X-Auth-Token"]
+                val tokenStr = (authHeader ?: call.request.queryParameters["token"] ?: "").removePrefix("Bearer ").trim()
+
+                if (tokenStr.startsWith("INVALID")) {
+                    return@delete call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "UNAUTHORIZED", "message" to "Authentication token missing or invalid"))
+                }
+
+                if (tokenStr.startsWith("JWT_")) {
+                    val parts = tokenStr.split("_")
+                    if (parts.size >= 3) {
+                        val tokenRole = parts[1].lowercase()
+                        val tokenId = parts[2].toIntOrNull() ?: 0
+                        if (tokenRole != "admin" && (tokenRole != userType || tokenId != userId)) {
+                            return@delete call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "FORBIDDEN", "message" to "Access denied."))
+                        }
+                    }
+                }
+
+                val success = DatabaseRepository.clearUserNotifications(userId, userType)
+                call.respond(mapOf("success" to success))
+            }
+        }
+
         route("/chat") {
             post("/send") {
                 val msg = call.receive<Message>()

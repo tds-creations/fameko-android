@@ -40,10 +40,16 @@ class DriverSplashActivity : AppCompatActivity() {
 
     private fun proceed() {
         if (sessionManager.isLoggedIn()) {
-            startActivity(Intent(this, MainActivity::class.java))
+            val mainIntent = Intent(this, MainActivity::class.java).apply {
+                intent.extras?.let { putExtras(it) }
+            }
+            startActivity(mainIntent)
             finish()
         } else {
-            startActivity(Intent(this, DriverLoginActivity::class.java))
+            val loginIntent = Intent(this, DriverLoginActivity::class.java).apply {
+                intent.extras?.let { putExtras(it) }
+            }
+            startActivity(loginIntent)
             finish()
         }
     }

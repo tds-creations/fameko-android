@@ -49,7 +49,7 @@ fun RentalInventoryScreen(
     var inventoryVehicles by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var isLoaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(selectedFilter) {
         val ownerId = sessionManager.getDriverId()?.toIntOrNull() ?: 1
         repository.getFleetVehicles(ownerId).onSuccess { list ->
             inventoryVehicles = list

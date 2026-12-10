@@ -303,6 +303,7 @@ class CustomerMapViewModel(
     init {
         loadInitialData()
         loadCustomerProfile()
+        fetchNotifications()
         startWebSocket()
         startPricingPolling()
         startActiveRentalPolling()
@@ -1569,6 +1570,27 @@ class CustomerMapViewModel(
         }
     }
     
+    fun fetchNotifications() {
+        val customerIdStr = sessionManager.getCustomerId() ?: return
+        val customerId = customerIdStr.toIntOrNull() ?: return
+        viewModelScope.launch {
+            com.example.famekodriver.core.data.repository.RentalRepository().getUserNotifications(customerId, "customer").onSuccess { list ->
+                val notifEvents = list.map { map ->
+                    FamekoEvent.NotificationReceived(
+                        id = (map["id"] as? Number)?.toInt() ?: System.currentTimeMillis().toInt(),
+                        title = map["title"]?.toString() ?: "Fameko",
+                        message = map["message"]?.toString() ?: map["text"]?.toString() ?: "",
+                        type = map["type"]?.toString() ?: "GENERAL",
+                        createdAt = map["created_at"]?.toString() ?: map["time"]?.toString() ?: ""
+                    )
+                }
+                if (notifEvents.isNotEmpty()) {
+                    notifications = notifEvents
+                }
+            }
+        }
+    }
+
     fun addLocalNotification(title: String, message: String, type: String) {
         val newNotif = FamekoEvent.NotificationReceived(
             id = (System.currentTimeMillis() % 1000000).toInt(),
@@ -1581,6 +1603,13 @@ class CustomerMapViewModel(
     }
 
     fun deleteNotification(id: Int) {
+        val customerIdStr = sessionManager.getCustomerId()
+        val customerId = customerIdStr?.toIntOrNull()
+        if (customerId != null) {
+            viewModelScope.launch {
+                com.example.famekodriver.core.data.repository.RentalRepository().deleteNotification(id, customerId, "customer")
+            }
+        }
         notifications = notifications.filter { it.id != id }
     }
 

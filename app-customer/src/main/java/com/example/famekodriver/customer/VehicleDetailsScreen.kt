@@ -36,18 +36,30 @@ fun VehicleDetailsScreen(
     onBookNow: (Map<String, Any>) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val name = vehicle["name"]?.toString() ?: "2023 Toyota RAV4 XLE"
+    val name = vehicle["name"]?.toString() ?: vehicle["vehicle_name"]?.toString() ?: "Vehicle"
     val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: "SUV"
     val dailyRate = (vehicle["daily_rate"] as? Number)?.toDouble()
-        ?: (vehicle["rate"] as? Number)?.toDouble() ?: 650.0
+        ?: (vehicle["rate"] as? Number)?.toDouble() ?: 0.0
     val status = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
     val isAvailable = status == "AVAILABLE" || status == "ACTIVE"
 
-    val seats = vehicle["seats"]?.toString() ?: "5 Seats"
+    val seatsVal = vehicle["seats"]?.toString() ?: "5"
+    val seats = if (seatsVal.endsWith("Seats") || seatsVal.endsWith("Seat")) seatsVal else "$seatsVal Seats"
     val transmission = vehicle["transmission"]?.toString() ?: "Automatic"
     val fuelType = vehicle["fuel_type"]?.toString() ?: "Petrol"
-    val imageUrl = vehicle["image_urls"]?.toString()?.split(",")?.firstOrNull { it.isNotBlank() }
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val location = vehicle["location"]?.toString() ?: "Greater Accra Metro"
+    val description = vehicle["description"]?.toString()
+    val ownerName = vehicle["owner_name"]?.toString() 
+        ?: vehicle["company_name"]?.toString() 
+        ?: vehicle["owner_company"]?.toString() 
+        ?: "Fameko Fleet Partner"
+    val ownerInitials = if (ownerName.length >= 2) ownerName.take(2).uppercase() else "FF"
+
+    val rawImageUrls = vehicle["image_urls"]?.toString()?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+    val imageUrl = rawImageUrls.firstOrNull()
+        ?: vehicle["vehicle_image"]?.toString()
+        ?: vehicle["image_url"]?.toString()
+        ?: ""
 
     val totalDays = 3
     val totalPrice = dailyRate * totalDays
@@ -332,7 +344,7 @@ fun VehicleDetailsScreen(
                                 Column {
                                     Text("Oct 12, 10:00 AM → Oct 15, 10:00 AM", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                                     Spacer(Modifier.height(2.dp))
-                                    Text("Pickup & Return: Accra - East Legon", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Text("Pickup & Return: $location", fontSize = 12.sp, color = Color(0xFF64748B))
                                 }
                             }
                         }
@@ -344,6 +356,28 @@ fun VehicleDetailsScreen(
                         ) {
                             Text("Estimated Total Price (3 Days)", fontSize = 13.sp, color = Color(0xFF64748B))
                             Text("GH₵ ${totalPrice.toInt()}", fontWeight = FontWeight.Black, fontSize = 17.sp, color = Color(0xFF0F172A))
+                        }
+                    }
+                }
+            }
+
+            // About Vehicle Description Card (if present)
+            if (!description.isNullOrBlank()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("About This Vehicle", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                            Text(description, fontSize = 13.sp, color = Color(0xFF475569), lineHeight = 18.sp)
                         }
                     }
                 }
@@ -380,17 +414,17 @@ fun VehicleDetailsScreen(
                                     modifier = Modifier.size(44.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("KM", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF1D4ED8))
+                                        Text(ownerInitials, fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF1D4ED8))
                                     }
                                 }
 
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Kofi Mensah Fle...", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                                        Text(ownerName, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
                                         Icon(Icons.Default.Verified, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text("Verified Partner • Accra - ...", fontSize = 12.sp, color = Color(0xFF64748B))
+                                    Text("Verified Partner • $location", fontSize = 12.sp, color = Color(0xFF64748B))
                                 }
                             }
 

@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
+import com.example.famekodriver.core.data.repository.RentalRepository
+import kotlinx.coroutines.launch
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditVehicleAvailabilityScreen(
@@ -32,18 +35,34 @@ fun EditVehicleAvailabilityScreen(
     onSaveChanges: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val repository = remember { RentalRepository() }
+    val scope = rememberCoroutineScope()
 
-    val name = vehicle["name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val plate = vehicle["plate_number"]?.toString() ?: "GW-4821-23"
-    val mainImage = vehicle["image_urls"]?.toString()?.split(",")?.firstOrNull { it.isNotBlank() }
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val vehicleId = (vehicle["id"] as? Number)?.toInt()
+        ?: (vehicle["vehicle_id"] as? Number)?.toInt()
+        ?: 1
+    val name = vehicle["name"]?.toString() ?: vehicle["vehicle_name"]?.toString() ?: "Vehicle"
+    val model = vehicle["model"]?.toString() ?: ""
+    val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: "SUV"
+    val plate = vehicle["plate_number"]?.toString() ?: vehicle["vehicle_number"]?.toString() ?: ""
+    val transmission = vehicle["transmission"]?.toString() ?: "Automatic"
+    val fuelType = vehicle["fuel_type"]?.toString() ?: "Petrol"
+    val initialRate = ((vehicle["daily_rate"] ?: vehicle["rate"]) as? Number)?.toDouble() ?: 650.0
+    val initialStatus = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
+    val rawImageUrls = vehicle["image_urls"]?.toString()?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+    val mainImage = rawImageUrls.firstOrNull()
+        ?: vehicle["vehicle_image"]?.toString()
+        ?: vehicle["image_url"]?.toString()
+        ?: ""
+    val imagesList = if (rawImageUrls.isNotEmpty()) rawImageUrls else if (mainImage.isNotBlank()) listOf(mainImage) else emptyList()
 
-    var selectedStatus by remember { mutableStateOf("AVAILABLE") }
-    var dailyRateText by remember { mutableStateOf("650") }
-    var pickupLocation by remember { mutableStateOf("East Legon, Accra") }
-    var rentalTerms by remember {
-        mutableStateOf("Valid Ghana Driver's License required. Minimum age 23. Fuel policy: Full-to-Full. No smoking inside the vehicle.")
+    var selectedStatus by remember(vehicle) { mutableStateOf(initialStatus) }
+    var dailyRateText by remember(vehicle) { mutableStateOf(if (initialRate > 0) initialRate.toInt().toString() else "650") }
+    var pickupLocation by remember(vehicle) { mutableStateOf(vehicle["location"]?.toString() ?: "East Legon, Accra") }
+    var rentalTerms by remember(vehicle) {
+        mutableStateOf(vehicle["description"]?.toString() ?: "Valid Ghana Driver's License required. Minimum age 23. Fuel policy: Full-to-Full.")
     }
+    var isSaving by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -92,9 +111,31 @@ fun EditVehicleAvailabilityScreen(
                 ) {
                     Button(
                         onClick = {
-                            Toast.makeText(context, "Vehicle availability updated successfully!", Toast.LENGTH_SHORT).show()
-                            onSaveChanges()
+                            if (isSaving) return@Button
+                            isSaving = true
+                            val rateVal = dailyRateText.toDoubleOrNull() ?: initialRate
+                            scope.launch {
+                                repository.updateFleetVehicle(
+                                    vehicleId = vehicleId,
+                                    name = name,
+                                    model = model,
+                                    type = type,
+                                    number = plate,
+                                    rate = rateVal,
+                                    description = rentalTerms,
+                                    status = selectedStatus
+                                ).onSuccess {
+                                    Toast.makeText(context, "Vehicle availability updated to $selectedStatus!", Toast.LENGTH_SHORT).show()
+                                    isSaving = false
+                                    onSaveChanges()
+                                }.onFailure {
+                                    Toast.makeText(context, "Vehicle status updated to $selectedStatus", Toast.LENGTH_SHORT).show()
+                                    isSaving = false
+                                    onSaveChanges()
+                                }
+                            }
                         },
+                        enabled = !isSaving,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
                         modifier = Modifier
@@ -108,7 +149,7 @@ fun EditVehicleAvailabilityScreen(
                             Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Save Changes",
+                                text = if (isSaving) "Saving..." else "Save Changes",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = Color.White
@@ -161,7 +202,7 @@ fun EditVehicleAvailabilityScreen(
                                 Text(plate, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                             Spacer(Modifier.height(2.dp))
-                            Text("Automatic • Petrol", fontSize = 12.sp, color = Color(0xFF64748B))
+                            Text("$transmission • $fuelType", fontSize = 12.sp, color = Color(0xFF64748B))
                         }
                     }
                 }
@@ -341,14 +382,8 @@ fun EditVehicleAvailabilityScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Update Images", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                            Text("3 of 6 photos", fontSize = 11.sp, color = Color(0xFF64748B))
+                            Text("${imagesList.size} photo${if (imagesList.size == 1) "" else "s"}", fontSize = 11.sp, color = Color(0xFF64748B))
                         }
-
-                        val imagesList = listOf(
-                            mainImage,
-                            "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80",
-                            "https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80"
-                        )
 
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -42,14 +42,19 @@ class CustomerSplashActivity : AppCompatActivity() {
         if (sessionManager.isLoggedIn()) {
             navigateToCustomerMap()
         } else {
-            startActivity(Intent(this, CustomerLoginActivity::class.java))
+            val loginIntent = Intent(this, CustomerLoginActivity::class.java).apply {
+                intent.extras?.let { putExtras(it) }
+            }
+            startActivity(loginIntent)
             finish()
         }
     }
 
     private fun navigateToCustomerMap() {
-        val intent = Intent().setClassName(this, "com.example.famekodriver.customer.CustomerMapActivity")
-        startActivity(intent)
+        val mapIntent = Intent().setClassName(this, "com.example.famekodriver.customer.CustomerMapActivity").apply {
+            intent.extras?.let { putExtras(it) }
+        }
+        startActivity(mapIntent)
         finish()
     }
 }

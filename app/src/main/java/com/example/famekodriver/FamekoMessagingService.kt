@@ -3,6 +3,7 @@ package com.example.famekodriver
 import android.content.Intent
 import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.data.repository.DriverRepository
+import com.example.famekodriver.core.domain.model.NotificationNavigationContract
 import com.example.famekodriver.core.utils.NotificationHelper
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -16,10 +17,13 @@ class FamekoMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
 
-        val type = remoteMessage.data["type"] ?: ""
-        val title = remoteMessage.data["title"] ?: remoteMessage.notification?.title ?: ""
-        val body = remoteMessage.data["message"] ?: remoteMessage.notification?.body ?: ""
-        val orderId = (remoteMessage.data["orderId"] ?: remoteMessage.data["order_id"])?.toIntOrNull() ?: 0
+        val dataMap = remoteMessage.data
+        val contract = NotificationNavigationContract.fromMap(dataMap)
+
+        val type = dataMap["type"] ?: dataMap["event_type"] ?: ""
+        val title = dataMap["title"] ?: remoteMessage.notification?.title ?: ""
+        val body = dataMap["message"] ?: dataMap["body"] ?: remoteMessage.notification?.body ?: ""
+        val orderId = (dataMap["orderId"] ?: dataMap["order_id"])?.toIntOrNull() ?: contract.rentalId ?: 0
 
         if (type == "OFFER_INVALIDATED") {
             if (orderId != 0) {
@@ -28,7 +32,7 @@ class FamekoMessagingService : FirebaseMessagingService() {
             return
         }
 
-        val isNewOrder = type == "NEW_DELIVERY" || type == "NEW_ORDER" || title.contains("New", ignoreCase = true)
+        val isNewOrder = type == "NEW_DELIVERY" || type == "NEW_ORDER"
 
         if (title.isNotEmpty() || body.isNotEmpty()) {
             NotificationHelper.showNotification(
@@ -38,7 +42,8 @@ class FamekoMessagingService : FirebaseMessagingService() {
                 intent = intent,
                 isNewOrder = isNewOrder,
                 type = type,
-                notificationId = if (orderId != 0) orderId else 0
+                notificationId = if (orderId != 0) orderId else contract.notificationId ?: 0,
+                contract = contract
             )
         }
     }

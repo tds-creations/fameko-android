@@ -28,6 +28,15 @@ class RentalRepository {
         }
     }
 
+    suspend fun getPricingConfig(): Result<com.example.famekodriver.core.domain.model.PricingConfig> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.getPricingConfig()
+            Result.success(response)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun bookRental(
         customerId: Int,
         vehicleId: Int,
@@ -251,6 +260,69 @@ class RentalRepository {
             )
             if (response["success"] == true) Result.success(Unit)
             else Result.failure(Exception("Failed to update vehicle"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun getUserNotifications(
+        userId: Int,
+        userType: String,
+        category: String? = null,
+        limit: Int = 50,
+        offset: Int = 0
+    ): Result<List<Map<String, Any>>> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.getUserNotifications(userType, userId, category, limit, offset)
+            val notifs = (response["notifications"] as? List<Map<String, Any>>) ?: emptyList()
+            Result.success(notifs)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getUnreadNotificationCount(userId: Int, userType: String): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.getUnreadNotificationCount(userType, userId)
+            val count = (response["unread_count"] as? Number)?.toInt() ?: 0
+            Result.success(count)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationAsRead(notificationId: Int, userId: Int, userType: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.markNotificationAsRead(notificationId, userId, userType)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsAsRead(userId: Int, userType: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.markAllNotificationsAsRead(userId, userType)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNotification(notificationId: Int, userId: Int, userType: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.deleteNotification(notificationId, userId, userType)
+            Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearUserNotifications(userId: Int, userType: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.clearUserNotifications(userId, userType)
+            Result.success(response["success"] == true)
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -1,17 +1,14 @@
 package com.example.famekodriver
 
-import android.app.Activity
 import android.content.Intent
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -28,99 +25,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
-import com.example.famekodriver.core.data.SessionManager
-import com.example.famekodriver.core.data.repository.DriverRepository
 
 @Composable
 fun FleetOwnerDrawerContent(
     currentTab: String,
+    unreadCount: Int = 0,
     onSelectTab: (String) -> Unit,
+    onLogout: () -> Unit,
     onNavigateToProfile: () -> Unit = {},
-    onNavigateToSettings: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    profileName: String = "Fameko Fleet Owner",
+    profileRole: String = "Verified Fleet Owner",
+    profileImage: String = ""
 ) {
     val context = LocalContext.current
-    val sessionManager = remember { SessionManager(context) }
-    val repository = remember { DriverRepository.getInstance() }
-    val ownerId = sessionManager.getDriverId() ?: ""
 
-    var ownerName by remember { mutableStateOf(sessionManager.getDriverName() ?: "Fleet Partner") }
-    var companyName by remember { mutableStateOf(sessionManager.getCompanyName() ?: "Fameko Fleet Services") }
-    var profilePicUrl by remember { mutableStateOf<String?>(sessionManager.getProfilePicture()) }
-
-    LaunchedEffect(Unit) {
-        if (ownerId.isNotEmpty()) {
-            repository.getDriverProfile(ownerId, "OWNER").onSuccess { profile ->
-                if (profile["success"] == true) {
-                    profilePicUrl = profile["profile_picture"]?.toString()
-                    ownerName = profile["name"]?.toString()?.ifEmpty { ownerName } ?: ownerName
-                    companyName = profile["company_name"]?.toString()?.ifEmpty { companyName } ?: companyName
-                }
-            }
-        }
-    }
-
-    val initials = ownerName.split(" ").mapNotNull { it.firstOrNull() }.take(2).joinToString("").uppercase().ifEmpty { "FO" }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+    ModalDrawerSheet(
+        drawerContainerColor = Color.White,
+        modifier = Modifier.width(310.dp)
     ) {
-        // 1. Drawer Header - Fameko Fleet Branding & Profile Card
-        Surface(
-            color = Color(0xFF1D4ED8),
-            modifier = Modifier.fillMaxWidth()
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Logo",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Fameko Fleet",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                    }
-
-                    Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = "ENTERPRISE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                // Profile Card
+            // Fleet Owner Profile Header
+            item {
                 Surface(
+                    color = Color(0xFFF8FAFC),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.12f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = 12.dp)
                         .clickable { onNavigateToProfile() }
                 ) {
                     Row(
@@ -128,26 +66,28 @@ fun FleetOwnerDrawerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                        ) {
-                            if (!profilePicUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = profilePicUrl,
-                                    contentDescription = ownerName,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Text(
-                                        text = initials,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 18.sp,
-                                        color = Color(0xFF1D4ED8)
+                        if (profileImage.isNotEmpty()) {
+                            AsyncImage(
+                                model = profileImage,
+                                contentDescription = "Profile",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, Color(0xFF1D4ED8), CircleShape)
+                            )
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.DirectionsCar,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                             }
@@ -155,42 +95,40 @@ fun FleetOwnerDrawerContent(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = ownerName,
+                                text = profileName,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.White
+                                color = Color(0xFF0F172A)
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = companyName,
-                                fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
+                            Surface(
+                                color = Color(0xFFEFF6FF),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "• $profileRole",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1D4ED8),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
 
                         Icon(
-                            imageVector = Icons.Default.Verified,
-                            contentDescription = "Verified",
-                            tint = Color(0xFF10B981),
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = Color(0xFF94A3B8),
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
-        }
 
-        // 2. Menu Navigation Items List
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            // Category: OPERATIONS
+            // Category: MAIN MANAGEMENT
             item {
                 Text(
-                    text = "OPERATIONS",
+                    text = "FLEET MANAGEMENT",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF64748B),
@@ -200,8 +138,8 @@ fun FleetOwnerDrawerContent(
 
             item {
                 DrawerMenuItem(
-                    label = "Fleet Dashboard",
-                    icon = Icons.Default.GridView,
+                    label = "Rental Dashboard",
+                    icon = Icons.Default.Dashboard,
                     isSelected = currentTab == "DASHBOARD",
                     onClick = { onSelectTab("DASHBOARD") }
                 )
@@ -209,7 +147,7 @@ fun FleetOwnerDrawerContent(
 
             item {
                 DrawerMenuItem(
-                    label = "My Vehicles & Inventory",
+                    label = "Fleet Vehicle Inventory",
                     icon = Icons.Default.DirectionsCar,
                     isSelected = currentTab == "INVENTORY",
                     onClick = { onSelectTab("INVENTORY") }
@@ -219,18 +157,9 @@ fun FleetOwnerDrawerContent(
             item {
                 DrawerMenuItem(
                     label = "Booking Requests",
-                    icon = Icons.Default.Inbox,
+                    icon = Icons.Default.Assignment,
                     isSelected = currentTab == "REQUESTS",
                     onClick = { onSelectTab("REQUESTS") }
-                )
-            }
-
-            item {
-                DrawerMenuItem(
-                    label = "Confirmed Handovers",
-                    icon = Icons.Default.EventAvailable,
-                    isSelected = currentTab == "CONFIRMED_BOOKINGS",
-                    onClick = { onSelectTab("CONFIRMED_BOOKINGS") }
                 )
             }
 
@@ -245,8 +174,8 @@ fun FleetOwnerDrawerContent(
 
             item {
                 DrawerMenuItem(
-                    label = "Expected Returns",
-                    icon = Icons.AutoMirrored.Filled.AssignmentReturn,
+                    label = "Expected Vehicle Returns",
+                    icon = Icons.Default.Event,
                     isSelected = currentTab == "EXPECTED_RETURNS",
                     onClick = { onSelectTab("EXPECTED_RETURNS") }
                 )
@@ -289,6 +218,7 @@ fun FleetOwnerDrawerContent(
                     label = "Notifications & Alerts",
                     icon = Icons.Default.NotificationsNone,
                     isSelected = currentTab == "NOTIFICATIONS",
+                    badgeCount = unreadCount,
                     onClick = { onSelectTab("NOTIFICATIONS") }
                 )
             }
@@ -368,6 +298,7 @@ fun DrawerMenuItem(
     label: String,
     icon: ImageVector,
     isSelected: Boolean,
+    badgeCount: Int = 0,
     iconTint: Color = if (isSelected) Color(0xFF1D4ED8) else Color(0xFF475569),
     textColor: Color = if (isSelected) Color(0xFF1D4ED8) else Color(0xFF0F172A),
     onClick: () -> Unit
@@ -381,21 +312,40 @@ fun DrawerMenuItem(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = textColor
+                )
+            }
 
-            Text(
-                text = label,
-                fontSize = 14.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = textColor
-            )
+            if (badgeCount > 0) {
+                Surface(
+                    color = Color(0xFFEF4444),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
     }
 }

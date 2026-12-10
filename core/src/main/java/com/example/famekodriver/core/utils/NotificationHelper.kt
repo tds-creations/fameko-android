@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.example.famekodriver.core.domain.model.NotificationNavigationContract
 
 object NotificationHelper {
     const val CHANNEL_NEW_ORDER_ID = "fameko_new_order_requests_v2"
@@ -31,13 +32,14 @@ object NotificationHelper {
         intent: Intent? = null,
         isNewOrder: Boolean = false,
         type: String = "GENERAL",
-        notificationId: Int = 0
+        notificationId: Int = 0,
+        contract: NotificationNavigationContract? = null
     ) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         
         val channelId = when {
             isNewOrder -> CHANNEL_NEW_ORDER_ID
-            type.contains("TRIP", ignoreCase = true) || type.contains("RIDE", ignoreCase = true) -> CHANNEL_TRIP_UPDATES_ID
+            type.contains("TRIP", ignoreCase = true) || type.contains("RIDE", ignoreCase = true) || type.contains("RENTAL", ignoreCase = true) -> CHANNEL_TRIP_UPDATES_ID
             type.contains("PROMO", ignoreCase = true) || type.contains("OFFER", ignoreCase = true) -> CHANNEL_PROMOTIONS_ID
             else -> CHANNEL_GENERAL_ID
         }
@@ -99,8 +101,21 @@ object NotificationHelper {
             }
         }
 
+        if (contract != null && intent != null) {
+            contract.notificationId?.let { intent.putExtra(NotificationNavigationContract.EXTRA_NOTIFICATION_ID, it) }
+            contract.eventType?.let { intent.putExtra(NotificationNavigationContract.EXTRA_EVENT_TYPE, it) }
+            contract.targetScreen?.let { intent.putExtra(NotificationNavigationContract.EXTRA_TARGET_SCREEN, it) }
+            contract.rentalId?.let { intent.putExtra(NotificationNavigationContract.EXTRA_RENTAL_ID, it) }
+            contract.bookingCode?.let { intent.putExtra(NotificationNavigationContract.EXTRA_BOOKING_CODE, it) }
+            contract.vehicleId?.let { intent.putExtra(NotificationNavigationContract.EXTRA_VEHICLE_ID, it) }
+            contract.recipientUserId?.let { intent.putExtra(NotificationNavigationContract.EXTRA_RECIPIENT_USER_ID, it) }
+            contract.recipientRole?.let { intent.putExtra(NotificationNavigationContract.EXTRA_RECIPIENT_ROLE, it) }
+            intent.putExtra(NotificationNavigationContract.EXTRA_SCHEMA_VERSION, contract.schemaVersion)
+        }
+
         val pendingIntent = if (intent != null) {
-            PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val reqCode = notificationId.let { if (it != 0) it else System.currentTimeMillis().toInt() }
+            PendingIntent.getActivity(context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         } else null
 
         val soundUri = if (isNewOrder) Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/fameko_new_order") else null
