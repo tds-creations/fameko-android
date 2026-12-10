@@ -37,8 +37,7 @@ fun RentalReturnStatusScreen(
 
     val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
     val returnLocation = rental["destination_location"]?.toString() ?: "Kotoka Int'l Airport, Accra"
-    val imageUrl = rental["vehicle_image"]?.toString()
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Box(
         modifier = Modifier

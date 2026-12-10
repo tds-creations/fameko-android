@@ -176,6 +176,7 @@ fun FleetReturnInspectionScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val vehicleImage = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -183,12 +184,18 @@ fun FleetReturnInspectionScreen(
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color(0xFFF1F5F9))
                         ) {
-                            AsyncImage(
-                                model = "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80",
-                                contentDescription = vehicleName,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
+                            if (vehicleImage.isNotBlank()) {
+                                AsyncImage(
+                                    model = vehicleImage,
+                                    contentDescription = vehicleName,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(48.dp))
+                                }
+                            }
                         }
 
                         Row(
@@ -464,6 +471,9 @@ fun FleetReturnInspectionScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 // Photo 1: Front
+                                val frontPhoto = (rental["front_photo"] ?: rental["vehicle_image"] ?: rental["image_url"])?.toString() ?: ""
+                                val odoPhoto = (rental["odometer_photo"] ?: rental["dashboard_image"])?.toString() ?: ""
+
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -471,12 +481,18 @@ fun FleetReturnInspectionScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(Color(0xFFF1F5F9))
                                 ) {
-                                    AsyncImage(
-                                        model = "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80",
-                                        contentDescription = null,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
+                                    if (frontPhoto.isNotBlank()) {
+                                        AsyncImage(
+                                            model = frontPhoto,
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(32.dp))
+                                        }
+                                    }
                                     Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(6.dp), modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
                                         Text("Front", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                     }
@@ -490,12 +506,18 @@ fun FleetReturnInspectionScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(Color(0xFFF1F5F9))
                                 ) {
-                                    AsyncImage(
-                                        model = "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80",
-                                        contentDescription = null,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
+                                    if (odoPhoto.isNotBlank()) {
+                                        AsyncImage(
+                                            model = odoPhoto,
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Speed, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(32.dp))
+                                        }
+                                    }
                                     Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(6.dp), modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
                                         Text("Odometer", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                     }

@@ -260,7 +260,8 @@ fun RentalInventoryScreen(
                         val status = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
                         val plate = vehicle["plate_number"]?.toString() ?: vehicle["vehicle_number"]?.toString() ?: ""
                         val dailyRate = (vehicle["daily_rate"] as? Number)?.toDouble() ?: 650.0
-                        val imageUrl = vehicle["image_urls"]?.toString()?.split(",")?.firstOrNull { it.isNotBlank() } ?: ""
+                        val images = extractVehicleImages(vehicle)
+                        val imageUrl = images.firstOrNull() ?: ""
 
                         val (badgeBg, badgeText) = when (status) {
                             "AVAILABLE" -> Color(0xFFDCFCE7) to Color(0xFF166534)

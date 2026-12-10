@@ -71,8 +71,7 @@ fun RentalDetailsScreen(
     val vehicleType = rental["vehicle_type"]?.toString() ?: "Compact SUV"
     val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
     val pickupLocation = rental["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
-    val imageUrl = rental["vehicle_image"]?.toString()
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     val isRequested = currentStatus in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL")
     val isOutcome = currentStatus in listOf("REJECTED", "CANCELLED", "EXPIRED")

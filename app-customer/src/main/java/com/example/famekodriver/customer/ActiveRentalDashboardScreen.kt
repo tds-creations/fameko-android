@@ -38,8 +38,7 @@ fun ActiveRentalDashboardScreen(
     val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
     val plateNumber = rental["vehicle_number"]?.toString() ?: "GW-4821-23"
     val pickupLocation = rental["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
-    val imageUrl = rental["vehicle_image"]?.toString()
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Box(
         modifier = Modifier
@@ -176,12 +175,18 @@ fun ActiveRentalDashboardScreen(
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(Color(0xFFF1F5F9))
                             ) {
-                                AsyncImage(
-                                    model = imageUrl,
-                                    contentDescription = vehicleName,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
+                                if (imageUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = imageUrl,
+                                        contentDescription = vehicleName,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(48.dp))
+                                    }
+                                }
 
                                 Surface(
                                     color = Color.White.copy(alpha = 0.95f),

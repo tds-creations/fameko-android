@@ -53,8 +53,7 @@ fun RentalBookingScreen(
     val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: "SUV"
     val dailyRate = (vehicle["daily_rate"] as? Number)?.toDouble()
         ?: (vehicle["rate"] as? Number)?.toDouble() ?: 650.0
-    val imageUrl = vehicle["image_urls"]?.toString()?.split(",")?.firstOrNull { it.isNotBlank() }
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val imageUrl = (vehicle["image_urls"] ?: vehicle["images"] ?: vehicle["vehicle_image"] ?: vehicle["image"])?.toString()?.split(",")?.firstOrNull { it.isNotBlank() } ?: ""
 
     val totalDays = 3
     val totalPrice = dailyRate * totalDays

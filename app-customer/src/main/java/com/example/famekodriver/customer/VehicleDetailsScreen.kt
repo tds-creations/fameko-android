@@ -6,13 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,11 +54,9 @@ fun VehicleDetailsScreen(
         ?: "Fameko Fleet Partner"
     val ownerInitials = if (ownerName.length >= 2) ownerName.take(2).uppercase() else "FF"
 
-    val rawImageUrls = vehicle["image_urls"]?.toString()?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
-    val imageUrl = rawImageUrls.firstOrNull()
-        ?: vehicle["vehicle_image"]?.toString()
-        ?: vehicle["image_url"]?.toString()
-        ?: ""
+    val vehicleImages = extractVehicleImages(vehicle)
+    var selectedImageIndex by remember(vehicle) { mutableStateOf(0) }
+    val mainImageUrl = vehicleImages.getOrNull(selectedImageIndex) ?: vehicleImages.firstOrNull() ?: ""
 
     val totalDays = 3
     val totalPrice = dailyRate * totalDays
@@ -79,13 +76,12 @@ fun VehicleDetailsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("Total (3 Days)", fontSize = 12.sp, color = Color(0xFF64748B))
-                        Spacer(Modifier.height(2.dp))
+                        Text("Daily Rate", fontSize = 12.sp, color = Color(0xFF64748B))
                         Text(
-                            text = "GH₵ ${totalPrice.toInt()}",
+                            text = "GH₵ ${dailyRate.toInt()}",
                             fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            color = Color(0xFF0F172A)
+                            fontSize = 20.sp,
+                            color = Color(0xFF1D4ED8)
                         )
                     }
 
@@ -94,27 +90,24 @@ fun VehicleDetailsScreen(
                             if (isAvailable) {
                                 onBookNow(vehicle)
                             } else {
-                                Toast.makeText(context, "This vehicle is currently unavailable", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "This vehicle is currently $status and cannot be booked.", Toast.LENGTH_SHORT).show()
                             }
                         },
+                        enabled = isAvailable,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isAvailable) Color(0xFF1D4ED8) else Color(0xFF94A3B8)
                         ),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+                        modifier = Modifier
+                            .height(50.dp)
+                            .width(180.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (isAvailable) "Request Rental" else "Unavailable",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = Color.White
-                            )
-                            if (isAvailable) {
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        Text(
+                            text = if (isAvailable) "Book Vehicle" else status,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = Color.White
+                        )
                     }
                 }
             }
@@ -125,68 +118,158 @@ fun VehicleDetailsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(Color(0xFFF8FAFC)),
-            contentPadding = PaddingValues(bottom = 20.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Full Width Hero Image Box
+            // Main Hero Gallery Image
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp)
+                        .height(260.dp)
                         .background(Color(0xFFE2E8F0))
                 ) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+                    if (mainImageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = mainImageUrl,
+                            contentDescription = name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(48.dp))
+                                Text("No vehicle images uploaded yet", fontSize = 12.sp, color = Color(0xFF64748B))
+                            }
+                        }
+                    }
 
-                    // Top Floating Back Button
+                    // Back Navigation Button
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
+                            .statusBarsPadding()
                             .padding(16.dp)
-                            .align(Alignment.TopStart)
-                            .background(Color.White, CircleShape)
                             .size(40.dp)
+                            .align(Alignment.TopStart)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF0F172A))
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color(0xFF0F172A),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
 
-                    // Top Floating Share Button
-                    IconButton(
-                        onClick = {
-                            Toast.makeText(context, "Share vehicle link", Toast.LENGTH_SHORT).show()
-                        },
+                    // Status Badge
+                    Surface(
+                        color = if (isAvailable) Color(0xFFDCFCE7) else Color(0xFFFEE2E2),
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
+                            .statusBarsPadding()
                             .padding(16.dp)
                             .align(Alignment.TopEnd)
-                            .background(Color.White, CircleShape)
-                            .size(40.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share", tint = Color(0xFF0F172A))
-                    }
-
-                    // Pagination Dots Indicator
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                            .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.size(8.dp).background(Color.White, CircleShape))
-                        Box(modifier = Modifier.size(6.dp).background(Color.White.copy(alpha = 0.5f), CircleShape))
-                        Box(modifier = Modifier.size(6.dp).background(Color.White.copy(alpha = 0.5f), CircleShape))
+                        Text(
+                            text = "• $status",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isAvailable) Color(0xFF166534) else Color(0xFFB91C1C),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
 
-            // Title & Price Section Card
+            // Image Thumbnails Row (if multiple images uploaded)
+            if (vehicleImages.size > 1) {
+                item {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(vehicleImages.size) { idx ->
+                            val url = vehicleImages[idx]
+                            val isSelected = idx == selectedImageIndex
+                            Surface(
+                                onClick = { selectedImageIndex = idx },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(2.dp, if (isSelected) Color(0xFF1D4ED8) else Color.Transparent),
+                                modifier = Modifier.size(80.dp, 60.dp)
+                            ) {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Vehicle Header & Specs Card
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(name, fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF0F172A))
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                                    Text(location, fontSize = 13.sp, color = Color(0xFF64748B))
+                                }
+                            }
+
+                            Surface(color = Color(0xFFEFF6FF), shape = RoundedCornerShape(8.dp)) {
+                                Text(type, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
+
+                        // Specs Grid
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SpecCard(icon = Icons.Default.EventSeat, title = "Capacity", value = seats, modifier = Modifier.weight(1f))
+                            SpecCard(icon = Icons.Default.Settings, title = "Gearbox", value = transmission, modifier = Modifier.weight(1f))
+                            SpecCard(icon = Icons.Default.LocalGasStation, title = "Fuel", value = fuelType, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Booking Price Estimation Card
             item {
                 Card(
                     modifier = Modifier
@@ -200,154 +283,18 @@ fun VehicleDetailsScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(
-                                color = Color(0xFFF1F5F9),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = type,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF475569),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-
-                            Surface(
-                                color = if (isAvailable) Color(0xFFEFF6FF) else Color(0xFFFEF3C7),
-                                border = BorderStroke(1.dp, if (isAvailable) Color(0xFF1D4ED8) else Color(0xFFB45309)),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isAvailable) "✔ AVAILABLE" else status,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isAvailable) Color(0xFF1D4ED8) else Color(0xFFB45309),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = name,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 24.sp,
-                            color = Color(0xFF0F172A)
-                        )
-
+                        Text("Rental Pricing Summary", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    text = "GH₵ ${dailyRate.toInt()}",
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 22.sp,
-                                    color = Color(0xFF0F172A)
-                                )
-                                Text(
-                                    text = " / day",
-                                    fontSize = 13.sp,
-                                    color = Color(0xFF64748B),
-                                    modifier = Modifier.padding(bottom = 2.dp)
-                                )
-                            }
-
-                            Text(
-                                text = "Includes standard insurance",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Vehicle Specifications Grid
-            item {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Vehicle Specifications",
-                        fontWeight = FontWeight.Black,
-                        fontSize = 17.sp,
-                        color = Color(0xFF0F172A)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SpecCard(Icons.Default.Settings, "Transmission", transmission, Modifier.weight(1f))
-                        SpecCard(Icons.Default.Person, "Capacity", seats, Modifier.weight(1f))
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SpecCard(Icons.Default.LocalGasStation, "Fuel Type", fuelType, Modifier.weight(1f))
-                        SpecCard(Icons.Default.AcUnit, "Climate", "AC", Modifier.weight(1f))
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SpecCard(Icons.Default.Bluetooth, "Audio", "Bluetooth", Modifier.weight(1f))
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-
-            // Trip Dates Card
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Trip Dates", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                            TextButton(onClick = { Toast.makeText(context, "Select trip dates", Toast.LENGTH_SHORT).show() }) {
-                                Text("Change Dates", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1D4ED8))
-                            }
+                            Text("Daily Rental Rate", fontSize = 13.sp, color = Color(0xFF64748B))
+                            Text("GH₵ ${dailyRate.toInt()} / day", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFEFF6FF),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Column {
-                                    Text("Oct 12, 10:00 AM → Oct 15, 10:00 AM", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    Spacer(Modifier.height(2.dp))
-                                    Text("Pickup & Return: $location", fontSize = 12.sp, color = Color(0xFF64748B))
-                                }
-                            }
-                        }
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -441,51 +388,6 @@ fun VehicleDetailsScreen(
                 }
             }
 
-            // Rental Terms & Drive Options
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text("Rental Terms & Drive Options", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
-                            Column {
-                                Text("Self-Drive or Chauffeur Available", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                Spacer(Modifier.height(2.dp))
-                                Text("Valid Ghanaian Driver's License or International Driving Permit required for self-drive. Chauffeur option available at checkout.", fontSize = 12.sp, color = Color(0xFF64748B), lineHeight = 16.sp)
-                            }
-                        }
-
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(Icons.Default.LocalGasStation, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
-                            Column {
-                                Text("Fuel Policy: Same-to-Same", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                Spacer(Modifier.height(2.dp))
-                                Text("Return the vehicle with the same fuel level as at pickup. Free cancellation up to 24 hours before trip start.", fontSize = 12.sp, color = Color(0xFF64748B), lineHeight = 16.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
             // Booking Availability Info Box
             item {
                 Surface(
@@ -544,4 +446,27 @@ fun SpecCard(icon: ImageVector, title: String, value: String, modifier: Modifier
             }
         }
     }
+}
+
+private fun extractVehicleImages(vehicle: Map<String, Any>): List<String> {
+    val list = mutableListOf<String>()
+    val rawUrls = (vehicle["image_urls"] ?: vehicle["images"] ?: vehicle["vehicle_images"] ?: vehicle["image_url"] ?: vehicle["image"] ?: vehicle["vehicle_image"])
+    
+    if (rawUrls is List<*>) {
+        rawUrls.forEach { item ->
+            val str = item?.toString()?.trim() ?: ""
+            if (str.isNotBlank() && (str.startsWith("http") || str.startsWith("content://") || str.startsWith("file://"))) {
+                list.add(str)
+            }
+        }
+    } else if (rawUrls is String) {
+        rawUrls.split(",").forEach { item ->
+            val str = item.trim()
+            if (str.isNotBlank() && (str.startsWith("http") || str.startsWith("content://") || str.startsWith("file://"))) {
+                list.add(str)
+            }
+        }
+    }
+    
+    return list.distinct()
 }

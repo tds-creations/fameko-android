@@ -1,9 +1,10 @@
 package com.example.famekodriver
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-
 import com.example.famekodriver.core.data.repository.RentalRepository
 import kotlinx.coroutines.launch
 
@@ -49,12 +49,9 @@ fun EditVehicleAvailabilityScreen(
     val fuelType = vehicle["fuel_type"]?.toString() ?: "Petrol"
     val initialRate = ((vehicle["daily_rate"] ?: vehicle["rate"]) as? Number)?.toDouble() ?: 650.0
     val initialStatus = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
-    val rawImageUrls = vehicle["image_urls"]?.toString()?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
-    val mainImage = rawImageUrls.firstOrNull()
-        ?: vehicle["vehicle_image"]?.toString()
-        ?: vehicle["image_url"]?.toString()
-        ?: ""
-    val imagesList = if (rawImageUrls.isNotEmpty()) rawImageUrls else if (mainImage.isNotBlank()) listOf(mainImage) else emptyList()
+
+    var currentImagesList by remember(vehicle) { mutableStateOf(extractVehicleImages(vehicle)) }
+    val mainImage = currentImagesList.firstOrNull() ?: ""
 
     var selectedStatus by remember(vehicle) { mutableStateOf(initialStatus) }
     var dailyRateText by remember(vehicle) { mutableStateOf(if (initialRate > 0) initialRate.toInt().toString() else "650") }
@@ -63,6 +60,15 @@ fun EditVehicleAvailabilityScreen(
         mutableStateOf(vehicle["description"]?.toString() ?: "Valid Ghana Driver's License required. Minimum age 23. Fuel policy: Full-to-Full.")
     }
     var isSaving by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            currentImagesList = currentImagesList + uri.toString()
+            Toast.makeText(context, "Photo selected", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -114,6 +120,7 @@ fun EditVehicleAvailabilityScreen(
                             if (isSaving) return@Button
                             isSaving = true
                             val rateVal = dailyRateText.toDoubleOrNull() ?: initialRate
+                            val imagesFormatted = currentImagesList.joinToString(",")
                             scope.launch {
                                 repository.updateFleetVehicle(
                                     vehicleId = vehicleId,
@@ -123,9 +130,10 @@ fun EditVehicleAvailabilityScreen(
                                     number = plate,
                                     rate = rateVal,
                                     description = rentalTerms,
+                                    imageUrls = imagesFormatted,
                                     status = selectedStatus
                                 ).onSuccess {
-                                    Toast.makeText(context, "Vehicle availability updated to $selectedStatus!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Vehicle availability and images updated successfully!", Toast.LENGTH_SHORT).show()
                                     isSaving = false
                                     onSaveChanges()
                                 }.onFailure {
@@ -187,12 +195,21 @@ fun EditVehicleAvailabilityScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFFF1F5F9))
                         ) {
-                            AsyncImage(
-                                model = mainImage,
-                                contentDescription = name,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
+                            if (mainImage.isNotBlank()) {
+                                AsyncImage(
+                                    model = mainImage,
+                                    contentDescription = name,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(32.dp))
+                                }
+                            }
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
@@ -364,7 +381,7 @@ fun EditVehicleAvailabilityScreen(
                 }
             }
 
-            // 4. Update Images Card (3 of 6 photos)
+            // 4. Update Images Card
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -382,14 +399,14 @@ fun EditVehicleAvailabilityScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Update Images", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                            Text("${imagesList.size} photo${if (imagesList.size == 1) "" else "s"}", fontSize = 11.sp, color = Color(0xFF64748B))
+                            Text("${currentImagesList.size} photo${if (currentImagesList.size == 1) "" else "s"}", fontSize = 11.sp, color = Color(0xFF64748B))
                         }
 
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            imagesList.forEach { url ->
+                            currentImagesList.forEach { url ->
                                 Box(
                                     modifier = Modifier
                                         .size(100.dp, 80.dp)
@@ -405,6 +422,7 @@ fun EditVehicleAvailabilityScreen(
 
                                     Surface(
                                         onClick = {
+                                            currentImagesList = currentImagesList - url
                                             Toast.makeText(context, "Photo removed", Toast.LENGTH_SHORT).show()
                                         },
                                         shape = CircleShape,
@@ -421,10 +439,10 @@ fun EditVehicleAvailabilityScreen(
                                 }
                             }
 
-                            // Add Photo Dashed Box
+                            // Add Photo Box (Opens Device Photo Picker)
                             Surface(
                                 onClick = {
-                                    Toast.makeText(context, "Select photo from gallery", Toast.LENGTH_SHORT).show()
+                                    photoPickerLauncher.launch("image/*")
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color(0xFFEFF6FF),
@@ -488,4 +506,28 @@ fun EditVehicleAvailabilityScreen(
             }
         }
     }
+}
+
+fun extractVehicleImages(vehicle: Map<String, Any>): List<String> {
+    val list = mutableListOf<String>()
+    
+    val rawUrls = (vehicle["image_urls"] ?: vehicle["images"] ?: vehicle["vehicle_images"] ?: vehicle["image_url"] ?: vehicle["image"] ?: vehicle["vehicle_image"])
+    
+    if (rawUrls is List<*>) {
+        rawUrls.forEach { item ->
+            val str = item?.toString()?.trim() ?: ""
+            if (str.isNotBlank() && (str.startsWith("http") || str.startsWith("content://") || str.startsWith("file://"))) {
+                list.add(str)
+            }
+        }
+    } else if (rawUrls is String) {
+        rawUrls.split(",").forEach { item ->
+            val str = item.trim()
+            if (str.isNotBlank() && (str.startsWith("http") || str.startsWith("content://") || str.startsWith("file://"))) {
+                list.add(str)
+            }
+        }
+    }
+    
+    return list.distinct()
 }

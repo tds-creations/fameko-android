@@ -47,7 +47,7 @@ fun RentalHistoryScreen(
                 "dates_duration" to "12 Oct – 15 Oct 2024 • 3 Days",
                 "location" to "Kotoka Int. Airport, Accra",
                 "total_paid" to 1950.0,
-                "vehicle_image" to "https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80"
+                "vehicle_image" to ""
             ),
             mapOf(
                 "id" to 83104,
@@ -57,7 +57,7 @@ fun RentalHistoryScreen(
                 "dates_duration" to "28 Sep – 02 Oct 2024 • 4 Days",
                 "location" to "East Legon Hub, Accra",
                 "total_paid" to 3600.0,
-                "vehicle_image" to "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80"
+                "vehicle_image" to ""
             ),
             mapOf(
                 "id" to 81055,
@@ -67,7 +67,7 @@ fun RentalHistoryScreen(
                 "dates_duration" to "14 Sep – 16 Sep 2024 • 2 Days",
                 "location" to "Adum Center, Kumasi",
                 "refunded" to 1500.0,
-                "vehicle_image" to "https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=800&auto=format&fit=crop&q=80"
+                "vehicle_image" to ""
             ),
             mapOf(
                 "id" to 79412,
@@ -77,7 +77,7 @@ fun RentalHistoryScreen(
                 "dates_duration" to "02 Aug – 05 Aug 2024 • 3 Days",
                 "location" to "Market Circle, Takoradi",
                 "total_paid" to 4200.0,
-                "vehicle_image" to "https://images.unsplash.com/photo-1559416523-140ddc3d238c?w=800&auto=format&fit=crop&q=80"
+                "vehicle_image" to ""
             )
         )
     }
@@ -229,12 +229,18 @@ fun RentalHistoryScreen(
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(Color(0xFFF1F5F9))
                             ) {
-                                AsyncImage(
-                                    model = imageUrl,
-                                    contentDescription = name,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
+                                if (imageUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = imageUrl,
+                                        contentDescription = name,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.DirectionsCar, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(48.dp))
+                                    }
+                                }
                             }
 
                             Row(

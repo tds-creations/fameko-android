@@ -36,8 +36,7 @@ fun RentalReceiptScreen(
     val code = rental["booking_code"]?.toString() ?: "FMK-84920"
     val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
     val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
-    val imageUrl = rental["vehicle_image"]?.toString()
-        ?: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80"
+    val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Scaffold(
         topBar = {
