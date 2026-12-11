@@ -33,9 +33,9 @@ fun RentalReceiptScreen(
 ) {
     val context = LocalContext.current
 
-    val code = rental["booking_code"]?.toString() ?: "FMK-84920"
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
+    val code = rental["booking_code"]?.toString() ?: ""
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
     val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Scaffold(

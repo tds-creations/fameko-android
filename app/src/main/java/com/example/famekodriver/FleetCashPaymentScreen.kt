@@ -30,10 +30,10 @@ fun FleetCashPaymentScreen(
 ) {
     val context = LocalContext.current
 
-    val code = booking["code"]?.toString() ?: "FMK-84920"
-    val renterName = booking["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val cashToCollect = (booking["cash_to_collect"] as? Number)?.toDouble() ?: 1950.0
+    val code = booking["code"]?.toString() ?: (booking["booking_code"]?.toString() ?: "")
+    val renterName = booking["renter_name"]?.toString() ?: (booking["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = booking["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val cashToCollect = ((booking["cash_to_collect"] ?: booking["total_price"]) as? Number)?.toDouble() ?: 0.0
 
     Scaffold(
         topBar = {

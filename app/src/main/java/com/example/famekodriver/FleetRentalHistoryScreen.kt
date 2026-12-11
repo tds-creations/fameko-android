@@ -49,11 +49,16 @@ fun FleetRentalHistoryScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbHistory = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "CANCELLED", "REJECTED", "EXPIRED") }
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbHistory = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "CANCELLED", "REJECTED", "EXPIRED") }
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbHistory = emptyList()
             isLoaded = true
         }
     }

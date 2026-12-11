@@ -49,11 +49,16 @@ fun CustomerMyRentalsScreen(
     fun loadRentals() {
         isLoading = true
         scope.launch {
-            val customerId = sessionManager.getCustomerId() ?: "1"
-            repository.getCustomerRentals(customerId).onSuccess { list ->
-                rentalsList = list
-                isLoading = false
-            }.onFailure {
+            val customerId = sessionManager.getCustomerId()
+            if (!customerId.isNullOrBlank()) {
+                repository.getCustomerRentals(customerId).onSuccess { list ->
+                    rentalsList = list
+                    isLoading = false
+                }.onFailure {
+                    rentalsList = emptyList()
+                    isLoading = false
+                }
+            } else {
                 rentalsList = emptyList()
                 isLoading = false
             }
@@ -208,11 +213,11 @@ fun CustomerMyRentalsScreen(
                     }
                 } else {
                     items(filteredRentals) { rental ->
-                        val code = rental["booking_code"]?.toString() ?: rental["code"]?.toString() ?: "FMK-84920"
-                        val vehicleName = rental["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
+                        val code = rental["booking_code"]?.toString() ?: rental["code"]?.toString() ?: ""
+                        val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
                         val vehicleImage = (rental["vehicle_image"]?.toString() ?: rental["image_url"]?.toString() ?: "").split(",").firstOrNull { it.isNotBlank() } ?: ""
                         val status = (rental["status"]?.toString() ?: "ACTIVE").uppercase()
-                        val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
+                        val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
                         val pickupLoc = rental["pickup_location"]?.toString() ?: "East Legon, Accra"
                         val dates = rental["rental_dates"]?.toString() ?: rental["start_time"]?.toString() ?: "Oct 12 – Oct 15, 2025"
 

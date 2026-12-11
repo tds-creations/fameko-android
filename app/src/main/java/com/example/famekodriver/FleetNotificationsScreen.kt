@@ -40,8 +40,8 @@ fun FleetNotificationsScreen(
     val sessionManager = remember { SessionManager(context) }
     val repository = remember { RentalRepository() }
 
-    val ownerIdStr = sessionManager.getDriverId() ?: "1"
-    val ownerIdInt = ownerIdStr.toIntOrNull() ?: 1
+    val ownerIdStr = sessionManager.getDriverId() ?: ""
+    val ownerIdInt = ownerIdStr.toIntOrNull() ?: 0
     val userRole = sessionManager.getUserRole().lowercase()
 
     var selectedFilter by remember { mutableStateOf("All") }

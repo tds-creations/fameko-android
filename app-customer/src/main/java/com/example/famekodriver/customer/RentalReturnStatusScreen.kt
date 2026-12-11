@@ -35,8 +35,8 @@ fun RentalReturnStatusScreen(
 ) {
     val context = LocalContext.current
 
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val returnLocation = rental["destination_location"]?.toString() ?: "Kotoka Int'l Airport, Accra"
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val returnLocation = rental["destination_location"]?.toString() ?: ""
     val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Box(

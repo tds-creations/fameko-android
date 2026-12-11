@@ -63,14 +63,14 @@ fun RentalDetailsScreen(
         popView()
     }
 
-    val rentalId = (rental["id"] as? Number)?.toInt() ?: 84920
+    val rentalId = (rental["id"] as? Number)?.toInt() ?: 0
     var currentStatus by remember { mutableStateOf((rental["status"]?.toString() ?: "BOOKED").uppercase()) }
 
-    val bookingCode = rental["booking_code"]?.toString() ?: "FMK-84920"
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val vehicleType = rental["vehicle_type"]?.toString() ?: "Compact SUV"
-    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
-    val pickupLocation = rental["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
+    val bookingCode = rental["booking_code"]?.toString() ?: ""
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val vehicleType = rental["vehicle_type"]?.toString() ?: ""
+    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
+    val pickupLocation = rental["pickup_location"]?.toString() ?: ""
     val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     val isRequested = currentStatus in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL")

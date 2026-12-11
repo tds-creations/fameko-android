@@ -52,14 +52,20 @@ fun RentalDashboardScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val ownerId = sessionManager.getDriverId()?.toIntOrNull() ?: 1
-        repository.getFleetVehicles(ownerId).onSuccess { list ->
-            dbVehicles = list
-        }
-        repository.getDriverRentals(ownerId.toString()).onSuccess { list ->
-            dbRentals = list
-            isLoaded = true
-        }.onFailure {
+        val ownerId = sessionManager.getDriverId()?.toIntOrNull()
+        if (ownerId != null && ownerId > 0) {
+            repository.getFleetVehicles(ownerId).onSuccess { list ->
+                dbVehicles = list
+            }
+            repository.getDriverRentals(ownerId.toString()).onSuccess { list ->
+                dbRentals = list
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbVehicles = emptyList()
+            dbRentals = emptyList()
             isLoaded = true
         }
     }
@@ -409,10 +415,10 @@ fun RentalDashboardScreen(
                                 }
                             } else {
                                 pendingRequests.take(2).forEach { req ->
-                                    val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Kwame Boateng"
-                                    val vehicleName = req["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
-                                    val dates = req["dates"]?.toString() ?: "3 days"
-                                    val expectedAmount = (req["expected_amount"] ?: req["total_price"] ?: 0.0) as? Number ?: 1950.0
+                                    val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Customer"
+                                    val vehicleName = req["vehicle_name"]?.toString() ?: "Rental Vehicle"
+                                    val dates = req["dates"]?.toString() ?: ""
+                                    val expectedAmount = (req["expected_amount"] ?: req["total_price"] ?: 0.0) as? Number ?: 0.0
 
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -475,9 +481,9 @@ fun RentalDashboardScreen(
                                 }
                             } else {
                                 upcomingHandovers.take(2).forEach { handover ->
-                                    val vehicleName = handover["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
-                                    val pickupLoc = handover["pickup_location"]?.toString() ?: "East Legon, Accra"
-                                    val renterName = handover["renter_name"]?.toString() ?: handover["customer_name"]?.toString() ?: "Kwame Boateng"
+                                    val vehicleName = handover["vehicle_name"]?.toString() ?: "Rental Vehicle"
+                                    val pickupLoc = handover["pickup_location"]?.toString() ?: ""
+                                    val renterName = handover["renter_name"]?.toString() ?: handover["customer_name"]?.toString() ?: "Customer"
 
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFF8FAFC), border = BorderStroke(1.dp, Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {
                                         Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

@@ -51,11 +51,16 @@ fun FleetEarningsScreen(
     var showDatePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbTransactions = list
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbTransactions = list
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbTransactions = emptyList()
             isLoaded = true
         }
 

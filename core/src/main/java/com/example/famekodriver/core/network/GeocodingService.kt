@@ -389,6 +389,14 @@ interface FamekoApiService {
     @GET("customer/profile/{id}")
     suspend fun getCustomerProfile(@Path("id") id: String): Map<String, Any>
 
+    @Multipart
+    @POST("rentals/{id}/licence/upload")
+    suspend fun uploadCustomerRentalLicence(
+        @Path("id") id: Int,
+        @Part("userId") userId: RequestBody,
+        @Part licence_image: MultipartBody.Part
+    ): Map<String, Any>
+
     @FormUrlEncoded
     @POST("customer/update-profile")
     suspend fun updateCustomerProfile(

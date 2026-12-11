@@ -61,9 +61,9 @@ fun FamekoSupportScreen(
     val listState = rememberLazyListState()
 
     val userId = if (userType.equals("customer", ignoreCase = true)) {
-        sessionManager.getCustomerId()?.toIntOrNull() ?: sessionManager.getDriverId()?.toIntOrNull() ?: 1
+        sessionManager.getCustomerId()?.toIntOrNull() ?: sessionManager.getDriverId()?.toIntOrNull() ?: 0
     } else {
-        sessionManager.getDriverId()?.toIntOrNull() ?: 1
+        sessionManager.getDriverId()?.toIntOrNull() ?: 0
     }
     
     val supportConvId = if (userType.equals("customer", ignoreCase = true)) {

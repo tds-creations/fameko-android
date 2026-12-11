@@ -68,8 +68,10 @@ fun SupportScreen(onBack: () -> Unit) {
     }
     
     LaunchedEffect(Unit) {
-        val customerId = sessionManager.getDriverId() ?: "1"
-        repository.getSupportTickets(customerId).onSuccess { tickets = it }
+        val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId()
+        if (!customerId.isNullOrBlank()) {
+            repository.getSupportTickets(customerId).onSuccess { tickets = it }
+        }
     }
 
     Box(

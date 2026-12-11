@@ -37,10 +37,10 @@ fun FleetReturnInspectionScreen(
 ) {
     val context = LocalContext.current
 
-    val code = rental["code"]?.toString() ?: "FMK-84920"
-    val renterName = rental["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val plate = rental["plate_number"]?.toString() ?: "GW-4821-23"
+    val code = rental["code"]?.toString() ?: (rental["booking_code"]?.toString() ?: "")
+    val renterName = rental["renter_name"]?.toString() ?: (rental["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val plate = rental["plate_number"]?.toString() ?: ""
 
     var checkExterior by remember { mutableStateOf(true) }
     var checkTyres by remember { mutableStateOf(true) }

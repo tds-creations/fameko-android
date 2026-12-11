@@ -97,7 +97,7 @@ fun AdminSupportChatScreen(
     var showSafetyModal by remember { mutableStateOf(false) }
     var typingJob by remember { mutableStateOf<Job?>(null) }
 
-    val adminId = sessionManager.getDriverId()?.toIntOrNull() ?: 9999
+    val adminId = sessionManager.getDriverId()?.toIntOrNull() ?: 0
 
     val currentDriverName = driverName.ifBlank { "Driver #$driverId" }
 

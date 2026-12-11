@@ -36,12 +36,13 @@ fun ReviewRentalRequestScreen(
 ) {
     val context = LocalContext.current
 
-    val code = request["code"]?.toString() ?: "FMK-84920"
-    val renterName = request["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = request["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val dates = request["dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
-    val duration = request["duration"]?.toString() ?: "3 Days"
-    val expectedAmount = (request["expected_amount"] as? Number)?.toDouble() ?: 1950.0
+    val code = request["code"]?.toString() ?: (request["booking_code"]?.toString() ?: "")
+    val renterName = request["renter_name"]?.toString() ?: (request["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = request["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val plate = request["plate_number"]?.toString() ?: (request["vehicle_number"]?.toString() ?: "")
+    val dates = request["dates"]?.toString() ?: (request["rental_dates"]?.toString() ?: "")
+    val duration = request["duration"]?.toString() ?: ""
+    val expectedAmount = ((request["expected_amount"] ?: request["total_price"]) as? Number)?.toDouble() ?: 0.0
 
     Scaffold(
         topBar = {
@@ -282,8 +283,10 @@ fun ReviewRentalRequestScreen(
                                 Text("Automatic • Petrol • 5 Seats", fontSize = 12.sp, color = Color(0xFF64748B))
                             }
 
-                            Surface(color = Color(0xFFF1F5F9), shape = RoundedCornerShape(8.dp)) {
-                                Text("GW-4821-23", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            if (plate.isNotBlank()) {
+                                Surface(color = Color(0xFFF1F5F9), shape = RoundedCornerShape(8.dp)) {
+                                    Text(plate, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
                             }
                         }
                     }

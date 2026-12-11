@@ -439,4 +439,114 @@ object RedisManager {
             println("Redis Call Del Error: ${e.message}")
         }
     }
+
+    // --- CUSTOMER RENTAL DRIVING LICENCE STORAGE (TEMPORARY ENCRYPTED REDIS) ---
+
+    val DEFAULT_LICENCE_TTL_SECONDS: Long =
+        (System.getenv("CUSTOMER_LICENCE_REDIS_TTL_SECONDS")?.toLongOrNull() ?: 691200L) // 8 days default
+
+    fun licenceKey(rentalId: Int): String = "customer_rental_licence:$rentalId"
+
+    /**
+     * Check if Redis server connection is active
+     */
+    fun isRedisConnected(): Boolean {
+        return try {
+            pool.resource.use { jedis ->
+                jedis.ping() == "PONG"
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Store encrypted customer rental licence in Redis
+     */
+    fun storeCustomerRentalLicence(
+        rentalId: Int,
+        imageBytes: ByteArray,
+        mimeType: String = "image/jpeg",
+        ttlSeconds: Long = DEFAULT_LICENCE_TTL_SECONDS
+    ): Boolean {
+        return try {
+            val encryptedBytes = LicenceEncryptionService.encrypt(imageBytes)
+            val base64Encrypted = java.util.Base64.getEncoder().encodeToString(encryptedBytes)
+            val payloadMap = mapOf(
+                "mimeType" to mimeType,
+                "data" to base64Encrypted,
+                "uploadedAt" to System.currentTimeMillis().toString()
+            )
+            val jsonPayload = com.google.gson.Gson().toJson(payloadMap)
+            pool.resource.use { jedis ->
+                val res = jedis.setex(licenceKey(rentalId), ttlSeconds, jsonPayload)
+                res == "OK"
+            }
+        } catch (e: Throwable) {
+            println("Redis Customer Licence Store Error: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Retrieve decrypted customer rental licence from Redis
+     */
+    fun getCustomerRentalLicence(rentalId: Int): Pair<ByteArray, String>? {
+        return try {
+            val jsonPayload = get(licenceKey(rentalId)) ?: return null
+            val map = com.google.gson.Gson().fromJson(jsonPayload, Map::class.java)
+            val mimeType = map["mimeType"]?.toString() ?: "image/jpeg"
+            val base64Data = map["data"]?.toString() ?: return null
+            val encryptedBytes = java.util.Base64.getDecoder().decode(base64Data)
+            val decryptedBytes = LicenceEncryptionService.decrypt(encryptedBytes)
+            Pair(decryptedBytes, mimeType)
+        } catch (e: Throwable) {
+            println("Redis Customer Licence Get/Decrypt Error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Check if customer rental licence exists in Redis
+     */
+    fun hasCustomerRentalLicence(rentalId: Int): Boolean {
+        return try {
+            pool.resource.use { jedis ->
+                jedis.exists(licenceKey(rentalId))
+            }
+        } catch (e: Throwable) {
+            println("Redis Customer Licence Exists Error: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Renew/extend Redis TTL for customer rental licence
+     */
+    fun renewCustomerRentalLicenceTTL(rentalId: Int, extraTtlSeconds: Long = DEFAULT_LICENCE_TTL_SECONDS): Boolean {
+        return try {
+            pool.resource.use { jedis ->
+                val result = jedis.expire(licenceKey(rentalId), extraTtlSeconds)
+                result > 0
+            }
+        } catch (e: Throwable) {
+            println("Redis Customer Licence TTL Renewal Error: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Delete customer rental licence immediately from Redis
+     */
+    fun deleteCustomerRentalLicence(rentalId: Int): Boolean {
+        return try {
+            pool.resource.use { jedis ->
+                jedis.del(licenceKey(rentalId))
+                true
+            }
+        } catch (e: Throwable) {
+            println("Redis Customer Licence Delete Error: ${e.message}")
+            false
+        }
+    }
 }

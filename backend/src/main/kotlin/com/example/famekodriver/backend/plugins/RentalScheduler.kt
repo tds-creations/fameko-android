@@ -23,6 +23,25 @@ fun Application.configureRentalScheduler() {
 
     // Configure asynchronous outbox processor worker
     configureNotificationOutboxProcessor()
+
+    // Configure customer rental licence Redis TTL & cleanup scheduler
+    configureCustomerLicenceCleanupScheduler()
+}
+
+fun Application.configureCustomerLicenceCleanupScheduler() {
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            try {
+                if (com.example.famekodriver.backend.services.RedisManager.tryDistributedLock("licence_cleanup_lock", ttlSeconds = 55)) {
+                    DatabaseRepository.processPendingLicenceCleanups()
+                    DatabaseRepository.renewActiveRentalLicenceTTLs()
+                }
+            } catch (e: Exception) {
+                log.error("Error in licence cleanup scheduler: ${e.message}", e)
+            }
+            delay(60.seconds)
+        }
+    }
 }
 
 fun Application.configureNotificationOutboxProcessor() {

@@ -51,11 +51,16 @@ fun FleetActiveRentalsScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbActiveRentals = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "IN_PROGRESS", "UNLOCKED") }
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbActiveRentals = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "IN_PROGRESS", "UNLOCKED") }
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbActiveRentals = emptyList()
             isLoaded = true
         }
     }
@@ -271,11 +276,11 @@ fun FleetActiveRentalsScreen(
                     }
                 } else {
                     items(filteredList) { item ->
-                        val vehicleName = item["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
-                        val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: "Kwame Boateng"
+                        val vehicleName = item["vehicle_name"]?.toString() ?: "Rental Vehicle"
+                        val renterName = item["renter_name"]?.toString() ?: item["customer_name"]?.toString() ?: "Customer"
                         val driveType = item["drive_type"]?.toString() ?: (if (item["is_self_drive"] == true) "Self-drive" else "Chauffeur")
-                        val startTime = item["start_time"]?.toString() ?: "Oct 12, 10:14 AM"
-                        val expectedReturn = item["expected_return"]?.toString() ?: "Oct 15, 10:00 AM"
+                        val startTime = item["start_time"]?.toString() ?: ""
+                        val expectedReturn = item["expected_return"]?.toString() ?: ""
                         val imgUrl = item["image_url"]?.toString() ?: item["vehicle_image"]?.toString() ?: ""
 
                         Card(

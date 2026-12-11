@@ -46,6 +46,41 @@ val sosFlow = MutableSharedFlow<SOSAlert>(extraBufferCapacity = 64)
 val PAYSTACK_SECRET = System.getenv("PAYSTACK_SECRET") ?: ""
 val IS_PRODUCTION = System.getenv("PRODUCTION") == "true"
 
+data class AuthenticatedCaller(
+    val userId: Int,
+    val role: String,
+    val isAdmin: Boolean
+)
+
+fun ApplicationCall.extractAuthenticatedCaller(): AuthenticatedCaller? {
+    val adminPrincipal = principal<AdminPrincipal>()
+    if (adminPrincipal != null) {
+        return AuthenticatedCaller(userId = 0, role = "ADMIN", isAdmin = true)
+    }
+    val adminSession = sessions.get<AdminSession>()
+    if (adminSession != null) {
+        return AuthenticatedCaller(userId = 0, role = "ADMIN", isAdmin = true)
+    }
+
+    val authHeader = request.headers[HttpHeaders.Authorization]
+        ?: request.headers["X-Auth-Token"]
+        ?: request.headers["X-JWT-Token"]
+        ?: request.queryParameters["token"]
+        ?: ""
+    val tokenStr = authHeader.removePrefix("Bearer ").trim()
+    if (tokenStr.isBlank()) return null
+
+    val jwtPayload = JwtUtils.verifyToken(tokenStr) ?: return null
+    val parsedUserId = jwtPayload.sub.removePrefix("CUSTOMER_").removePrefix("DRIVER_").removePrefix("ADMIN_").toIntOrNull() ?: return null
+    val parsedRole = jwtPayload.role.uppercase()
+
+    return AuthenticatedCaller(
+        userId = parsedUserId,
+        role = parsedRole,
+        isAdmin = (parsedRole == "ADMIN")
+    )
+}
+
 fun Application.configureRouting() {
     install(io.ktor.server.plugins.statuspages.StatusPages) {
         exception<Throwable> { call, cause ->
@@ -1572,6 +1607,107 @@ fun Application.configureRouting() {
                     call.respond(mapOf("success" to false))
                 }
             }
+
+            // --- CUSTOMER RENTAL DRIVING LICENCE UPLOAD & RETRIEVAL (REDIS ENCRYPTED) ---
+            post("/{id}/licence/upload") {
+                val rentalId = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid rental ID"))
+
+                val caller = call.extractAuthenticatedCaller()
+                if (caller == null) {
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "message" to "Unauthenticated request: Valid JWT token or Admin session required"))
+                }
+
+                val rental = DatabaseRepository.getRentalById(rentalId)
+                if (rental == null) {
+                    return@post call.respond(HttpStatusCode.NotFound, mapOf("success" to false, "message" to "Rental booking not found"))
+                }
+
+                var imageBytes: ByteArray? = null
+                var mimeType = "image/jpeg"
+
+                if (call.request.contentType().match(ContentType.MultiPart.FormData)) {
+                    val multipart = call.receiveMultipart()
+                    multipart.forEachPart { part ->
+                        when (part) {
+                            is PartData.FileItem -> {
+                                val bytes = part.streamProvider().readBytes()
+                                if (bytes.isNotEmpty()) {
+                                    imageBytes = bytes
+                                    part.contentType?.toString()?.let { mimeType = it }
+                                }
+                            }
+                            else -> {}
+                        }
+                        part.dispose()
+                    }
+                } else {
+                    val params = call.receiveParameters()
+                    val base64Data = params["image_base64"] ?: params["data"]
+                    if (!base64Data.isNullOrBlank()) {
+                        try {
+                            val cleanBase64 = if (base64Data.contains(",")) base64Data.substringAfter(",") else base64Data
+                            imageBytes = java.util.Base64.getDecoder().decode(cleanBase64)
+                        } catch (_: Exception) {}
+                    }
+                }
+
+                if (imageBytes == null || imageBytes!!.isEmpty()) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "No licence image content provided"))
+                }
+
+                if (imageBytes!!.size > 10 * 1024 * 1024) {
+                    return@post call.respond(HttpStatusCode.PayloadTooLarge, mapOf("success" to false, "message" to "Licence image exceeds 10MB size limit"))
+                }
+
+                val rentalCustomerId = (rental["customer_id"] as? Number)?.toInt() ?: 0
+                val isAuthorizedCustomer = (caller.role == "CUSTOMER" && caller.userId == rentalCustomerId)
+                if (!isAuthorizedCustomer && !caller.isAdmin) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "message" to "Forbidden: Only the booking customer can upload this licence"))
+                }
+
+                val saved = DatabaseRepository.saveCustomerRentalLicence(rentalId, imageBytes!!, mimeType)
+                if (saved) {
+                    call.respond(mapOf("success" to true, "message" to "Customer rental licence encrypted and stored securely in Redis."))
+                } else {
+                    call.respond(HttpStatusCode.InternalServerError, mapOf("success" to false, "message" to "Failed to save licence to temporary secure storage"))
+                }
+            }
+
+            get("/{id}/licence") {
+                val rentalId = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Invalid rental ID"))
+
+                val caller = call.extractAuthenticatedCaller()
+                if (caller == null) {
+                    return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "message" to "Unauthenticated request: Valid JWT token or Admin session required"))
+                }
+
+                val rental = DatabaseRepository.getRentalById(rentalId)
+                if (rental == null) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("success" to false, "message" to "Rental booking not found"))
+                }
+
+                val rentalCustomerId = (rental["customer_id"] as? Number)?.toInt() ?: 0
+                val vehicleOwnerId = (rental["owner_id"] as? Number)?.toInt()
+                    ?: (rental["vehicle_owner_id"] as? Number)?.toInt()
+                    ?: 0
+
+                val isAuthorizedCustomer = (caller.role == "CUSTOMER" && caller.userId == rentalCustomerId)
+                val isAuthorizedFleetOwner = (caller.userId == vehicleOwnerId && vehicleOwnerId > 0)
+                val isAdmin = caller.isAdmin
+
+                if (!isAuthorizedCustomer && !isAuthorizedFleetOwner && !isAdmin) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "message" to "Unauthorized access to customer rental licence document"))
+                }
+
+                val licenceData = DatabaseRepository.getCustomerRentalLicence(rentalId)
+                if (licenceData != null) {
+                    val (imageBytes, mimeType) = licenceData
+                    val contentType = try { ContentType.parse(mimeType) } catch (_: Exception) { ContentType.Image.JPEG }
+                    call.respondBytes(imageBytes, contentType, HttpStatusCode.OK)
+                } else {
+                    call.respond(HttpStatusCode.NotFound, mapOf("success" to false, "message" to "Customer rental licence document not found or expired"))
+                }
+            }
             get("/rates") {
                 call.respond(DatabaseRepository.getRentalRates())
             }
@@ -1855,7 +1991,11 @@ fun Application.configureRouting() {
                         "autoApproved" to true
                     ))
                 } else {
-                    val email = DatabaseRepository.getDriverEmail(driverId) ?: "driver_$driverId@example.com"
+                    val email = DatabaseRepository.getDriverEmail(driverId)
+                    if (email.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("success" to false, "message" to "Driver email not found"))
+                        return@post
+                    }
                     val reference = "DAILY_FEE_${driverId}_${System.currentTimeMillis()}"
                     val paystackData = DatabaseRepository.initializePaystackPayment(email, amount, reference)
                     
@@ -1938,8 +2078,8 @@ fun Application.configureRouting() {
             route("/rentals") {
                 get("/{driverId}") {
                     val idStr = call.parameters["driverId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-                    val numericId = idStr.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-                    call.respond(DatabaseRepository.getDriverRentals(numericId))
+                    val role = call.request.queryParameters["role"]
+                    call.respond(DatabaseRepository.getDriverRentals(idStr, role))
                 }
 
                 post("/verify") {

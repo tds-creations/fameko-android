@@ -73,8 +73,8 @@ fun FleetManagementScreen(
 
     val repository = remember { com.example.famekodriver.core.data.repository.RentalRepository() }
     val driverRepository = remember { com.example.famekodriver.core.data.repository.DriverRepository.getInstance() }
-    val ownerIdStr = sessionManager.getDriverId() ?: "1"
-    val ownerIdInt = ownerIdStr.toIntOrNull() ?: 1
+    val ownerIdStr = sessionManager.getDriverId() ?: ""
+    val ownerIdInt = ownerIdStr.toIntOrNull() ?: 0
     val userRole = sessionManager.getUserRole().lowercase()
 
     var unreadCount by remember { mutableStateOf(0) }

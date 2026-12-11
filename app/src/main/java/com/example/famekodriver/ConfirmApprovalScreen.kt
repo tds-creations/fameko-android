@@ -32,11 +32,11 @@ fun ConfirmApprovalScreen(
 ) {
     val context = LocalContext.current
 
-    val code = request["code"]?.toString() ?: "FMK-84920"
-    val renterName = request["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = request["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val dates = request["dates"]?.toString() ?: "Oct 12 – Oct 15 (3 Days)"
-    val expectedAmount = (request["expected_amount"] as? Number)?.toDouble() ?: 1950.0
+    val code = request["code"]?.toString() ?: (request["booking_code"]?.toString() ?: "")
+    val renterName = request["renter_name"]?.toString() ?: (request["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = request["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val dates = request["dates"]?.toString() ?: (request["rental_dates"]?.toString() ?: "")
+    val expectedAmount = ((request["expected_amount"] ?: request["total_price"]) as? Number)?.toDouble() ?: 0.0
 
     Scaffold(
         topBar = {

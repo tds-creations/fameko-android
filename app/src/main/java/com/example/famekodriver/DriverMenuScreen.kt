@@ -38,7 +38,6 @@ fun DriverMenuScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToVehicleRegistration: () -> Unit = {},
     onNavigateToWallet: () -> Unit,
-    onNavigateToRentals: () -> Unit,
     onNavigateToRideHistory: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToSupport: () -> Unit,
@@ -435,17 +434,6 @@ fun DriverMenuScreen(
                             title = "Ride History & Shift Logs",
                             subtitle = "${driverStats.totalDeliveries} completed trips",
                             onClick = onNavigateToRideHistory
-                        )
-                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                        DriverOpRow(
-                            icon = Icons.Default.DirectionsCar,
-                            iconColor = Color(0xFF059669),
-                            title = "Fameko Rental Jobs",
-                            subtitle = "Assigned vehicle rentals & chauffeur requests",
-                            badgeText = "Available",
-                            badgeColor = Color(0xFFECFDF5),
-                            badgeTextColor = Color(0xFF059669),
-                            onClick = onNavigateToRentals
                         )
                         HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                         DriverOpRow(

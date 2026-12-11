@@ -174,7 +174,6 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = Screen.VehicleRegistration
                             },
                             onNavigateToWallet = { currentScreen = Screen.Earnings },
-                            onNavigateToRentals = { currentScreen = Screen.Rentals },
                             onNavigateToRideHistory = { currentScreen = Screen.RideHistory },
                             onNavigateToSettings = { currentScreen = Screen.Settings },
                             onNavigateToSupport = { currentScreen = Screen.SupportChat },

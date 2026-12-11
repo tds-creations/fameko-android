@@ -37,9 +37,9 @@ fun ActiveRentalDashboardScreen(
 ) {
     val context = LocalContext.current
 
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val plateNumber = rental["vehicle_number"]?.toString() ?: "GW-4821-23"
-    val pickupLocation = rental["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val plateNumber = rental["vehicle_number"]?.toString() ?: ""
+    val pickupLocation = rental["pickup_location"]?.toString() ?: ""
     val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Box(

@@ -604,13 +604,13 @@ fun FleetVehicleDetailsScreen(
                         if (activeBooking != null) {
                             val bookingCode = activeBooking["code"]?.toString()
                                 ?: activeBooking["booking_code"]?.toString()
-                                ?: "#FMK-84920"
+                                ?: ""
                             val renterName = activeBooking["renter_name"]?.toString()
                                 ?: activeBooking["customer_name"]?.toString()
-                                ?: "Renter"
+                                ?: "Customer"
                             val bookingDates = activeBooking["dates"]?.toString()
                                 ?: activeBooking["duration"]?.toString()
-                                ?: "Active Rental Period"
+                                ?: ""
 
                             Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
                                 Row(

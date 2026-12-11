@@ -53,11 +53,16 @@ fun FleetExpectedReturnsScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbExpectedReturns = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "RETURN_PENDING", "DUE_SOON") }
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbExpectedReturns = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("ACTIVE", "RETURN_PENDING", "DUE_SOON") }
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbExpectedReturns = emptyList()
             isLoaded = true
         }
     }

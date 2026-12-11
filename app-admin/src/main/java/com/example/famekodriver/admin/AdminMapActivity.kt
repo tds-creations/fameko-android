@@ -1479,7 +1479,17 @@ fun AdminRentalsScreen(viewModel: AdminViewModel = viewModel()) {
                                 Text(rental["status"] as? String ?: "PENDING", fontWeight = FontWeight.Bold, color = Color(0xFF28A745), fontSize = 12.sp)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("Customer: ${rental["customer_name"]}", fontSize = 12.sp, color = Color.Gray)
+                            Text("Customer: ${rental["customer_name"] ?: "N/A"}", fontSize = 12.sp, color = Color.Gray)
+                            val ownerName = rental["owner_name"] as? String ?: ""
+                            val ownerCompany = rental["owner_company"] as? String ?: ""
+                            val ownerPhone = rental["owner_phone"] as? String ?: ""
+                            val ownerDisplay = when {
+                                ownerCompany.isNotBlank() && ownerName.isNotBlank() -> "$ownerName ($ownerCompany)"
+                                ownerName.isNotBlank() -> ownerName
+                                ownerCompany.isNotBlank() -> ownerCompany
+                                else -> "N/A"
+                            }
+                            Text("Owner: $ownerDisplay${if (ownerPhone.isNotBlank()) " • $ownerPhone" else ""}", fontSize = 12.sp, color = Color.Gray)
                             Text("Price: ${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(rental["total_price"])}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }

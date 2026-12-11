@@ -46,16 +46,21 @@ fun CustomerHistoryScreen(
     
     fun fetchTrips() {
         isLoading = true
-        val customerId = sessionManager.getDriverId() ?: "1"
-        scope.launch {
-            repository.getCustomerTrips(customerId)
-                .onSuccess {
-                    trips = it
-                    isLoading = false
-                }
-                .onFailure {
-                    isLoading = false
-                }
+        val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId()
+        if (!customerId.isNullOrBlank()) {
+            scope.launch {
+                repository.getCustomerTrips(customerId)
+                    .onSuccess {
+                        trips = it
+                        isLoading = false
+                    }
+                    .onFailure {
+                        isLoading = false
+                    }
+            }
+        } else {
+            trips = emptyList()
+            isLoading = false
         }
     }
     
@@ -69,11 +74,13 @@ fun CustomerHistoryScreen(
                 actions = {
                     if (trips.isNotEmpty()) {
                         IconButton(onClick = {
-                            val customerId = sessionManager.getDriverId() ?: "1"
-                            scope.launch {
-                                repository.clearAllTrips(customerId).onSuccess {
-                                    Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
-                                    fetchTrips()
+                            val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId()
+                            if (!customerId.isNullOrBlank()) {
+                                scope.launch {
+                                    repository.clearAllTrips(customerId).onSuccess {
+                                        Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
+                                        fetchTrips()
+                                    }
                                 }
                             }
                         }) {

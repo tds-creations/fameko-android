@@ -5,7 +5,6 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import java.sql.Connection
 import javax.sql.DataSource
-import org.mindrot.jbcrypt.BCrypt
 
 object DatabaseInitializer {
     private var dataSource: HikariDataSource? = null
@@ -91,11 +90,7 @@ object DatabaseInitializer {
                         createTables(conn)
                         migrateTables(conn)
                         migrateFleetOwners(conn)
-                        seedAdmin(conn)
-                        seedTestCustomer(conn)
                         seedRideCategories(conn)
-                        seedRentalVehicles(conn)
-                        seedRentals(conn)
                         SchemaValidator.checkSchemaIntegrity(conn)
                         println("Database initialization complete.")
                     } finally {
@@ -387,6 +382,10 @@ object DatabaseInitializer {
             "CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(user_id, user_type, is_read);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_rental ON notifications(rental_id);",
             "CREATE INDEX IF NOT EXISTS idx_outbox_status_retry ON notification_outbox(status, next_retry_at);",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS customer_licence_ref TEXT;",
+            "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS customer_licence_uploaded_at TIMESTAMP;",
+            "CREATE TABLE IF NOT EXISTS pending_licence_cleanups (id SERIAL PRIMARY KEY, rental_id INTEGER NOT NULL, action TEXT DEFAULT 'DELETE', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, retry_count INTEGER DEFAULT 0, last_error TEXT);",
+            "CREATE INDEX IF NOT EXISTS idx_pending_licence_cleanups ON pending_licence_cleanups(rental_id);",
             "UPDATE rental_vehicles SET status = 'AVAILABLE' WHERE status IS NULL;",
             "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;"
         )
@@ -397,31 +396,12 @@ object DatabaseInitializer {
         }
     }
 
-    private fun seedTestCustomer(conn: Connection) {
-        try {
-            val passHash = org.mindrot.jbcrypt.BCrypt.hashpw("password123", org.mindrot.jbcrypt.BCrypt.gensalt())
-            val sql = """
-                INSERT INTO customers (id, name, email, phone, password, region, default_address)
-                VALUES (1, 'Kwame Boateng', 'testcustomer@fameko.com', '+233241234567', '$passHash', 'Greater Accra', 'East Legon, Accra')
-                ON CONFLICT (id) DO UPDATE SET
-                    name = EXCLUDED.name,
-                    email = EXCLUDED.email,
-                    phone = EXCLUDED.phone,
-                    password = EXCLUDED.password
-            """.trimIndent()
-            conn.createStatement().execute(sql)
-            println("Database: Test customer (id=1, Kwame Boateng) seeded successfully.")
-        } catch (e: Exception) {
-            println("Database: Customer seeding notice: ${e.message}")
-        }
-    }
-
     private fun migrateFleetOwners(conn: Connection) {
         try {
             println("Migration: Moving fleet owners from drivers to fleet_owners table...")
             val insertSql = """
                 INSERT INTO fleet_owners (full_name, email, phone, password, company_name, registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token)
-                SELECT full_name, email, phone, password, COALESCE(company_name, 'My Fleet'), registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token
+                SELECT full_name, email, phone, password, COALESCE(company_name, 'Fleet Owner'), registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token
                 FROM drivers 
                 WHERE (user_role = 'OWNER' OR user_role = 'BOTH')
                 AND email NOT IN (SELECT email FROM fleet_owners)
@@ -440,7 +420,7 @@ object DatabaseInitializer {
                 conn.createStatement().execute(linkSql)
             } catch (_: Exception) {}
 
-            conn.createStatement().execute("DELETE FROM orders WHERE id = 0; SELECT setval('orders_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM orders), 1), true); UPDATE rental_vehicles SET owner_id = 1 WHERE owner_id IS NULL OR owner_id = 0; UPDATE drivers SET id_front_image = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791741320/dwxrif1bfvyzhohq35cf.jpg' WHERE id = 1 AND (id_front_image IS NULL OR id_front_image = ''); UPDATE drivers SET profile_picture = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791762553/fm2wfzoew2flpxqmule6.jpg' WHERE id = 1 AND (profile_picture IS NULL OR profile_picture = ''); UPDATE drivers SET vehicle_image = 'https://res.cloudinary.com/df3jnubvy/image/upload/v1791741351/fleet_vehicles/l2lqzyaouzhbkcfxf98q.jpg' WHERE id = 1 AND (vehicle_image IS NULL OR vehicle_image = '');")
+            conn.createStatement().execute("DELETE FROM orders WHERE id = 0; SELECT setval('orders_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM orders), 1), true);")
 
             println("Migration: Fleet owner data migration complete.")
         } catch (e: Exception) {
@@ -468,68 +448,6 @@ object DatabaseInitializer {
             }
         } catch (e: Exception) {
             println("Seeding error (ride_categories): ${e.message}")
-        }
-    }
-
-    private fun seedRentalVehicles(conn: Connection) {
-        try {
-            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM rental_vehicles")
-            if (res.next() && res.getInt(1) == 0) {
-                println("Seeding initial rental vehicles...")
-                val sql = """
-                    INSERT INTO rental_vehicles 
-                    (owner_id, name, model, vehicle_type, vehicle_number, daily_rate, description, features, image_urls, is_available, status, location, seats, transmission, fuel_type)
-                    VALUES 
-                    (1, '2023 Toyota RAV4 XLE', 'RAV4 XLE', 'SUV', 'GW-4821-23', 650.00, 'Clean, well-maintained 2023 Toyota RAV4 XLE with ice-cold dual-zone AC, reverse camera, and spacious boot for Accra city or uncountry trips.', 'Air Conditioning, GPS Navigation, Backup Camera, Bluetooth', 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'East Legon, Lagos Ave, Accra', 5, 'Automatic', 'Petrol'),
-                    (1, '2022 Toyota Corolla', 'Corolla', 'Sedan', 'GR-1092-22', 420.00, 'Reliable and fuel-efficient 2022 Toyota Corolla Sedan for smooth daily commuting in Accra.', 'Air Conditioning, Bluetooth, USB Charger, Eco Mode', 'https://images.unsplash.com/photo-1590362891991-f776e747a588?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Osu, Oxford St, Accra', 5, 'Automatic', 'Petrol'),
-                    (1, '2021 Honda CR-V', 'CR-V', 'SUV', 'GT-7734-21', 580.00, 'Spacious 2021 Honda CR-V with leather interior, sunroof, and all-wheel drive.', 'Air Conditioning, Leather Seats, GPS, Sunroof', 'https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Cantonments, Accra', 5, 'Automatic', 'Petrol'),
-                    (1, '2022 Toyota Hilux 4x4', 'Hilux', 'Pickup', 'GN-5510-22', 750.00, 'Rugged 4x4 Toyota Hilux Double Cab pickup truck for heavy duty and upcountry journeys.', 'Air Conditioning, 4x4 Drive, Tow Hitch, Bluetooth', 'https://images.unsplash.com/photo-1559416523-140ddc3d238c?w=800&auto=format&fit=crop&q=80', false, 'MAINTENANCE', 'Airport Residential, Accra', 5, 'Manual', 'Diesel'),
-                    (1, '2020 Kia Sportage', 'Sportage', 'SUV', 'GE-3308-20', 520.00, 'Compact crossover SUV with comfortable seats and Bluetooth connectivity.', 'Air Conditioning, Bluetooth, Backup Camera', 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=800&auto=format&fit=crop&q=80', false, 'INACTIVE', 'Spintex, Accra', 5, 'Automatic', 'Petrol'),
-                    (1, '2024 Hyundai Tucson', 'Tucson', 'SUV', 'GT-1094-24', 680.00, 'Modern 2024 Hyundai Tucson Hybrid with digital dashboard and advanced safety features.', 'Air Conditioning, Digital Dash, Apple CarPlay, Adaptive Cruise', 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=800&auto=format&fit=crop&q=80', true, 'AVAILABLE', 'Adum, Kumasi', 5, 'Automatic', 'Hybrid')
-                """.trimIndent()
-                conn.createStatement().execute(sql)
-                println("Initial rental vehicles seeded successfully.")
-            }
-        } catch (e: Exception) {
-            println("Database: Rental vehicles seeding notice: ${e.message}")
-        }
-    }
-
-    private fun seedRentals(conn: Connection) {
-        try {
-            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM rentals")
-            if (res.next() && res.getInt(1) == 0) {
-                println("Seeding initial rental bookings...")
-                val sql = """
-                    INSERT INTO rentals 
-                    (customer_id, vehicle_id, driver_id, pickup_location, destination_location, total_price, status, booking_code, trip_notes, start_time, is_self_drive, payment_method, payment_status, duration_hours, handover_verification_code)
-                    VALUES 
-                    (1, 1, 1, 'East Legon, Lagos Ave, Accra', 'Kotoka Int Airport, Accra', 1950.00, 'BOOKED', 'FMK-84920', 'Arriving at 9:45 AM', CURRENT_TIMESTAMP, true, 'CASH', 'PAID', 72, '482915'),
-                    (1, 2, 1, 'Airport Residential Area, Accra', 'Osu Oxford Street, Accra', 1500.00, 'BOOKED', 'FMK-83104', 'Chauffeur requested', CURRENT_TIMESTAMP, false, 'CASH', 'PAID', 48, '849210'),
-                    (1, 6, 1, 'Osu Oxford Street, Accra', 'East Legon, Accra', 3200.00, 'ACTIVE', 'FMK-81055', 'Long distance travel to Kumasi', CURRENT_TIMESTAMP, true, 'CASH', 'PAID', 120, '109424'),
-                    (1, 3, 1, 'Market Circle, Takoradi', 'Kotoka Int Airport, Accra', 2400.00, 'COMPLETED', 'FMK-79412', 'Family trip', CURRENT_TIMESTAMP - INTERVAL '7 days', true, 'CASH', 'PAID', 72, '794120')
-                """.trimIndent()
-                conn.createStatement().execute(sql)
-                println("Initial rental bookings seeded successfully.")
-            }
-        } catch (e: Exception) {
-            println("Database: Rental bookings seeding notice: ${e.message}")
-        }
-    }
-
-    private fun seedAdmin(conn: Connection) {
-        try {
-            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM admins WHERE username = 'admin'")
-            if (res.next() && res.getInt(1) == 0) {
-                val hashedPass = BCrypt.hashpw("feroA5002", BCrypt.gensalt())
-                val sql = "INSERT INTO admins (username, email, password, role, can_manage_admins) VALUES ('admin', 'niiodartei24@gmail.com', ?, 'SUPERADMIN', true)"
-                val stmt = conn.prepareStatement(sql)
-                stmt.setString(1, hashedPass)
-                stmt.executeUpdate()
-                println("Superadmin seeded.")
-            }
-        } catch (e: Exception) {
-            println("Seeding error: ${e.message}")
         }
     }
 }

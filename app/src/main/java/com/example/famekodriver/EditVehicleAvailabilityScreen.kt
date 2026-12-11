@@ -40,24 +40,24 @@ fun EditVehicleAvailabilityScreen(
 
     val vehicleId = (vehicle["id"] as? Number)?.toInt()
         ?: (vehicle["vehicle_id"] as? Number)?.toInt()
-        ?: 1
+        ?: 0
     val name = vehicle["name"]?.toString() ?: vehicle["vehicle_name"]?.toString() ?: "Vehicle"
     val model = vehicle["model"]?.toString() ?: ""
-    val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: "SUV"
+    val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: ""
     val plate = vehicle["plate_number"]?.toString() ?: vehicle["vehicle_number"]?.toString() ?: ""
-    val transmission = vehicle["transmission"]?.toString() ?: "Automatic"
-    val fuelType = vehicle["fuel_type"]?.toString() ?: "Petrol"
-    val initialRate = ((vehicle["daily_rate"] ?: vehicle["rate"]) as? Number)?.toDouble() ?: 650.0
+    val transmission = vehicle["transmission"]?.toString() ?: ""
+    val fuelType = vehicle["fuel_type"]?.toString() ?: ""
+    val initialRate = ((vehicle["daily_rate"] ?: vehicle["rate"]) as? Number)?.toDouble() ?: 0.0
     val initialStatus = (vehicle["status"]?.toString() ?: "AVAILABLE").uppercase()
 
     var currentImagesList by remember(vehicle) { mutableStateOf(extractVehicleImages(vehicle)) }
     val mainImage = currentImagesList.firstOrNull() ?: ""
 
     var selectedStatus by remember(vehicle) { mutableStateOf(initialStatus) }
-    var dailyRateText by remember(vehicle) { mutableStateOf(if (initialRate > 0) initialRate.toInt().toString() else "650") }
-    var pickupLocation by remember(vehicle) { mutableStateOf(vehicle["location"]?.toString() ?: "East Legon, Accra") }
+    var dailyRateText by remember(vehicle) { mutableStateOf(if (initialRate > 0) initialRate.toInt().toString() else "") }
+    var pickupLocation by remember(vehicle) { mutableStateOf(vehicle["location"]?.toString() ?: vehicle["pickup_location"]?.toString() ?: "") }
     var rentalTerms by remember(vehicle) {
-        mutableStateOf(vehicle["description"]?.toString() ?: "Valid Ghana Driver's License required. Minimum age 23. Fuel policy: Full-to-Full.")
+        mutableStateOf(vehicle["description"]?.toString() ?: vehicle["terms"]?.toString() ?: "")
     }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -222,12 +222,17 @@ fun EditVehicleAvailabilityScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(name, fontWeight = FontWeight.Black, fontSize = 16.sp, color = Color(0xFF0F172A))
-                            Spacer(Modifier.height(2.dp))
-                            Surface(color = Color(0xFFF1F5F9), shape = RoundedCornerShape(6.dp)) {
-                                Text(plate, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            if (plate.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Surface(color = Color(0xFFF1F5F9), shape = RoundedCornerShape(6.dp)) {
+                                    Text(plate, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text("$transmission • $fuelType", fontSize = 12.sp, color = Color(0xFF64748B))
+                            val details = listOf(transmission, fuelType, type).filter { it.isNotBlank() }.joinToString(" • ")
+                            if (details.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(details, fontSize = 12.sp, color = Color(0xFF64748B))
+                            }
                         }
                     }
                 }

@@ -38,8 +38,8 @@ fun RentalReturnInfoScreen(
 
     val completedCount = (if (check1) 1 else 0) + (if (check2) 1 else 0) + (if (check3) 1 else 0)
 
-    val bookingCode = rental["booking_code"]?.toString() ?: "FMK-84920"
-    val returnLocation = rental["destination_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
+    val bookingCode = rental["booking_code"]?.toString() ?: ""
+    val returnLocation = rental["destination_location"]?.toString() ?: ""
 
     Scaffold(
         topBar = {

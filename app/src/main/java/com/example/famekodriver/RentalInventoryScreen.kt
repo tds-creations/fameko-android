@@ -52,11 +52,16 @@ fun RentalInventoryScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedFilter) {
-        val ownerId = sessionManager.getDriverId()?.toIntOrNull() ?: 1
-        repository.getFleetVehicles(ownerId).onSuccess { list ->
-            inventoryVehicles = list
-            isLoaded = true
-        }.onFailure {
+        val ownerId = sessionManager.getDriverId()?.toIntOrNull()
+        if (ownerId != null && ownerId > 0) {
+            repository.getFleetVehicles(ownerId).onSuccess { list ->
+                inventoryVehicles = list
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            inventoryVehicles = emptyList()
             isLoaded = true
         }
     }

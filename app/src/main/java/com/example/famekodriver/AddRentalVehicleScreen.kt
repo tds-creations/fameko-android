@@ -40,27 +40,27 @@ fun AddRentalVehicleScreen(
     val scope = rememberCoroutineScope()
     val sessionManager = remember { SessionManager(context) }
     val repository = remember { DriverRepository.getInstance() }
-    val ownerId = sessionManager.getDriverId() ?: "1"
+    val ownerId = sessionManager.getDriverId() ?: ""
 
-    var makeAndModel by remember { mutableStateOf(vehicle?.get("name")?.toString() ?: "Toyota RAV4 XLE") }
-    var registrationNumber by remember { mutableStateOf(vehicle?.get("plate_number")?.toString() ?: "GW-4821-23") }
-    var selectedCategory by remember { mutableStateOf(vehicle?.get("vehicle_type")?.toString() ?: "SUV") }
+    var makeAndModel by remember { mutableStateOf(vehicle?.get("name")?.toString() ?: "") }
+    var registrationNumber by remember { mutableStateOf(vehicle?.get("plate_number")?.toString() ?: "") }
+    var selectedCategory by remember { mutableStateOf(vehicle?.get("vehicle_type")?.toString() ?: "Car") }
     var categoryExpanded by remember { mutableStateOf(false) }
 
-    var seatingCapacity by remember { mutableStateOf("5") }
-    var selectedTransmission by remember { mutableStateOf("Automatic") } // Automatic / Manual
+    var seatingCapacity by remember { mutableStateOf(vehicle?.get("seats")?.toString() ?: "5") }
+    var selectedTransmission by remember { mutableStateOf(vehicle?.get("transmission")?.toString() ?: "Automatic") }
 
-    var dailyRateText by remember { mutableStateOf(vehicle?.get("daily_rate")?.toString() ?: "650") }
-    var pickupLocation by remember { mutableStateOf("East Legon, Accra") }
+    var dailyRateText by remember { mutableStateOf(vehicle?.get("daily_rate")?.toString() ?: "") }
+    var pickupLocation by remember { mutableStateOf(vehicle?.get("location")?.toString() ?: "") }
 
     var isSelfDriveEligible by remember { mutableStateOf(true) }
     var isChauffeurEligible by remember { mutableStateOf(true) }
 
     var vehicleDescription by remember {
-        mutableStateOf("Clean, well-maintained 2023 Toyota RAV4 XLE with ice-cold dual-zone AC, reverse camera, and spacious boot for Accra city or uncountry trips.")
+        mutableStateOf(vehicle?.get("description")?.toString() ?: "")
     }
     var rentalTerms by remember {
-        mutableStateOf("Same-to-same fuel policy, valid Ghana Driver's License required. No smoking inside the vehicle.")
+        mutableStateOf(vehicle?.get("features")?.toString() ?: "")
     }
 
     var frontImage by remember { mutableStateOf<Uri?>(null) }

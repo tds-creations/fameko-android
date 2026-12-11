@@ -34,9 +34,10 @@ fun RentalHandoverVerificationScreen(
 ) {
     val context = LocalContext.current
 
-    val bookingCode = rental["booking_code"]?.toString() ?: "FMK-84920"
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val handoverCode = "4 8 2 - 9 1 5"
+    val bookingCode = rental["booking_code"]?.toString() ?: ""
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val rawCode = rental["handover_verification_code"]?.toString() ?: ""
+    val handoverCode = if (rawCode.length == 6) "${rawCode[0]} ${rawCode[1]} ${rawCode[2]} - ${rawCode[3]} ${rawCode[4]} ${rawCode[5]}" else rawCode
 
     Box(
         modifier = Modifier

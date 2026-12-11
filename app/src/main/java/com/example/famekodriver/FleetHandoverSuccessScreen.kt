@@ -25,9 +25,9 @@ fun FleetHandoverSuccessScreen(
     onViewActiveRental: () -> Unit = {},
     onBackToDashboard: () -> Unit = {}
 ) {
-    val renterName = booking["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE (GW-4821-23)"
-    val cashToCollect = (booking["cash_to_collect"] as? Number)?.toDouble() ?: 1950.0
+    val renterName = booking["renter_name"]?.toString() ?: (booking["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = booking["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val cashToCollect = ((booking["cash_to_collect"] ?: booking["total_price"]) as? Number)?.toDouble() ?: 0.0
 
     Box(
         modifier = Modifier

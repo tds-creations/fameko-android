@@ -27,6 +27,7 @@ fun main() {
 }
 
 fun Application.module() {
+    com.example.famekodriver.backend.services.LicenceEncryptionService.validateKeyConfiguration()
     configureFirebase()
     configureSerialization()
     configureTemplating()

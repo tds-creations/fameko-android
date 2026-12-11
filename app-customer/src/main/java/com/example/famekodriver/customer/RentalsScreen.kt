@@ -556,10 +556,10 @@ fun RentalsScreen(
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 350.dp)) {
                         items(userRentals) { rental ->
-                            val code = rental["booking_code"]?.toString() ?: "FMK-84920"
-                            val vName = rental["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
+                            val code = rental["booking_code"]?.toString() ?: ""
+                            val vName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
                             val status = (rental["status"]?.toString() ?: "ACTIVE").uppercase()
-                            val price = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
+                            val price = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
 
                             Surface(
                                 onClick = {

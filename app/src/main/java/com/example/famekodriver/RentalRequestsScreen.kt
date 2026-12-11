@@ -48,11 +48,16 @@ fun RentalRequestsScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbRequests = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL") }
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbRequests = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("REQUESTED", "PENDING", "PENDING_OWNER_APPROVAL") }
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbRequests = emptyList()
             isLoaded = true
         }
     }
@@ -213,14 +218,14 @@ fun RentalRequestsScreen(
                     }
                 } else {
                     items(filteredList) { req ->
-                        val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Kwame Boateng"
-                        val initials = req["initials"]?.toString() ?: (if (renterName.length >= 2) renterName.take(2).uppercase() else "KB")
-                        val vehicleName = req["vehicle_name"]?.toString() ?: "Toyota RAV4 XLE"
-                        val dates = req["dates"]?.toString() ?: req["rental_dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
-                        val duration = req["duration"]?.toString() ?: "3 Days"
+                        val renterName = req["renter_name"]?.toString() ?: req["customer_name"]?.toString() ?: "Customer"
+                        val initials = req["initials"]?.toString() ?: (if (renterName.isNotBlank() && renterName.length >= 2) renterName.take(2).uppercase() else "C")
+                        val vehicleName = req["vehicle_name"]?.toString() ?: "Rental Vehicle"
+                        val dates = req["dates"]?.toString() ?: req["rental_dates"]?.toString() ?: ""
+                        val duration = req["duration"]?.toString() ?: ""
                         val driveType = req["drive_type"]?.toString() ?: (if (req["is_self_drive"] == true) "Self-drive" else "Chauffeur")
-                        val pickupLoc = req["pickup_location"]?.toString() ?: "Accra Airport Pickup"
-                        val expectedAmount = (req["expected_amount"] ?: req["total_price"]) as? Number ?: 1950.0
+                        val pickupLoc = req["pickup_location"]?.toString() ?: ""
+                        val expectedAmount = (req["expected_amount"] ?: req["total_price"]) as? Number ?: 0.0
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),

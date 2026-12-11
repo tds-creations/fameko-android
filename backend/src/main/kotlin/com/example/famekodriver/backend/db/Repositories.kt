@@ -811,18 +811,48 @@ object DatabaseRepository {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val sql = if (region == null) {
-                "SELECT r.*, c.name as customer_name, v.name as vehicle_name FROM rentals r JOIN customers c ON r.customer_id = c.id JOIN rental_vehicles v ON r.vehicle_id = v.id ORDER BY r.id DESC"
+                """
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, 
+                       v.name as vehicle_name, v.vehicle_number as plate_number, v.owner_id as vehicle_owner_id,
+                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email
+                FROM rentals r 
+                JOIN customers c ON r.customer_id = c.id 
+                JOIN rental_vehicles v ON r.vehicle_id = v.id 
+                LEFT JOIN fleet_owners fo ON v.owner_id = fo.id
+                ORDER BY r.id DESC
+                """.trimIndent()
             } else {
-                "SELECT r.*, c.name as customer_name, v.name as vehicle_name FROM rentals r JOIN customers c ON r.customer_id = c.id JOIN rental_vehicles v ON r.vehicle_id = v.id WHERE c.region = ? ORDER BY r.id DESC"
+                """
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, 
+                       v.name as vehicle_name, v.vehicle_number as plate_number, v.owner_id as vehicle_owner_id,
+                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email
+                FROM rentals r 
+                JOIN customers c ON r.customer_id = c.id 
+                JOIN rental_vehicles v ON r.vehicle_id = v.id 
+                LEFT JOIN fleet_owners fo ON v.owner_id = fo.id
+                WHERE c.region = ? 
+                ORDER BY r.id DESC
+                """.trimIndent()
             }
             val stmt = conn.prepareStatement(sql)
             if (region != null) stmt.setString(1, region)
             val rs = stmt.executeQuery()
             while (rs.next()) {
+                val dbOwnerCompany = rs.getString("owner_company_name")
+                val ownerName = rs.getString("owner_name") ?: ""
+                val ownerCompany = if (!dbOwnerCompany.isNullOrBlank()) dbOwnerCompany else if (ownerName.isNotBlank()) "$ownerName's Fleet" else ""
+
                 list.add(mapOf(
                     "id" to rs.getInt("id"), 
-                    "customer_name" to rs.getString("customer_name"), 
-                    "vehicle_name" to rs.getString("vehicle_name"), 
+                    "customer_name" to (rs.getString("customer_name") ?: "Customer"), 
+                    "customer_phone" to (rs.getString("customer_phone") ?: ""),
+                    "vehicle_name" to (rs.getString("vehicle_name") ?: "Vehicle"), 
+                    "plate_number" to (rs.getString("plate_number") ?: ""),
+                    "owner_id" to rs.getInt("vehicle_owner_id"),
+                    "owner_name" to ownerName,
+                    "owner_phone" to (rs.getString("owner_phone") ?: ""),
+                    "owner_company" to ownerCompany,
+                    "owner_email" to (rs.getString("owner_email") ?: ""),
                     "status" to rs.getString("status"), 
                     "total_price" to rs.getDouble("total_price"),
                     "booking_code" to (rs.getString("booking_code") ?: ""),
@@ -1830,9 +1860,6 @@ object DatabaseRepository {
                 )
             }
         }
-        if (role == null) {
-            return getFleetOwnerProfile(id)
-        }
         return null
     }
 
@@ -2012,31 +2039,66 @@ object DatabaseRepository {
         return list
     }
 
+    fun getDriverRentals(prefixedId: String, role: String? = null): List<Map<String, Any>> {
+        val isOwner = prefixedId.startsWith("OWNER:") || role?.uppercase() in listOf("OWNER", "FLEET_OWNER")
+        val isDriver = prefixedId.startsWith("DRIVER:") || role?.uppercase() == "DRIVER"
+        val numericId = prefixedId.removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull() ?: return emptyList()
+        return getDriverRentalsImpl(numericId, isOwner = isOwner, isDriver = isDriver)
+    }
+
     fun getDriverRentals(driverId: Int): List<Map<String, Any>> {
+        return getDriverRentalsImpl(driverId, isOwner = false, isDriver = true)
+    }
+
+    private fun getDriverRentalsImpl(id: Int, isOwner: Boolean, isDriver: Boolean): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         val config = getPricingConfig()
         val ownerCommRate = if (config.rentalOwnerCommissionPercent > 0) config.rentalOwnerCommissionPercent else 7.5
 
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = """
+            val actualIsOwner = when {
+                isOwner -> true
+                isDriver -> false
+                else -> {
+                    val foCheck = conn.prepareStatement("SELECT 1 FROM fleet_owners WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+                    foCheck.next()
+                }
+            }
+
+            val sql = if (actualIsOwner) {
+                """
                 SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.profile_picture as customer_profile_pic,
                        v.name as vehicle_name, v.vehicle_number as plate_number, v.vehicle_type, v.daily_rate, v.image_urls,
                        v.seats, v.transmission, v.fuel_type
                 FROM rentals r 
                 JOIN customers c ON r.customer_id = c.id 
                 JOIN rental_vehicles v ON r.vehicle_id = v.id 
-                WHERE r.driver_id = ? OR r.fleet_owner_id = ? OR v.owner_id = ? OR 1=1 
+                WHERE v.owner_id = ? OR r.fleet_owner_id = ?
                 ORDER BY r.id DESC
-            """.trimIndent()
+                """.trimIndent()
+            } else {
+                """
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.profile_picture as customer_profile_pic,
+                       v.name as vehicle_name, v.vehicle_number as plate_number, v.vehicle_type, v.daily_rate, v.image_urls,
+                       v.seats, v.transmission, v.fuel_type
+                FROM rentals r 
+                JOIN customers c ON r.customer_id = c.id 
+                JOIN rental_vehicles v ON r.vehicle_id = v.id 
+                WHERE r.driver_id = ?
+                ORDER BY r.id DESC
+                """.trimIndent()
+            }
+
             val stmt = conn.prepareStatement(sql)
-            stmt.setInt(1, driverId)
-            stmt.setInt(2, driverId)
-            stmt.setInt(3, driverId)
+            stmt.setInt(1, id)
+            if (actualIsOwner) {
+                stmt.setInt(2, id)
+            }
             val rs = stmt.executeQuery()
             while (rs.next()) {
                 val codeStr = rs.getString("booking_code") ?: "FMK-${rs.getInt("id")}"
-                val renterStr = rs.getString("customer_name") ?: "Kwame Boateng"
-                val vehicleStr = rs.getString("vehicle_name") ?: "Toyota RAV4 XLE"
+                val renterStr = rs.getString("customer_name") ?: "Customer"
+                val vehicleStr = rs.getString("vehicle_name") ?: "Vehicle"
                 val priceVal = rs.getDouble("total_price")
                 val basePrice = try { rs.getDouble("base_price").let { if (it > 0) it else priceVal } } catch (e: Exception) { priceVal }
                 val dbOwnerComm = try { rs.getDouble("owner_commission_amount") } catch (e: Exception) { 0.0 }
@@ -2054,14 +2116,14 @@ object DatabaseRepository {
                     "booking_code" to codeStr,
                     "renter_name" to renterStr,
                     "customer_name" to renterStr,
-                    "phone" to (rs.getString("customer_phone") ?: "+233 24 123 4567"),
-                    "customer_phone" to (rs.getString("customer_phone") ?: "+233 24 123 4567"),
-                    "initials" to (if (renterStr.length >= 2) renterStr.take(2).uppercase() else "KB"),
+                    "phone" to (rs.getString("customer_phone") ?: ""),
+                    "customer_phone" to (rs.getString("customer_phone") ?: ""),
+                    "initials" to (if (renterStr.isNotBlank() && renterStr.length >= 2) renterStr.take(2).uppercase() else "C"),
                     "customer_profile_pic" to (rs.getString("customer_profile_pic") ?: ""),
                     "avatar_url" to (rs.getString("customer_profile_pic") ?: ""),
                     "vehicle_name" to vehicleStr,
-                    "plate_number" to (rs.getString("plate_number") ?: "GW-4821-23"),
-                    "vehicle_type" to (rs.getString("vehicle_type") ?: "SUV"),
+                    "plate_number" to (rs.getString("plate_number") ?: ""),
+                    "vehicle_type" to (rs.getString("vehicle_type") ?: "Car"),
                     "daily_rate" to rs.getDouble("daily_rate"),
                     "status" to (rs.getString("status") ?: "PENDING"),
                     "total_price" to priceVal,
@@ -2077,17 +2139,17 @@ object DatabaseRepository {
                     "customer_service_fee" to dbGuestFee,
                     "owner_commission_percent" to ownerCommRate,
                     "rental_commission_percent" to config.rentalCommissionPercent,
-                    "pickup_location" to (rs.getString("pickup_location") ?: "East Legon, Accra"),
+                    "pickup_location" to (rs.getString("pickup_location") ?: ""),
                     "destination_location" to (rs.getString("destination_location") ?: ""),
-                    "dates" to (rs.getString("start_time") ?: "Oct 12 – Oct 15, 2025"),
-                    "rental_dates" to (rs.getString("start_time") ?: "Oct 12 – Oct 15, 2025"),
+                    "dates" to (rs.getString("start_time") ?: ""),
+                    "rental_dates" to (rs.getString("start_time") ?: ""),
                     "duration" to "${(rs.getInt("duration_hours") / 24).coerceAtLeast(1)} Days",
                     "duration_hours" to rs.getInt("duration_hours"),
                     "drive_type" to (if (isSelfDrive) "Self-drive" else "Chauffeur"),
                     "is_self_drive" to isSelfDrive,
-                    "payment_method" to (rs.getString("payment_method") ?: "CASH"),
+                    "payment_method" to (rs.getString("payment_method") ?: "ELECTRONIC"),
                     "payment_status" to (rs.getString("payment_status") ?: "PENDING"),
-                    "handover_verification_code" to (rs.getString("handover_verification_code") ?: "482915"),
+                    "handover_verification_code" to (rs.getString("handover_verification_code") ?: ""),
                     "image_url" to imgStr,
                     "vehicle_image" to imgStr
                 ))
@@ -2766,6 +2828,7 @@ object DatabaseRepository {
                         syncVehicleAvailabilityStatus(conn, vId)
                     }
                     conn.commit()
+                    cleanupCustomerRentalLicence(rentalId)
                     return true
                 }
                 conn.rollback()
@@ -2856,6 +2919,7 @@ object DatabaseRepository {
                         syncVehicleAvailabilityStatus(conn, vId)
                     }
                     conn.commit()
+                    cleanupCustomerRentalLicence(rentalId)
                     return true
                 }
                 conn.rollback()
@@ -3620,7 +3684,15 @@ object DatabaseRepository {
                 syncVehicleAvailabilityStatus(conn, id)
             }
 
-            val sql = "SELECT * FROM rental_vehicles WHERE owner_id = ? OR owner_id = 1 OR owner_id IS NULL ORDER BY id DESC"
+            val sql = """
+                SELECT v.*, 
+                       COALESCE(fo.full_name, fo.company_name, 'Fleet Owner') as owner_name,
+                       COALESCE(fo.company_name, fo.full_name, 'Fleet Owner') as company_name
+                FROM rental_vehicles v 
+                LEFT JOIN fleet_owners fo ON v.owner_id = fo.id 
+                WHERE v.owner_id = ? OR v.owner_id = 1 OR v.owner_id IS NULL 
+                ORDER BY v.id DESC
+            """.trimIndent()
             val stmt = conn.prepareStatement(sql)
             stmt.setInt(1, ownerId)
 
@@ -3629,6 +3701,8 @@ object DatabaseRepository {
                 list.add(mapOf(
                     "id" to rs.getInt("id"),
                     "owner_id" to rs.getInt("owner_id"),
+                    "owner_name" to (rs.getString("owner_name") ?: "Fleet Owner"),
+                    "company_name" to (rs.getString("company_name") ?: "Fleet Owner"),
                     "name" to rs.getString("name"),
                     "model" to (rs.getString("model") ?: ""),
                     "vehicle_type" to rs.getString("vehicle_type"),
@@ -3661,7 +3735,15 @@ object DatabaseRepository {
                 syncVehicleAvailabilityStatus(conn, id)
             }
 
-            val rs = conn.createStatement().executeQuery("SELECT v.*, d.full_name as owner_name FROM rental_vehicles v LEFT JOIN drivers d ON v.owner_id = d.id ORDER BY v.id DESC")
+            val query = """
+                SELECT v.*, 
+                       COALESCE(fo.full_name, fo.company_name, 'Fleet Owner') as owner_name,
+                       COALESCE(fo.company_name, fo.full_name, 'Fleet Owner') as company_name
+                FROM rental_vehicles v 
+                LEFT JOIN fleet_owners fo ON v.owner_id = fo.id 
+                ORDER BY v.id DESC
+            """.trimIndent()
+            val rs = conn.createStatement().executeQuery(query)
             while (rs.next()) {
                 val status = (rs.getString("status") ?: "AVAILABLE").uppercase()
                 val isAvail = rs.getBoolean("is_available")
@@ -3684,7 +3766,8 @@ object DatabaseRepository {
                     "features" to (rs.getString("features") ?: ""),
                     "image_urls" to (rs.getString("image_urls") ?: ""),
                     "location" to (rs.getString("location") ?: ""),
-                    "owner_name" to (rs.getString("owner_name") ?: "System"),
+                    "owner_name" to (rs.getString("owner_name") ?: "Fleet Owner"),
+                    "company_name" to (rs.getString("company_name") ?: "Fleet Owner"),
                     "seats" to rs.getInt("seats"),
                     "transmission" to (rs.getString("transmission") ?: "Automatic"),
                     "fuel_type" to (rs.getString("fuel_type") ?: "Petrol")
@@ -3933,6 +4016,10 @@ object DatabaseRepository {
                     syncVehicleAvailabilityStatus(conn, vId!!)
                 }
                 conn.commit()
+
+                if (normalizedStatus in listOf("COMPLETED", "RETURNED", "CANCELLED", "REJECTED")) {
+                    cleanupCustomerRentalLicence(id)
+                }
             } catch (e: Exception) {
                 conn.rollback()
                 throw e
@@ -4959,6 +5046,119 @@ object DatabaseRepository {
             }
         } catch (e: Exception) {
             println("DB Update Outbox Status Error: ${e.message}")
+        }
+    }
+
+    // --- CUSTOMER RENTAL DRIVING LICENCE (REDIS ENCRYPTED) METHODS ---
+
+    fun saveCustomerRentalLicence(rentalId: Int, imageBytes: ByteArray, mimeType: String = "image/jpeg"): Boolean {
+        val storedInRedis = RedisManager.storeCustomerRentalLicence(rentalId, imageBytes, mimeType)
+        if (storedInRedis) {
+            try {
+                DatabaseInitializer.getDataSource().connection.use { conn ->
+                    conn.prepareStatement("UPDATE rentals SET customer_licence_ref = ?, customer_licence_uploaded_at = CURRENT_TIMESTAMP WHERE id = ?").use { stmt ->
+                        stmt.setString(1, "REDIS:${RedisManager.licenceKey(rentalId)}")
+                        stmt.setInt(2, rentalId)
+                        stmt.executeUpdate()
+                    }
+                }
+            } catch (e: Exception) {
+                println("Postgres customer_licence_ref update error: ${e.message}")
+            }
+            return true
+        }
+        return false
+    }
+
+    fun getCustomerRentalLicence(rentalId: Int): Pair<ByteArray, String>? {
+        return RedisManager.getCustomerRentalLicence(rentalId)
+    }
+
+    fun cleanupCustomerRentalLicence(rentalId: Int) {
+        val deleted = RedisManager.deleteCustomerRentalLicence(rentalId)
+        if (!deleted) {
+            queuePendingLicenceCleanup(rentalId, "DELETE", "Redis delete failed")
+        }
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                conn.prepareStatement("UPDATE rentals SET customer_licence_ref = NULL WHERE id = ?").use { stmt ->
+                    stmt.setInt(1, rentalId)
+                    stmt.executeUpdate()
+                }
+            }
+        } catch (e: Exception) {
+            println("Postgres clear customer_licence_ref error: ${e.message}")
+        }
+    }
+
+    fun queuePendingLicenceCleanup(rentalId: Int, action: String = "DELETE", error: String? = null) {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                conn.prepareStatement("INSERT INTO pending_licence_cleanups (rental_id, action, last_error) VALUES (?, ?, ?)").use { stmt ->
+                    stmt.setInt(1, rentalId)
+                    stmt.setString(2, action)
+                    stmt.setString(3, error)
+                    stmt.executeUpdate()
+                }
+            }
+        } catch (e: Exception) {
+            println("Error queuing pending licence cleanup: ${e.message}")
+        }
+    }
+
+    fun processPendingLicenceCleanups() {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                conn.prepareStatement("SELECT id, rental_id FROM pending_licence_cleanups LIMIT 20").use { stmt ->
+                    val rs = stmt.executeQuery()
+                    while (rs.next()) {
+                        val rowId = rs.getInt("id")
+                        val rentalId = rs.getInt("rental_id")
+                        val deleted = RedisManager.deleteCustomerRentalLicence(rentalId)
+                        if (deleted) {
+                            conn.prepareStatement("DELETE FROM pending_licence_cleanups WHERE id = ?").use { delStmt ->
+                                delStmt.setInt(1, rowId)
+                                delStmt.executeUpdate()
+                            }
+                        } else {
+                            conn.prepareStatement("UPDATE pending_licence_cleanups SET retry_count = retry_count + 1, last_error = 'Retry failed' WHERE id = ?").use { upStmt ->
+                                upStmt.setInt(1, rowId)
+                                upStmt.executeUpdate()
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("Error processing pending licence cleanups: ${e.message}")
+        }
+    }
+
+    fun renewActiveRentalLicenceTTLs() {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlActive = "SELECT id FROM rentals WHERE status IN ('PENDING', 'PENDING_OWNER_APPROVAL', 'APPROVED_AWAITING_PAYMENT', 'BOOKED', 'ACTIVE', 'RETURN_PENDING', 'OVERDUE')"
+                conn.createStatement().executeQuery(sqlActive).use { rs ->
+                    while (rs.next()) {
+                        val rentalId = rs.getInt("id")
+                        if (RedisManager.hasCustomerRentalLicence(rentalId)) {
+                            RedisManager.renewCustomerRentalLicenceTTL(rentalId)
+                        }
+                    }
+                }
+
+                val sqlEnded = "SELECT id FROM rentals WHERE status IN ('COMPLETED', 'RETURNED', 'CANCELLED', 'REJECTED')"
+                conn.createStatement().executeQuery(sqlEnded).use { rs ->
+                    while (rs.next()) {
+                        val rentalId = rs.getInt("id")
+                        if (RedisManager.hasCustomerRentalLicence(rentalId)) {
+                            cleanupCustomerRentalLicence(rentalId)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("Error renewing active rental licence TTLs: ${e.message}")
         }
     }
 }

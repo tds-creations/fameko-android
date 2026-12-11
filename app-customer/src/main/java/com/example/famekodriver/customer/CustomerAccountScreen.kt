@@ -39,7 +39,7 @@ fun CustomerAccountScreen(
 ) {
     val context = LocalContext.current
     val userRepository = remember { UserRepository() }
-    val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId() ?: "1"
+    val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId()
 
     var userName by remember { mutableStateOf(sessionManager.getDriverName() ?: "Customer") }
     var userRating by remember { mutableStateOf("4.90") }
@@ -49,21 +49,21 @@ fun CustomerAccountScreen(
     var rewardsPoints by remember { mutableStateOf("0 Pts") }
 
     LaunchedEffect(Unit) {
-        userRepository.getCustomerProfile(customerId).onSuccess { profile ->
-            if (profile.isNotEmpty()) {
-                userName = profile["name"]?.toString() ?: profile["username"]?.toString() ?: userName
-                userRating = String.format(Locale.US, "%.2f", profile["rating"]?.toString()?.toDoubleOrNull() ?: 4.90)
-                ridesCount = profile["rides_count"]?.toString() ?: profile["total_rides"]?.toString() ?: "0"
-                profilePicUrl = profile["profile_picture"]?.toString()
-                
-                val balanceVal = profile["wallet_balance"]?.toString()?.toDoubleOrNull() ?: 0.0
-                famekoPayBalance = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(balanceVal)
-                
-                val ptsVal = profile["rewards_points"]?.toString()?.toIntOrNull() ?: 0
-                rewardsPoints = "$ptsVal Pts"
+        if (!customerId.isNullOrBlank()) {
+            userRepository.getCustomerProfile(customerId).onSuccess { profile ->
+                if (profile.isNotEmpty()) {
+                    userName = profile["name"]?.toString() ?: profile["username"]?.toString() ?: userName
+                    userRating = String.format(Locale.US, "%.2f", profile["rating"]?.toString()?.toDoubleOrNull() ?: 4.90)
+                    ridesCount = profile["rides_count"]?.toString() ?: profile["total_rides"]?.toString() ?: "0"
+                    profilePicUrl = profile["profile_picture"]?.toString()
+                    
+                    val balanceVal = profile["wallet_balance"]?.toString()?.toDoubleOrNull() ?: 0.0
+                    famekoPayBalance = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(balanceVal)
+                    
+                    val ptsVal = profile["rewards_points"]?.toString()?.toIntOrNull() ?: 0
+                    rewardsPoints = "$ptsVal Pts"
+                }
             }
-        }.onFailure {
-            // Fallback to session
         }
     }
 

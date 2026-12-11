@@ -37,59 +37,37 @@ fun RentalHistoryScreen(
     unreadCount: Int = 0
 ) {
     val context = LocalContext.current
+    val repository = remember { com.example.famekodriver.core.data.repository.RentalRepository() }
+    val sessionManager = remember { com.example.famekodriver.core.data.SessionManager(context) }
     var selectedFilter by remember { mutableStateOf("All") }
+    var dbRentals by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
 
-    val historyItems = remember {
-        listOf(
-            mapOf(
-                "id" to 84920,
-                "booking_code" to "FMK-84920",
-                "vehicle_name" to "Toyota Corolla SE",
-                "status" to "COMPLETED",
-                "dates_duration" to "12 Oct – 15 Oct 2024 • 3 Days",
-                "location" to "Kotoka Int. Airport, Accra",
-                "total_paid" to 1950.0,
-                "vehicle_image" to ""
-            ),
-            mapOf(
-                "id" to 83104,
-                "booking_code" to "FMK-83104",
-                "vehicle_name" to "Hyundai Tucson 4WD",
-                "status" to "COMPLETED",
-                "dates_duration" to "28 Sep – 02 Oct 2024 • 4 Days",
-                "location" to "East Legon Hub, Accra",
-                "total_paid" to 3600.0,
-                "vehicle_image" to ""
-            ),
-            mapOf(
-                "id" to 81055,
-                "booking_code" to "FMK-81055",
-                "vehicle_name" to "Kia Sportage LX",
-                "status" to "CANCELLED",
-                "dates_duration" to "14 Sep – 16 Sep 2024 • 2 Days",
-                "location" to "Adum Center, Kumasi",
-                "refunded" to 1500.0,
-                "vehicle_image" to ""
-            ),
-            mapOf(
-                "id" to 79412,
-                "booking_code" to "FMK-79412",
-                "vehicle_name" to "Toyota Fortuner 4x4",
-                "status" to "COMPLETED",
-                "dates_duration" to "02 Aug – 05 Aug 2024 • 3 Days",
-                "location" to "Market Circle, Takoradi",
-                "total_paid" to 4200.0,
-                "vehicle_image" to ""
-            )
-        )
+    LaunchedEffect(Unit) {
+        val customerId = sessionManager.getCustomerId()
+        if (!customerId.isNullOrBlank()) {
+            repository.getCustomerRentals(customerId).onSuccess { list ->
+                dbRentals = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "CANCELLED", "REJECTED", "EXPIRED", "RETURNED") }
+                isLoading = false
+            }.onFailure {
+                dbRentals = emptyList()
+                isLoading = false
+            }
+        } else {
+            dbRentals = emptyList()
+            isLoading = false
+        }
     }
 
-    val filteredList = remember(historyItems, selectedFilter) {
-        historyItems.filter { item ->
-            val status = item["status"]?.toString() ?: ""
+    val completedCount = remember(dbRentals) { dbRentals.count { (it["status"]?.toString() ?: "").uppercase() in listOf("COMPLETED", "RETURNED") } }
+    val cancelledCount = remember(dbRentals) { dbRentals.count { (it["status"]?.toString() ?: "").uppercase() in listOf("CANCELLED", "REJECTED", "EXPIRED") } }
+
+    val filteredList = remember(dbRentals, selectedFilter) {
+        dbRentals.filter { item ->
+            val status = (item["status"]?.toString() ?: "").uppercase()
             when (selectedFilter) {
-                "Completed" -> status == "COMPLETED"
-                "Cancelled" -> status == "CANCELLED"
+                "Completed" -> status in listOf("COMPLETED", "RETURNED")
+                "Cancelled" -> status in listOf("CANCELLED", "REJECTED", "EXPIRED")
                 else -> true
             }
         }
@@ -175,7 +153,7 @@ fun RentalHistoryScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val filters = listOf("All (4)", "Completed (3)", "Cancelled (1)")
+                        val filters = listOf("All (${dbRentals.size})", "Completed ($completedCount)", "Cancelled ($cancelledCount)")
                         items(filters) { filterLabel ->
                             val isSelected = (selectedFilter == "All" && filterLabel.startsWith("All")) ||
                                     (selectedFilter == "Completed" && filterLabel.startsWith("Completed")) ||

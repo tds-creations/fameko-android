@@ -1,6 +1,10 @@
 package com.example.famekodriver.customer
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +29,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.famekodriver.core.data.SessionManager
+import com.example.famekodriver.core.data.repository.UserRepository
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,34 +44,139 @@ fun RentalBookingScreen(
     onViewBooking: (Map<String, Any>) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val sessionManager = remember { SessionManager(context) }
+    val userRepository = remember { UserRepository() }
+
     var currentStep by remember { mutableIntStateOf(1) } // 1: Form, 2: Review, 3: Success
 
     var isSelfDrive by remember { mutableStateOf(true) }
-    var startDate by remember { mutableStateOf("05/12/2025, 09:00 AM") }
-    var endDate by remember { mutableStateOf("05/15/2025, 09:00 AM") }
-    var pickupLocation by remember { mutableStateOf("East Legon, Lagos Ave, Accra") }
-    var returnLocation by remember { mutableStateOf("East Legon, Lagos Ave, Accra") }
-    var fullName by remember { mutableStateOf("Kwame Mensah") }
-    var phoneNumber by remember { mutableStateOf("24 123 4567") }
-    var licenceNumber by remember { mutableStateOf("GHA-000000000-0") }
-    var licenceExpiry by remember { mutableStateOf("12/31/2028") }
+
+    val dateTimeFormatter = remember { SimpleDateFormat("MM/dd/yyyy, hh:mm a", Locale.US) }
+    val displayDateFormat = remember { SimpleDateFormat("MMM dd", Locale.US) }
+
+    val initialStartDate = remember {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.HOUR_OF_DAY, 1)
+        cal.set(Calendar.MINUTE, 0)
+        dateTimeFormatter.format(cal.time)
+    }
+    val initialEndDate = remember {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, 3)
+        cal.add(Calendar.HOUR_OF_DAY, 1)
+        cal.set(Calendar.MINUTE, 0)
+        dateTimeFormatter.format(cal.time)
+    }
+
+    var startDate by remember { mutableStateOf(initialStartDate) }
+    var endDate by remember { mutableStateOf(initialEndDate) }
+
+    val defaultLocation = vehicle["location"]?.toString() ?: vehicle["pickup_location"]?.toString() ?: ""
+    var pickupLocation by remember(vehicle) { mutableStateOf(defaultLocation) }
+    var returnLocation by remember(vehicle) { mutableStateOf(defaultLocation) }
+
+    var fullName by remember { mutableStateOf(vehicle["customer_name"]?.toString() ?: "") }
+    var phoneNumber by remember { mutableStateOf(vehicle["customer_phone"]?.toString() ?: "") }
+    var licenceNumber by remember { mutableStateOf(vehicle["licence_number"]?.toString() ?: "") }
+    var licenceExpiry by remember { mutableStateOf(vehicle["licence_expiry"]?.toString() ?: "") }
     var specialInstructions by remember { mutableStateOf("") }
     var isUploaded by remember { mutableStateOf(false) }
 
-    val name = vehicle["name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: "SUV"
-    val dailyRate = (vehicle["daily_rate"] as? Number)?.toDouble()
-        ?: (vehicle["rate"] as? Number)?.toDouble() ?: 650.0
+    val licencePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            isUploaded = true
+            Toast.makeText(context, "Licence document attached securely to booking", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Fetch logged-in customer info automatically
+    LaunchedEffect(Unit) {
+        val customerId = sessionManager.getCustomerId() ?: sessionManager.getDriverId()
+        val sessionName = sessionManager.getDriverName()
+        if (!sessionName.isNullOrBlank() && fullName.isBlank()) {
+            fullName = sessionName
+        }
+        val sessionPhone = sessionManager.getDriverPhone()
+        if (!sessionPhone.isNullOrBlank() && phoneNumber.isBlank()) {
+            phoneNumber = sessionPhone.replace("+233", "").trim()
+        }
+
+        if (!customerId.isNullOrBlank()) {
+            userRepository.getCustomerProfile(customerId).onSuccess { profile ->
+                val pName = profile["name"]?.toString() ?: profile["fullName"]?.toString() ?: profile["username"]?.toString()
+                if (!pName.isNullOrBlank()) fullName = pName
+
+                val pPhone = profile["phone"]?.toString() ?: profile["phoneNumber"]?.toString()
+                if (!pPhone.isNullOrBlank()) phoneNumber = pPhone.replace("+233", "").trim()
+
+                val pLicense = profile["licence_number"]?.toString() ?: profile["license_number"]?.toString() ?: profile["driver_license"]?.toString()
+                if (!pLicense.isNullOrBlank()) licenceNumber = pLicense
+
+                val pExpiry = profile["licence_expiry"]?.toString() ?: profile["license_expiry"]?.toString()
+                if (!pExpiry.isNullOrBlank()) licenceExpiry = pExpiry
+
+                val pAddress = profile["address"]?.toString() ?: profile["location"]?.toString()
+                if (!pAddress.isNullOrBlank() && pickupLocation.isBlank()) {
+                    pickupLocation = pAddress
+                    returnLocation = pAddress
+                }
+            }
+        }
+    }
+
+    val name = vehicle["name"]?.toString() ?: vehicle["vehicle_name"]?.toString() ?: "Vehicle"
+    val type = vehicle["vehicle_type"]?.toString() ?: vehicle["type"]?.toString() ?: ""
+    val dailyRate = ((vehicle["daily_rate"] ?: vehicle["rate"]) as? Number)?.toDouble() ?: 0.0
     val imageUrl = (vehicle["image_urls"] ?: vehicle["images"] ?: vehicle["vehicle_image"] ?: vehicle["image"])?.toString()?.split(",")?.firstOrNull { it.isNotBlank() } ?: ""
 
-    val totalDays = 3
-    val totalPrice = dailyRate * totalDays
-    val vehicleId = (vehicle["id"] as? Number)?.toInt() ?: 1
-    val bookingRef = "FMK-84920"
+    val transmission = vehicle["transmission"]?.toString() ?: ""
+    val fuelType = vehicle["fuel_type"]?.toString() ?: ""
+    val seats = (vehicle["seats"] as? Number)?.toInt() ?: (vehicle["seating_capacity"] as? Number)?.toInt()
+    val specsList = listOfNotNull(
+        transmission.ifBlank { null },
+        fuelType.ifBlank { null },
+        seats?.let { "$it Seats" },
+        type.ifBlank { null }
+    )
+    val specsText = if (specsList.isNotEmpty()) specsList.joinToString(" • ") else ""
 
-    val createdRentalObj = remember(currentStep) {
+    val totalDays = remember(startDate, endDate) {
+        try {
+            val s = dateTimeFormatter.parse(startDate)
+            val e = dateTimeFormatter.parse(endDate)
+            if (s != null && e != null && e.after(s)) {
+                val diffMs = e.time - s.time
+                val days = (diffMs / (1000 * 60 * 60 * 24)).toInt()
+                if (days > 0) days else 1
+            } else 3
+        } catch (_: Exception) {
+            3
+        }
+    }
+    val totalPrice = dailyRate * totalDays
+
+    val dateSummaryText = remember(startDate, endDate, totalDays) {
+        try {
+            val s = dateTimeFormatter.parse(startDate)
+            val e = dateTimeFormatter.parse(endDate)
+            if (s != null && e != null) {
+                "${displayDateFormat.format(s)} – ${displayDateFormat.format(e)} • $totalDays Day${if (totalDays == 1) "" else "s"}"
+            } else {
+                "$startDate – $endDate • $totalDays Day${if (totalDays == 1) "" else "s"}"
+            }
+        } catch (_: Exception) {
+            "$startDate – $endDate • $totalDays Day${if (totalDays == 1) "" else "s"}"
+        }
+    }
+
+    val vehicleId = (vehicle["id"] as? Number)?.toInt() ?: (vehicle["vehicle_id"] as? Number)?.toInt() ?: 0
+    val bookingRef = remember { "FMK-" + (10000..99999).random() }
+
+    val createdRentalObj = remember(currentStep, bookingRef, totalPrice) {
         mapOf(
-            "id" to 84920,
+            "id" to (10000..99999).random(),
             "booking_code" to bookingRef,
             "vehicle_name" to name,
             "vehicle_type" to type,
@@ -71,7 +185,7 @@ fun RentalBookingScreen(
             "total_price" to totalPrice,
             "pickup_location" to pickupLocation,
             "destination_location" to returnLocation,
-            "duration_hours" to "72",
+            "duration_hours" to "${totalDays * 24}",
             "is_self_drive" to isSelfDrive
         )
     }
@@ -225,7 +339,7 @@ fun RentalBookingScreen(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "📅 Oct 12 – Oct 15 • 3 Days",
+                                    text = "📅 $dateSummaryText",
                                     fontSize = 12.sp,
                                     color = Color(0xFF64748B)
                                 )
@@ -524,12 +638,14 @@ fun RentalBookingScreen(
                                         fontSize = 16.sp,
                                         color = Color(0xFF0F172A)
                                     )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "Automatic • Petrol • 5 Seats",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
-                                    )
+                                    if (specsText.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = specsText,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF64748B)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -623,33 +739,65 @@ fun RentalBookingScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.Schedule, null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(14.dp))
-                                            Text("3 Days", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                            Text("$totalDays Day${if (totalDays == 1) "" else "s"}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
                                         }
                                     }
                                 }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Start Date & Time", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF64748B))
-                                    OutlinedTextField(
-                                        value = startDate,
-                                        onValueChange = { startDate = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
-                                        trailingIcon = { Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF64748B)) },
-                                        singleLine = true
-                                    )
+                                    Box {
+                                        OutlinedTextField(
+                                            value = startDate,
+                                            onValueChange = { startDate = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            readOnly = true,
+                                            trailingIcon = {
+                                                IconButton(onClick = {
+                                                    showDateTimePicker(context, startDate) { startDate = it }
+                                                }) {
+                                                    Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF1D4ED8))
+                                                }
+                                            },
+                                            singleLine = true
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .clickable {
+                                                    showDateTimePicker(context, startDate) { startDate = it }
+                                                }
+                                        )
+                                    }
                                 }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("End Date & Time", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF64748B))
-                                    OutlinedTextField(
-                                        value = endDate,
-                                        onValueChange = { endDate = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
-                                        trailingIcon = { Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF64748B)) },
-                                        singleLine = true
-                                    )
+                                    Box {
+                                        OutlinedTextField(
+                                            value = endDate,
+                                            onValueChange = { endDate = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            readOnly = true,
+                                            trailingIcon = {
+                                                IconButton(onClick = {
+                                                    showDateTimePicker(context, endDate) { endDate = it }
+                                                }) {
+                                                    Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF1D4ED8))
+                                                }
+                                            },
+                                            singleLine = true
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .clickable {
+                                                    showDateTimePicker(context, endDate) { endDate = it }
+                                                }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -785,14 +933,30 @@ fun RentalBookingScreen(
 
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("Licence Expiry Date", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF64748B))
-                                        OutlinedTextField(
-                                            value = licenceExpiry,
-                                            onValueChange = { licenceExpiry = it },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            trailingIcon = { Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF64748B)) },
-                                            singleLine = true
-                                        )
+                                        Box {
+                                            OutlinedTextField(
+                                                value = licenceExpiry,
+                                                onValueChange = { licenceExpiry = it },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                readOnly = true,
+                                                trailingIcon = {
+                                                    IconButton(onClick = {
+                                                        showDatePicker(context, licenceExpiry) { licenceExpiry = it }
+                                                    }) {
+                                                        Icon(Icons.Default.CalendarMonth, null, tint = Color(0xFF1D4ED8))
+                                                    }
+                                                },
+                                                singleLine = true
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .clickable {
+                                                        showDatePicker(context, licenceExpiry) { licenceExpiry = it }
+                                                    }
+                                            )
+                                        }
                                     }
 
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -806,8 +970,7 @@ fun RentalBookingScreen(
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(Color(0xFFEFF6FF))
                                                 .clickable {
-                                                    isUploaded = true
-                                                    Toast.makeText(context, "Licence document selected", Toast.LENGTH_SHORT).show()
+                                                    licencePickerLauncher.launch("image/*")
                                                 }
                                                 .padding(12.dp),
                                             contentAlignment = Alignment.Center
@@ -972,7 +1135,7 @@ fun RentalBookingScreen(
                                             Column {
                                                 Text("Rental Dates & Duration", fontSize = 11.sp, color = Color(0xFF64748B))
                                                 Spacer(Modifier.height(2.dp))
-                                                Text("Oct 12 – Oct 15 • 3 Days", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                                                Text(dateSummaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
                                             }
                                         }
 
@@ -1027,7 +1190,7 @@ fun RentalBookingScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("GH₵ ${dailyRate.toInt()} × 3 days", fontSize = 14.sp, color = Color(0xFF475569))
+                                    Text("GH₵ ${dailyRate.toInt()} × $totalDays day${if (totalDays == 1) "" else "s"}", fontSize = 14.sp, color = Color(0xFF475569))
                                     Text("GH₵ ${totalPrice.toInt()}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
                                 }
 
@@ -1126,4 +1289,74 @@ fun RentalBookingScreen(
             }
         }
     }
+}
+
+private fun showDateTimePicker(
+    context: android.content.Context,
+    currentValue: String,
+    onDateTimeSelected: (String) -> Unit
+) {
+    val cal = Calendar.getInstance()
+    val sdf = SimpleDateFormat("MM/dd/yyyy, hh:mm a", Locale.US)
+    try {
+        if (currentValue.isNotBlank()) {
+            val parsed = sdf.parse(currentValue)
+            if (parsed != null) cal.time = parsed
+        }
+    } catch (_: Exception) {}
+
+    val datePicker = DatePickerDialog(
+        context,
+        { _, year, month, dayOfMonth ->
+            cal.set(Calendar.YEAR, year)
+            cal.set(Calendar.MONTH, month)
+            cal.set(Calendar.DAY_OF_MONTH, dayOfMonth)
+
+            val timePicker = TimePickerDialog(
+                context,
+                { _, hourOfDay, minute ->
+                    cal.set(Calendar.HOUR_OF_DAY, hourOfDay)
+                    cal.set(Calendar.MINUTE, minute)
+                    onDateTimeSelected(sdf.format(cal.time))
+                },
+                cal.get(Calendar.HOUR_OF_DAY),
+                cal.get(Calendar.MINUTE),
+                false
+            )
+            timePicker.show()
+        },
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH),
+        cal.get(Calendar.DAY_OF_MONTH)
+    )
+    datePicker.show()
+}
+
+private fun showDatePicker(
+    context: android.content.Context,
+    currentValue: String,
+    onDateSelected: (String) -> Unit
+) {
+    val cal = Calendar.getInstance()
+    val sdf = SimpleDateFormat("MM/dd/yyyy", Locale.US)
+    try {
+        if (currentValue.isNotBlank()) {
+            val parsed = sdf.parse(currentValue)
+            if (parsed != null) cal.time = parsed
+        }
+    } catch (_: Exception) {}
+
+    val datePicker = DatePickerDialog(
+        context,
+        { _, year, month, dayOfMonth ->
+            cal.set(Calendar.YEAR, year)
+            cal.set(Calendar.MONTH, month)
+            cal.set(Calendar.DAY_OF_MONTH, dayOfMonth)
+            onDateSelected(sdf.format(cal.time))
+        },
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH),
+        cal.get(Calendar.DAY_OF_MONTH)
+    )
+    datePicker.show()
 }

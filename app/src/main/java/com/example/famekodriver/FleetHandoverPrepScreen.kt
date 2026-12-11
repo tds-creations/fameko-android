@@ -32,10 +32,10 @@ fun FleetHandoverPrepScreen(
 ) {
     val context = LocalContext.current
 
-    val code = booking["code"]?.toString() ?: "FMK-84920"
-    val renterName = booking["renter_name"]?.toString() ?: "Kwame Boateng"
-    val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val plate = booking["plate_number"]?.toString() ?: "GW-4821-23"
+    val code = booking["code"]?.toString() ?: (booking["booking_code"]?.toString() ?: "")
+    val renterName = booking["renter_name"]?.toString() ?: (booking["customer_name"]?.toString() ?: "Customer")
+    val vehicleName = booking["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val plate = booking["plate_number"]?.toString() ?: ""
 
     var checkExterior by remember { mutableStateOf(false) }
     var checkTyres by remember { mutableStateOf(false) }

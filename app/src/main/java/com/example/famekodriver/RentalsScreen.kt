@@ -154,7 +154,7 @@ fun RentalsScreen(onBack: () -> Unit) {
                 Button(
                     onClick = {
                         isConfirmingReturn = true
-                        val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 1
+                        val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 0
                         scope.launch {
                             repository.confirmVehicleReturn(showReturnDialog!!, ownerId, postReturnStatus).onSuccess { success ->
                                 if (success) {
@@ -185,6 +185,13 @@ fun RentalsScreen(onBack: () -> Unit) {
         )
     }
 
+    val activeRentalJobs = remember(rentals) {
+        rentals.filter { rental ->
+            val status = (rental["status"]?.toString() ?: "").uppercase()
+            status != "CANCELLED" && status != "REJECTED"
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -201,12 +208,12 @@ fun RentalsScreen(onBack: () -> Unit) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Color(0xFF004E89))
             }
-        } else if (rentals.isEmpty()) {
+        } else if (activeRentalJobs.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Key, null, modifier = Modifier.size(64.dp), tint = Color.LightGray)
                     Spacer(Modifier.height(16.dp))
-                    Text("No assigned rentals yet", color = Color.Gray)
+                    Text("No active assigned rental jobs", color = Color.Gray)
                 }
             }
         } else {
@@ -215,11 +222,11 @@ fun RentalsScreen(onBack: () -> Unit) {
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(rentals) { rental ->
+                items(activeRentalJobs) { rental ->
                     val rId = (rental["id"] as? Number)?.toInt() ?: 0
                     val rStatus = (rental["status"]?.toString() ?: "PENDING").uppercase()
                     val pStatus = (rental["payment_status"]?.toString() ?: "PENDING").uppercase()
-                    val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 1
+                    val ownerId = sessionManager.getDriverId()?.removePrefix("OWNER:")?.removePrefix("DRIVER:")?.toIntOrNull() ?: 0
                     
                     Card(
                         modifier = Modifier.fillMaxWidth(),

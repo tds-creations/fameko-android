@@ -39,10 +39,10 @@ fun RentalHandoverPrepScreen(
 
     val completedCount = (if (check1) 1 else 0) + (if (check2) 1 else 0) + (if (check3) 1 else 0)
 
-    val bookingCode = rental["booking_code"]?.toString() ?: "FMK-84920"
-    val vehicleName = rental["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 1950.0
-    val pickupLocation = rental["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
+    val bookingCode = rental["booking_code"]?.toString() ?: ""
+    val vehicleName = rental["vehicle_name"]?.toString() ?: "Rental Vehicle"
+    val totalPrice = (rental["total_price"] as? Number)?.toDouble() ?: 0.0
+    val pickupLocation = rental["pickup_location"]?.toString() ?: ""
     val imageUrl = (rental["vehicle_image"] ?: rental["image_url"] ?: rental["image"])?.toString() ?: ""
 
     Scaffold(

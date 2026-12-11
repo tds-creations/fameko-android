@@ -50,11 +50,16 @@ fun ConfirmedBookingsScreen(
     var isLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val driverId = sessionManager.getDriverId() ?: "1"
-        repository.getDriverRentals(driverId).onSuccess { list ->
-            dbBookings = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("BOOKED", "APPROVED", "CONFIRMED") }
-            isLoaded = true
-        }.onFailure {
+        val driverId = sessionManager.getDriverId()
+        if (!driverId.isNullOrBlank()) {
+            repository.getDriverRentals(driverId).onSuccess { list ->
+                dbBookings = list.filter { (it["status"]?.toString() ?: "").uppercase() in listOf("BOOKED", "APPROVED", "CONFIRMED") }
+                isLoaded = true
+            }.onFailure {
+                isLoaded = true
+            }
+        } else {
+            dbBookings = emptyList()
             isLoaded = true
         }
     }
@@ -261,15 +266,15 @@ fun ConfirmedBookingsScreen(
                     }
                 } else {
                     items(dbBookings) { booking ->
-                        val renterName = booking["renter_name"]?.toString() ?: booking["customer_name"]?.toString() ?: "Kwame Boateng"
-                        val rating = booking["rating"]?.toString() ?: "4.9 ★"
-                        val vehicleName = booking["vehicle_name"]?.toString() ?: "2023 Toyota RAV4 XLE"
-                        val plate = booking["plate_number"]?.toString() ?: "GW-4821-23"
-                        val specs = booking["specs"]?.toString() ?: "Automatic • Petrol"
-                        val rentalDates = booking["rental_dates"]?.toString() ?: booking["dates"]?.toString() ?: "Oct 12 – Oct 15, 2025"
-                        val handoverTime = booking["handover_time"]?.toString() ?: "Today, 10:00 AM"
-                        val pickupLoc = booking["pickup_location"]?.toString() ?: "East Legon, Lagos Ave, Accra"
-                        val cashToCollect = (booking["cash_to_collect"] ?: booking["total_price"]) as? Number ?: 1950.0
+                        val renterName = booking["renter_name"]?.toString() ?: booking["customer_name"]?.toString() ?: "Customer"
+                        val rating = booking["rating"]?.toString() ?: ""
+                        val vehicleName = booking["vehicle_name"]?.toString() ?: "Rental Vehicle"
+                        val plate = booking["plate_number"]?.toString() ?: ""
+                        val specs = booking["specs"]?.toString() ?: ""
+                        val rentalDates = booking["rental_dates"]?.toString() ?: booking["dates"]?.toString() ?: ""
+                        val handoverTime = booking["handover_time"]?.toString() ?: ""
+                        val pickupLoc = booking["pickup_location"]?.toString() ?: ""
+                        val cashToCollect = (booking["cash_to_collect"] ?: booking["total_price"]) as? Number ?: 0.0
                         val avatarUrl = booking["avatar_url"]?.toString() ?: ""
                         val vehicleImg = booking["vehicle_image"]?.toString() ?: ""
 
