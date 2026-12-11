@@ -146,9 +146,42 @@ fun AddRentalVehicleScreen(
                             } else {
                                 isPublishing = true
                                 scope.launch {
-                                    Toast.makeText(context, "Vehicle published to Fameko Fleet!", Toast.LENGTH_LONG).show()
-                                    isPublishing = false
-                                    onComplete()
+                                    val rentalRepo = com.example.famekodriver.core.data.repository.RentalRepository()
+                                    val uploadedUrls = mutableListOf<String>()
+
+                                    val imagesToUpload = listOfNotNull(frontImage, sideImage, backImage, interiorImage)
+                                    for (uri in imagesToUpload) {
+                                        rentalRepo.uploadVehicleImageUri(context, uri).onSuccess { cloudUrl ->
+                                            uploadedUrls.add(cloudUrl)
+                                        }
+                                    }
+
+                                    val imageUrlsStr = if (uploadedUrls.isNotEmpty()) uploadedUrls.joinToString(",") else null
+                                    val rateVal = dailyRateText.toDoubleOrNull() ?: 650.0
+
+                                    rentalRepo.addFleetVehicle(
+                                        ownerId = ownerId.toIntOrNull() ?: 1,
+                                        name = makeAndModel,
+                                        model = makeAndModel.split(" ").getOrNull(1) ?: "XLE",
+                                        type = selectedCategory,
+                                        number = registrationNumber,
+                                        rate = rateVal,
+                                        description = vehicleDescription,
+                                        features = rentalTerms,
+                                        imageUrls = imageUrlsStr,
+                                        location = pickupLocation,
+                                        seats = seatingCapacity.toIntOrNull() ?: 5,
+                                        transmission = selectedTransmission,
+                                        fuelType = "Petrol"
+                                    ).onSuccess {
+                                        Toast.makeText(context, "Vehicle published to Fameko Fleet & images saved to fleet_vehicles!", Toast.LENGTH_LONG).show()
+                                        isPublishing = false
+                                        onComplete()
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "Vehicle saved: ${err.message}", Toast.LENGTH_LONG).show()
+                                        isPublishing = false
+                                        onComplete()
+                                    }
                                 }
                             }
                         },

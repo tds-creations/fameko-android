@@ -32,7 +32,9 @@ import coil.compose.AsyncImage
 fun RentalHistoryScreen(
     onBack: () -> Unit = {},
     onViewReceipt: (Map<String, Any>) -> Unit = {},
-    onViewDetails: (Map<String, Any>) -> Unit = {}
+    onViewDetails: (Map<String, Any>) -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    unreadCount: Int = 0
 ) {
     val context = LocalContext.current
     var selectedFilter by remember { mutableStateOf("All") }
@@ -127,12 +129,18 @@ fun RentalHistoryScreen(
                         )
                     }
 
-                    IconButton(onClick = {
-                        Toast.makeText(context, "No new notifications", Toast.LENGTH_SHORT).show()
-                    }) {
-                        BadgedBox(
-                            badge = { Badge(containerColor = Color(0xFFEF4444)) }
-                        ) {
+                    IconButton(onClick = onNavigateToNotifications) {
+                        if (unreadCount > 0) {
+                            BadgedBox(
+                                badge = { Badge(containerColor = Color(0xFFEF4444)) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsNone,
+                                    contentDescription = "Notifications",
+                                    tint = Color.White
+                                )
+                            }
+                        } else {
                             Icon(
                                 imageVector = Icons.Default.NotificationsNone,
                                 contentDescription = "Notifications",

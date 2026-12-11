@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun RentalUIStatesScreen(
     onBack: () -> Unit = {},
-    onBrowseVehicles: () -> Unit = {}
+    onBrowseVehicles: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    unreadCount: Int = 0
 ) {
     val context = LocalContext.current
 
@@ -65,12 +67,18 @@ fun RentalUIStatesScreen(
                         )
                     }
 
-                    IconButton(onClick = {
-                        Toast.makeText(context, "No new notifications", Toast.LENGTH_SHORT).show()
-                    }) {
-                        BadgedBox(
-                            badge = { Badge(containerColor = Color(0xFFEF4444)) }
-                        ) {
+                    IconButton(onClick = onNavigateToNotifications) {
+                        if (unreadCount > 0) {
+                            BadgedBox(
+                                badge = { Badge(containerColor = Color(0xFFEF4444)) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsNone,
+                                    contentDescription = "Notifications",
+                                    tint = Color.White
+                                )
+                            }
+                        } else {
                             Icon(
                                 imageVector = Icons.Default.NotificationsNone,
                                 contentDescription = "Notifications",

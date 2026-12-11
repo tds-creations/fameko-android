@@ -1,11 +1,15 @@
 package com.example.famekodriver.core.data.repository
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.example.famekodriver.core.domain.model.RentalBookRequest
 import com.example.famekodriver.core.domain.model.RentalBookingResponse
 import com.example.famekodriver.core.network.NetworkClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class RentalRepository {
 
@@ -323,6 +327,26 @@ class RentalRepository {
         try {
             val response = NetworkClient.famekoApi.clearUserNotifications(userId, userType)
             Result.success(response["success"] == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun uploadVehicleImage(file: File): Result<String> = withContext(Dispatchers.IO) {
+        DriverRepository.getInstance().uploadImage(file, preset = "fameko_docs", folder = "fleet_vehicles")
+    }
+
+    suspend fun uploadVehicleImageUri(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val contentResolver = context.contentResolver
+            val inputStream = contentResolver.openInputStream(uri) ?: throw Exception("Cannot open image stream")
+            val tempFile = File.createTempFile("fleet_vehicle_", ".jpg", context.cacheDir)
+            FileOutputStream(tempFile).use { output ->
+                inputStream.copyTo(output)
+            }
+            val result = DriverRepository.getInstance().uploadImage(tempFile, preset = "fameko_docs", folder = "fleet_vehicles")
+            tempFile.delete()
+            result
         } catch (e: Exception) {
             Result.failure(e)
         }

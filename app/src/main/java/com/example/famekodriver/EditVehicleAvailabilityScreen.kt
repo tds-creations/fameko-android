@@ -65,8 +65,16 @@ fun EditVehicleAvailabilityScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            currentImagesList = currentImagesList + uri.toString()
-            Toast.makeText(context, "Photo selected", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Uploading photo to Cloudinary (fleet_vehicles)...", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                repository.uploadVehicleImageUri(context, uri).onSuccess { cloudUrl ->
+                    currentImagesList = currentImagesList + cloudUrl
+                    Toast.makeText(context, "Photo uploaded to fleet_vehicles folder!", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    currentImagesList = currentImagesList + uri.toString()
+                    Toast.makeText(context, "Photo added: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 

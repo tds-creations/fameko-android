@@ -37,7 +37,9 @@ fun ConfirmedBookingsScreen(
     onNavigateToDashboard: () -> Unit = {},
     onNavigateToInventory: () -> Unit = {},
     onNavigateToActiveRentals: () -> Unit = {},
-    onNavigateToEarnings: () -> Unit = {}
+    onNavigateToEarnings: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    unreadCount: Int = 0
 ) {
     val context = LocalContext.current
     val repository = remember { RentalRepository() }
@@ -97,12 +99,18 @@ fun ConfirmedBookingsScreen(
                         )
                     }
 
-                    IconButton(onClick = {
-                        Toast.makeText(context, "No new notifications", Toast.LENGTH_SHORT).show()
-                    }) {
-                        BadgedBox(
-                            badge = { Badge(containerColor = Color(0xFFEF4444)) }
-                        ) {
+                    IconButton(onClick = onNavigateToNotifications) {
+                        if (unreadCount > 0) {
+                            BadgedBox(
+                                badge = { Badge(containerColor = Color(0xFFEF4444)) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsNone,
+                                    contentDescription = "Notifications",
+                                    tint = Color(0xFF0F172A)
+                                )
+                            }
+                        } else {
                             Icon(
                                 imageVector = Icons.Default.NotificationsNone,
                                 contentDescription = "Notifications",

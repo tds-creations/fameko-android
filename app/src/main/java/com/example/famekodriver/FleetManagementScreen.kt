@@ -152,6 +152,8 @@ fun FleetManagementScreen(
                     onNavigateToRequests = { navigateTo("REQUESTS") },
                     onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
                     onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount,
                     onVehicleDetails = { v ->
                         selectedVehicle = v
                         navigateTo("DETAILS")
@@ -197,7 +199,9 @@ fun FleetManagementScreen(
                     onNavigateToDashboard = { navigateTo("DASHBOARD") },
                     onNavigateToInventory = { navigateTo("INVENTORY") },
                     onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             "REVIEW_REQUEST" -> {
@@ -226,7 +230,9 @@ fun FleetManagementScreen(
                     onNavigateToDashboard = { navigateTo("DASHBOARD") },
                     onNavigateToInventory = { navigateTo("INVENTORY") },
                     onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             "HANDOVER_PREP" -> {
@@ -268,7 +274,9 @@ fun FleetManagementScreen(
                     onNavigateToDashboard = { navigateTo("DASHBOARD") },
                     onNavigateToInventory = { navigateTo("INVENTORY") },
                     onNavigateToRequests = { navigateTo("REQUESTS") },
-                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             "ACTIVE_RENTAL_DETAILS" -> {
@@ -323,7 +331,9 @@ fun FleetManagementScreen(
                     onNavigateToDashboard = { navigateTo("DASHBOARD") },
                     onNavigateToInventory = { navigateTo("INVENTORY") },
                     onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
-                    onNavigateToEarnings = { navigateTo("EARNINGS") }
+                    onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             "EARNINGS" -> {
@@ -333,7 +343,9 @@ fun FleetManagementScreen(
                     onNavigateToDashboard = { navigateTo("DASHBOARD") },
                     onNavigateToInventory = { navigateTo("INVENTORY") },
                     onNavigateToRequests = { navigateTo("REQUESTS") },
-                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") }
+                    onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             "NOTIFICATIONS" -> {
@@ -356,7 +368,9 @@ fun FleetManagementScreen(
                 FleetUIStatesScreen(
                     onOpenDrawer = { openDrawer() },
                     onBack = { popBackStack() },
-                    onAddVehicle = { navigateTo("ADD") }
+                    onAddVehicle = { navigateTo("ADD") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount
                 )
             }
             else -> {
@@ -367,6 +381,8 @@ fun FleetManagementScreen(
                     onNavigateToRequests = { navigateTo("REQUESTS") },
                     onNavigateToActiveRentals = { navigateTo("ACTIVE_RENTALS") },
                     onNavigateToEarnings = { navigateTo("EARNINGS") },
+                    onNavigateToNotifications = { navigateTo("NOTIFICATIONS") },
+                    unreadCount = unreadCount,
                     onVehicleDetails = { v ->
                         selectedVehicle = v
                         navigateTo("DETAILS")
