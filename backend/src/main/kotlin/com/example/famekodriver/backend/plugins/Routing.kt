@@ -2243,6 +2243,8 @@ fun Application.configureRouting() {
                 val tripType = call.request.queryParameters["tripType"] ?: "DELIVERY"
                 
                 val tokenResult = DatabaseRepository.createShareTripToken(deliveryId, tripType, userId)
+                val rawToken = tokenResult.first
+                val record = tokenResult.second
                 
                 val hostHeader = call.request.headers["X-Forwarded-Host"] ?: call.request.headers["Host"] ?: "fameko-android-production-5c4801df.up.railway.app"
                 val schemeHeader = call.request.headers["X-Forwarded-Proto"] ?: "https"
@@ -2254,20 +2256,8 @@ fun Application.configureRouting() {
                     "$schemeHeader://$hostHeader"
                 }
                 
-                if (tokenResult != null) {
-                    val rawToken = tokenResult.first
-                    val record = tokenResult.second
-                    val shareUrl = "$baseUrl/track/$rawToken"
-                    call.respond(ShareTripResponse(record.id, shareUrl, deliveryIdStr, record.expiresAt))
-                } else {
-                    // Fallback: Generate valid secure token for trip tracking
-                    val rawToken = DatabaseRepository.generateSecureToken()
-                    val tokenHash = DatabaseRepository.hashToken(rawToken)
-                    val expiresAtMs = System.currentTimeMillis() + 7200000
-                    RedisManager.cacheTrackingToken(tokenHash, deliveryId, tripType, userId, expiresAtMs)
-                    val shareUrl = "$baseUrl/track/$rawToken"
-                    call.respond(ShareTripResponse(0, shareUrl, deliveryIdStr, expiresAtMs))
-                }
+                val shareUrl = "$baseUrl/track/$rawToken"
+                call.respond(ShareTripResponse(record.id, shareUrl, deliveryIdStr, record.expiresAt))
             }
 
             post("/safety/revoke-share-trip") {
