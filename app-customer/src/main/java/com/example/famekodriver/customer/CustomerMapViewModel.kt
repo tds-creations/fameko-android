@@ -1454,8 +1454,9 @@ class CustomerMapViewModel(
         
         // Clean up numeric IDs (e.g., 8.0 -> 8) to avoid 404s on the tracking URL
         val driverId = order.driverId?.toDoubleOrNull()?.toInt()?.toString() ?: order.driverId ?: return
-        val deliveryId = order.deliveryId?.toDoubleOrNull()?.toInt()?.toString() ?: order.deliveryId ?: driverId
-        val userId = sessionManager.getCustomerId()?.toIntOrNull() ?: 1
+        val rawTripId = order.deliveryId ?: order.orderId?.toString() ?: driverId
+        val deliveryId = rawTripId.toDoubleOrNull()?.toInt()?.toString() ?: rawTripId
+        val userId = sessionManager.getCustomerId()?.toIntOrNull() ?: order.customerId ?: 1
         val tripType = if (activeServiceMode == com.example.famekodriver.core.domain.model.ServiceType.PACKAGE_DELIVERY) "DELIVERY" else "RIDE"
 
         val pickup = if (pickupLocation.isNotBlank()) pickupLocation else (order.pickupLocation ?: "Pickup Spot")
