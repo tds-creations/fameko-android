@@ -1923,26 +1923,13 @@ fun Application.configureRouting() {
                 val lat = p["latitude"]?.toDoubleOrNull() ?: 0.0
                 val lng = p["longitude"]?.toDoubleOrNull() ?: 0.0
                 val bearing = p["bearing"]?.toFloatOrNull() ?: 0f
+                val speed = p["speed"]?.toFloatOrNull() ?: 0f
+                val sequence = p["sequence"]?.toLongOrNull() ?: System.currentTimeMillis()
                 
                 if (lat != 0.0) {
                     println("DEBUG: Received location update for Driver $driverIdStr: $lat, $lng")
                 }
-                DatabaseRepository.updateDriverLocation(driverIdStr, lat, lng, bearing)
-                
-                // Notify active customer if any
-                val driverId = driverIdStr.toIntOrNull()
-                if (driverId != null) {
-                    val customerId = DatabaseRepository.getActiveCustomerIdForDriver(driverId)
-                    if (customerId != null) {
-                        sendToUser("CUSTOMER_$customerId", "DRIVER_LOCATION_UPDATE", mapOf(
-                            "driverId" to driverId,
-                            "lat" to lat,
-                            "lng" to lng,
-                            "bearing" to bearing
-                        ))
-                    }
-                }
-
+                DatabaseRepository.processDriverLocationUpdate(driverIdStr, lat, lng, bearing, speed, sequence)
                 call.respond(mapOf("success" to true))
             }
             get("/available-deliveries") {

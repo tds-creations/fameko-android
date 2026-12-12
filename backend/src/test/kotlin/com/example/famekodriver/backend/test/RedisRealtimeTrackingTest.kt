@@ -180,4 +180,23 @@ class RedisRealtimeTrackingTest {
         assertNull("Invalid non-HTTP shareUrl must produce error", handleShareResponse("invalid_url"))
         assertEquals("Share Intent Launched", handleShareResponse("https://fameko.app/track/trk_live_123"))
     }
+
+    // Test 11: Typed ActiveTripReference resolution for RIDE and DELIVERY
+    @Test
+    fun testTypedActiveTripReferenceResolution() {
+        val tripRide = com.example.famekodriver.core.domain.model.ActiveTripReference(10, "RIDE")
+        val tripDelivery = com.example.famekodriver.core.domain.model.ActiveTripReference(20, "DELIVERY")
+
+        assertEquals(10, tripRide.tripId)
+        assertEquals("RIDE", tripRide.tripType)
+        assertEquals(20, tripDelivery.tripId)
+        assertEquals("DELIVERY", tripDelivery.tripType)
+
+        fun resolveRedisKey(ref: com.example.famekodriver.core.domain.model.ActiveTripReference): String {
+            return "fameko:live_trip:${ref.tripType.lowercase()}:${ref.tripId}"
+        }
+
+        assertEquals("fameko:live_trip:ride:10", resolveRedisKey(tripRide))
+        assertEquals("fameko:live_trip:delivery:20", resolveRedisKey(tripDelivery))
+    }
 }

@@ -3732,6 +3732,84 @@ object DatabaseRepository {
         }
     }
 
+    fun getActiveTripForDriver(driverId: Int): ActiveTripReference? {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT d.id as delivery_id, o.id as order_id, d.service_type FROM deliveries d JOIN orders o ON d.order_id = o.id WHERE d.driver_id = ? AND d.status IN ('ASSIGNED', 'ARRIVED', 'IN_TRANSIT', 'ON_TRIP') ORDER BY d.id DESC LIMIT 1"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, driverId)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    val deliveryId = rs.getInt("delivery_id")
+                    val serviceTypeStr = rs.getString("service_type") ?: "RIDE_HAILING"
+                    val tripType = if (serviceTypeStr.uppercase() == "PACKAGE_DELIVERY") "DELIVERY" else "RIDE"
+                    return ActiveTripReference(deliveryId, tripType)
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getActiveTripForDriver: ${e.message}")
+        }
+        return null
+    }
+
+    suspend fun processDriverLocationUpdate(
+        driverIdStr: String,
+        lat: Double,
+        lng: Double,
+        bearing: Float = 0f,
+        speed: Float = 0f,
+        sequence: Long = System.currentTimeMillis()
+    ) {
+        if (lat == 0.0 && lng == 0.0) return
+
+        // 1. Update basic driver location in Redis & PostgreSQL driver_stats
+        updateDriverLocation(driverIdStr, lat, lng, bearing)
+
+        // 2. Resolve active trip and update Redis live trip location
+        val driverId = driverIdStr.removePrefix("DRIVER_").removePrefix("DRIVER:").removePrefix("OWNER:").toIntOrNull()
+        if (driverId != null) {
+            val activeTrip = getActiveTripForDriver(driverId)
+            if (activeTrip != null) {
+                RedisManager.updateTripLiveLocation(
+                    tripId = activeTrip.tripId,
+                    tripType = activeTrip.tripType,
+                    driverId = driverIdStr,
+                    lat = lat,
+                    lng = lng,
+                    bearing = bearing,
+                    speed = speed,
+                    sequence = sequence
+                )
+            }
+
+            // 3. Notify active customer over WebSocket
+            val customerId = getActiveCustomerIdForDriver(driverId)
+            if (customerId != null) {
+                com.example.famekodriver.backend.plugins.sendToUser(
+                    "CUSTOMER_$customerId",
+                    "DRIVER_LOCATION_UPDATE",
+                    mapOf(
+                        "driverId" to driverId,
+                        "lat" to lat,
+                        "lng" to lng,
+                        "bearing" to bearing
+                    )
+                )
+            }
+        }
+
+        // 4. Notify admins for live monitoring
+        com.example.famekodriver.backend.plugins.broadcastToAdmins(
+            "DRIVER_LOCATION_UPDATE",
+            mapOf(
+                "driverId" to driverIdStr,
+                "lat" to lat,
+                "lng" to lng,
+                "bearing" to bearing
+            )
+        )
+    }
+
     fun updateDriverLocation(id: String, lat: Double, lng: Double, bearing: Float) {
         RedisManager.updateDriverLocation(id, lat, lng, bearing)
 

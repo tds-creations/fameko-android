@@ -36,3 +36,8 @@ data class ShareTripTokenRecord(
     val expiresAt: Long,
     val isRevoked: Boolean
 )
+
+data class ActiveTripReference(
+    val tripId: Int,
+    val tripType: String // "RIDE" or "DELIVERY"
+)

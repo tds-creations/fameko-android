@@ -211,18 +211,11 @@ fun Application.configureSockets() {
                                             val lat = data["lat"]?.toString()?.toDoubleOrNull() ?: 0.0
                                             val lng = data["lng"]?.toString()?.toDoubleOrNull() ?: 0.0
                                             val bearing = data["bearing"]?.toString()?.toFloatOrNull() ?: 0f
+                                            val speed = data["speed"]?.toString()?.toFloatOrNull() ?: 0f
+                                            val sequence = (data["sequence"] as? Number)?.toLong() ?: System.currentTimeMillis()
                                             val driverId = userId.removePrefix("DRIVER_")
                                             
-                                            // Store in Redis Geospatial index for cluster-wide search
-                                            RedisManager.updateDriverLocation(driverId, lat, lng, bearing)
-
-                                            // Broadcast to all admins for live tracking
-                                            broadcastToAdmins("DRIVER_LOCATION_UPDATE", mapOf(
-                                                "driverId" to driverId,
-                                                "lat" to lat,
-                                                "lng" to lng,
-                                                "bearing" to bearing
-                                            ))
+                                            DatabaseRepository.processDriverLocationUpdate(driverId, lat, lng, bearing, speed, sequence)
                                         }
                                     }
                                 }
