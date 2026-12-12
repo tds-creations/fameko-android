@@ -404,15 +404,13 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     currentTripState = Object.assign({}, currentTripState, data);
     const state = currentTripState;
 
-    if (state.customerName) {
-      $('customerName').textContent = state.customerName;
-      $('headline').textContent = `${state.customerName} is on a Fameko trip`;
-    }
+    const cName = state.customerName || 'Customer';
+    $('customerName').textContent = cName;
+    $('headline').textContent = state.customerName ? `${state.customerName} is on a Fameko trip` : 'Following Live Journey';
 
-    if (state.driverName) {
-      $('driverName').textContent = state.driverName;
-      $('driverAvatar').textContent = state.driverName.charAt(0).toUpperCase();
-    }
+    const dName = state.driverName || 'Fameko Driver';
+    $('driverName').textContent = dName;
+    $('driverAvatar').textContent = dName.charAt(0).toUpperCase();
 
     if (state.vehicle) {
       const parts = state.vehicle.split('(');
@@ -421,15 +419,21 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
         const vPlate = parts[1].replace(')', '').trim();
         $('vehicleName').textContent = vName;
         $('plateNumber').textContent = vPlate;
-        if (state.driverName) $('sub').textContent = `Riding with ${state.driverName} · ${vName}`;
+        $('sub').textContent = `Riding with ${dName} · ${vName}`;
       } else {
         $('vehicleName').textContent = state.vehicle;
-        if (state.driverName) $('sub').textContent = `Riding with ${state.driverName} · ${state.vehicle}`;
+        $('sub').textContent = `Riding with ${dName} · ${state.vehicle}`;
       }
+    } else {
+      $('sub').textContent = `Riding with ${dName} · Verified Vehicle`;
     }
 
-    if (state.pickupLocation) $('pickupLoc').textContent = state.pickupLocation;
-    if (state.dropOffLocation) $('dropoffLoc').textContent = state.dropOffLocation;
+    const pLoc = state.pickupLocation || state.pickup_location;
+    if (pLoc) $('pickupLoc').textContent = pLoc;
+
+    const dLoc = state.dropOffLocation || state.dropoffLocation || state.dropoff_location;
+    if (dLoc) $('dropoffLoc').textContent = dLoc;
+
     if (state.tripId) $('tripCode').textContent = `FK-${state.tripId}-GH`;
     if (state.tripType) $('serviceType').textContent = `Fameko ${state.tripType.toUpperCase()}`;
 
