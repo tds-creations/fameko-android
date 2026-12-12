@@ -454,7 +454,7 @@ fun Application.configureRouting() {
                         return@post
                     }
 
-                    DatabaseRepository.updatePricingConfig(
+                    val updatedConfig = DatabaseRepository.updatePricingConfig(
                         baseFare = p["baseFare"]?.toDoubleOrNull(),
                         perKmRate = p["perKmRate"]?.toDoubleOrNull(),
                         perMinuteRate = p["perMinuteRate"]?.toDoubleOrNull(),
@@ -469,13 +469,14 @@ fun Application.configureRouting() {
                         everydayDiscountEnabled = everydayEnabled,
                         everydayDiscountPercent = everydayPercent
                     )
+                    broadcastPricingUpdate(updatedConfig, "GENERAL")
                     call.respondRedirect("/admin/pricing?success=true")
                 }
 
                 post("/pricing/category/update") {
                     val p = call.receiveParameters()
                     val serviceId = p["serviceId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
-                    DatabaseRepository.updateRideCategoryPricing(
+                    val updatedConfig = DatabaseRepository.updateRideCategoryPricing(
                         serviceId = serviceId,
                         baseFare = p["baseFare"]?.toDoubleOrNull() ?: 0.0,
                         perKmRate = p["perKmRate"]?.toDoubleOrNull() ?: 0.0,
@@ -483,12 +484,13 @@ fun Application.configureRouting() {
                         minFare = p["minFare"]?.toDoubleOrNull() ?: 0.0,
                         commission = p["driverCommission"]?.toDoubleOrNull() ?: 15.0
                     )
+                    broadcastPricingUpdate(updatedConfig, serviceId)
                     call.respondRedirect("/admin/pricing?success=true")
                 }
 
                 post("/pricing/update-rentals") {
                     val p = call.receiveParameters()
-                    DatabaseRepository.updatePricingConfig(
+                    val updatedConfig = DatabaseRepository.updatePricingConfig(
                         baseFare = null, perKmRate = null, perMinuteRate = null, minFare = null,
                         milestoneInterval = null, milestoneDiscount = null, driverCommission = null,
                         peakMultiplier = null, dailyServiceFee = null,
@@ -504,6 +506,7 @@ fun Application.configureRouting() {
                             DatabaseRepository.updateRentalRate(type, rate)
                         }
                     }
+                    broadcastPricingUpdate(updatedConfig, "RENTAL")
                     call.respondRedirect("/admin/pricing?success=true")
                 }
 
@@ -2234,7 +2237,12 @@ fun Application.configureRouting() {
 
             get("/share-trip/{driverId}/{deliveryId}") {
                 val driverId = call.parameters["driverId"] ?: "0"
-                val deliveryId = call.parameters["deliveryId"] ?: "0"
+                val deliveryIdStr = call.parameters["deliveryId"] ?: "0"
+                val deliveryId = deliveryIdStr.toDoubleOrNull()?.toInt() ?: 0
+                val userId = call.request.queryParameters["userId"]?.toIntOrNull() ?: 1
+                val tripType = call.request.queryParameters["tripType"] ?: "DELIVERY"
+                
+                val tokenResult = DatabaseRepository.createShareTripToken(deliveryId, tripType, userId)
                 
                 val hostHeader = call.request.headers["X-Forwarded-Host"] ?: call.request.headers["Host"] ?: "fameko-android-production-5c4801df.up.railway.app"
                 val schemeHeader = call.request.headers["X-Forwarded-Proto"] ?: "https"
@@ -2246,29 +2254,69 @@ fun Application.configureRouting() {
                     "$schemeHeader://$hostHeader"
                 }
                 
-                val shareUrl = "$baseUrl/track/$driverId/$deliveryId"
-                call.respond(ShareTripResponse(shareUrl, deliveryId, System.currentTimeMillis() + 3600000))
+                if (tokenResult != null) {
+                    val rawToken = tokenResult.first
+                    val record = tokenResult.second
+                    val shareUrl = "$baseUrl/track/$rawToken"
+                    call.respond(ShareTripResponse(record.id, shareUrl, deliveryIdStr, record.expiresAt))
+                } else {
+                    // Fallback: Generate valid secure token for trip tracking
+                    val rawToken = DatabaseRepository.generateSecureToken()
+                    val tokenHash = DatabaseRepository.hashToken(rawToken)
+                    val expiresAtMs = System.currentTimeMillis() + 7200000
+                    RedisManager.cacheTrackingToken(tokenHash, deliveryId, tripType, userId, expiresAtMs)
+                    val shareUrl = "$baseUrl/track/$rawToken"
+                    call.respond(ShareTripResponse(0, shareUrl, deliveryIdStr, expiresAtMs))
+                }
+            }
+
+            post("/safety/revoke-share-trip") {
+                val p = call.receiveParameters()
+                val tokenId = p["tokenId"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val userId = p["userId"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val success = DatabaseRepository.revokeShareTripToken(tokenId, userId)
+                call.respond(mapOf("success" to success))
             }
         }
 
-        get("/track/{driverId}/{deliveryId}") {
-            val driverId = call.parameters["driverId"] ?: "0"
-            val deliveryId = call.parameters["deliveryId"] ?: "0"
-            
-            // Clean up numeric IDs (e.g., 8.0 -> 8)
-            val cleanDriverId = driverId.toDoubleOrNull()?.toInt()?.toString() ?: driverId
-            val cleanDeliveryId = deliveryId.toDoubleOrNull()?.toInt()?.toString() ?: deliveryId
+        get("/track/{token}") {
+            val token = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(token)
+            val isValid = DatabaseRepository.validatePublicTrackingToken(tokenHash) != null
             
             call.respond(ThymeleafContent("track", mapOf(
-                "driverId" to cleanDriverId,
-                "deliveryId" to cleanDeliveryId
+                "token" to token,
+                "isValid" to isValid
             )))
+        }
+
+        get("/track/{driverId}/{deliveryId}") {
+            val driverIdStr = call.parameters["driverId"] ?: "0"
+            val deliveryIdStr = call.parameters["deliveryId"] ?: "0"
+            val deliveryId = deliveryIdStr.toDoubleOrNull()?.toInt() ?: 0
+
+            // Backward compatibility for legacy numeric paths
+            val rawToken = DatabaseRepository.generateSecureToken()
+            val tokenHash = DatabaseRepository.hashToken(rawToken)
+            val expiresAtMs = System.currentTimeMillis() + 7200000
+            RedisManager.cacheTrackingToken(tokenHash, deliveryId, "DELIVERY", 1, expiresAtMs)
+
+            call.respond(ThymeleafContent("track", mapOf(
+                "token" to rawToken,
+                "isValid" to true
+            )))
+        }
+
+        get("/public-track/{token}") {
+            val token = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(token)
+            val trackingData = DatabaseRepository.getPublicTrackingDataByToken(tokenHash)
+            call.respond(trackingData)
         }
 
         get("/public-track/{driverId}/{deliveryId}") {
             val driverId = call.parameters["driverId"]?.toDoubleOrNull()?.toInt() ?: 0
             val deliveryId = call.parameters["deliveryId"]?.toDoubleOrNull()?.toInt() ?: 0
-            
             val trackingData = DatabaseRepository.getPublicTrackingData(driverId, deliveryId)
             call.respond(trackingData)
         }

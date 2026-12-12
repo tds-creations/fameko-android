@@ -607,7 +607,7 @@ fun DriverInfoSheetContent(
         )
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding()) {
         // Prominent Trip/Delivery Live Status Indicator Banner
         Surface(
             color = statusInfo.bgColor,

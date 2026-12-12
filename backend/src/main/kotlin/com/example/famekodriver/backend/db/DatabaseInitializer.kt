@@ -198,7 +198,21 @@ object DatabaseInitializer {
                 rental_commission_percent DOUBLE PRECISION DEFAULT 15.0,
                 rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5,
                 rental_customer_service_fee_percent DOUBLE PRECISION DEFAULT 7.5,
+                version INTEGER DEFAULT 1,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS share_trip_tokens (
+                id SERIAL PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                trip_id INTEGER NOT NULL,
+                trip_type TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL,
+                expires_at TIMESTAMP NOT NULL,
+                revoked_at TIMESTAMP,
+                is_revoked BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
@@ -371,6 +385,7 @@ object DatabaseInitializer {
             "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_commission_percent DOUBLE PRECISION DEFAULT 15.0;",
             "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5;",
             "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS rental_customer_service_fee_percent DOUBLE PRECISION DEFAULT 7.5;",
+            "ALTER TABLE pricing_config ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 1;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS rental_id INTEGER REFERENCES rentals(id) ON DELETE SET NULL;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS booking_code TEXT;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS vehicle_id INTEGER REFERENCES rental_vehicles(id) ON DELETE SET NULL;",
@@ -387,7 +402,10 @@ object DatabaseInitializer {
             "CREATE TABLE IF NOT EXISTS pending_licence_cleanups (id SERIAL PRIMARY KEY, rental_id INTEGER NOT NULL, action TEXT DEFAULT 'DELETE', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, retry_count INTEGER DEFAULT 0, last_error TEXT);",
             "CREATE INDEX IF NOT EXISTS idx_pending_licence_cleanups ON pending_licence_cleanups(rental_id);",
             "UPDATE rental_vehicles SET status = 'AVAILABLE' WHERE status IS NULL;",
-            "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;"
+            "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;",
+            "CREATE TABLE IF NOT EXISTS share_trip_tokens (id SERIAL PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, trip_id INTEGER NOT NULL, trip_type TEXT NOT NULL, created_by_user_id INTEGER NOT NULL, expires_at TIMESTAMP NOT NULL, revoked_at TIMESTAMP, is_revoked BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_share_trip_tokens_hash ON share_trip_tokens(token_hash);",
+            "CREATE INDEX IF NOT EXISTS idx_share_trip_tokens_trip ON share_trip_tokens(trip_id, trip_type);"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 

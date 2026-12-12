@@ -141,10 +141,20 @@ class OrderRepository {
         }
     }
 
-    suspend fun getShareableTripLink(driverId: String, deliveryId: String): Result<ShareTripResponse> = withContext(Dispatchers.IO) {
+    suspend fun getShareableTripLink(driverId: String, deliveryId: String, userId: Int = 1, tripType: String = "DELIVERY"): Result<ShareTripResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = NetworkClient.famekoApi.getShareableTripLink(driverId, deliveryId)
+            val response = NetworkClient.famekoApi.getShareableTripLink(driverId, deliveryId, userId, tripType)
             Result.success(response)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeShareTripToken(tokenId: Int, userId: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = NetworkClient.famekoApi.revokeShareTripToken(tokenId, userId)
+            val success = response["success"] as? Boolean ?: false
+            Result.success(success)
         } catch (e: Exception) {
             Result.failure(e)
         }

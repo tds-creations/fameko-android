@@ -198,8 +198,17 @@ interface FamekoApiService {
     @GET("safety/share-trip/{driverId}/{deliveryId}")
     suspend fun getShareableTripLink(
         @Path("driverId") driverId: String,
-        @Path("deliveryId") deliveryId: String
+        @Path("deliveryId") deliveryId: String,
+        @Query("userId") userId: Int,
+        @Query("tripType") tripType: String = "DELIVERY"
     ): ShareTripResponse
+
+    @FormUrlEncoded
+    @POST("safety/revoke-share-trip")
+    suspend fun revokeShareTripToken(
+        @Field("tokenId") tokenId: Int,
+        @Field("userId") userId: Int
+    ): Map<String, Any>
 
     @GET("demand/heatmap")
     suspend fun getHeatmapData(): List<HeatmapPoint>

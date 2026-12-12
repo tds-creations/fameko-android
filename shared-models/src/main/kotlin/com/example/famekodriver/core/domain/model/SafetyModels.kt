@@ -21,7 +21,18 @@ data class SOSAlert(
 )
 
 data class ShareTripResponse(
+    val tokenId: Int,
     val shareUrl: String,
     val deliveryId: String,
     val expiresAt: Long
+)
+
+data class ShareTripTokenRecord(
+    val id: Int,
+    val tokenHash: String,
+    val tripId: Int,
+    val tripType: String,
+    val createdByUserId: Int,
+    val expiresAt: Long,
+    val isRevoked: Boolean
 )

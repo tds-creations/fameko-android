@@ -105,6 +105,162 @@ object RedisManager {
         }
     }
 
+    // --- REDIS LIVE TRIP LOCATION ENGINE ---
+
+    fun updateTripLiveLocation(
+        tripId: Int,
+        tripType: String, // "RIDE" or "DELIVERY"
+        driverId: String,
+        lat: Double,
+        lng: Double,
+        bearing: Float = 0f,
+        speed: Float = 0f,
+        sequence: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return false
+        val typeLower = tripType.lowercase()
+        val key = "fameko:live_trip:$typeLower:$tripId"
+        val now = System.currentTimeMillis()
+
+        return try {
+            pool.resource.use { jedis ->
+                val luaScript = """
+                    local key = KEYS[1]
+                    local newSeq = tonumber(ARGV[1])
+                    local currentSeq = tonumber(redis.call('HGET', key, 'sequence') or '0')
+                    if newSeq >= currentSeq then
+                        redis.call('HMSET', key, 'trip_id', ARGV[2], 'trip_type', ARGV[3], 'driver_id', ARGV[4], 'lat', ARGV[5], 'lng', ARGV[6], 'bearing', ARGV[7], 'speed', ARGV[8], 'sequence', ARGV[1], 'updated_at', ARGV[9])
+                        redis.call('EXPIRE', key, 7200)
+                        return 1
+                    else
+                        return 0
+                    end
+                """.trimIndent()
+                val result = jedis.eval(
+                    luaScript,
+                    listOf(key),
+                    listOf(
+                        sequence.toString(),
+                        tripId.toString(),
+                        typeLower,
+                        driverId,
+                        lat.toString(),
+                        lng.toString(),
+                        bearing.toString(),
+                        speed.toString(),
+                        now.toString()
+                    )
+                )
+                val updated = (result as? Long) == 1L
+                if (updated) {
+                    val eventPayload = mapOf(
+                        "event" to "TRIP_LOCATION_UPDATED",
+                        "tripId" to tripId,
+                        "tripType" to typeLower,
+                        "driverId" to driverId,
+                        "sequence" to sequence,
+                        "latitude" to lat,
+                        "longitude" to lng,
+                        "bearing" to bearing,
+                        "speed" to speed,
+                        "updatedAt" to now
+                    )
+                    publishWsEvent("TRIP_LOCATION_UPDATED:$typeLower:$tripId", "TRIP_LOCATION_UPDATED", com.google.gson.Gson().toJson(eventPayload))
+                }
+                updated
+            }
+        } catch (e: Throwable) {
+            println("Redis Live Trip Location Update Error: ${e.message}")
+            false
+        }
+    }
+
+    fun getTripLiveLocation(tripId: Int, tripType: String): Map<String, String>? {
+        val typeLower = tripType.lowercase()
+        val key = "fameko:live_trip:$typeLower:$tripId"
+        return try {
+            pool.resource.use { jedis ->
+                val data = jedis.hgetAll(key)
+                if (data.isNullOrEmpty()) null else data
+            }
+        } catch (e: Throwable) {
+            println("Redis Get Live Trip Location Error: ${e.message}")
+            null
+        }
+    }
+
+    fun expireTripLiveLocation(tripId: Int, tripType: String) {
+        val typeLower = tripType.lowercase()
+        val key = "fameko:live_trip:$typeLower:$tripId"
+        try {
+            pool.resource.use { jedis ->
+                jedis.del(key)
+            }
+        } catch (e: Throwable) {
+            println("Redis Expire Live Trip Location Error: ${e.message}")
+        }
+    }
+
+    // --- TRACKING TOKEN CACHING ---
+
+    fun cacheTrackingToken(tokenHash: String, tripId: Int, tripType: String, userId: Int, expiresAtMs: Long) {
+        val key = "fameko:tracking_token:$tokenHash"
+        val ttlSeconds = ((expiresAtMs - System.currentTimeMillis()) / 1000).coerceAtLeast(60).toInt()
+        try {
+            pool.resource.use { jedis ->
+                val data = mapOf(
+                    "trip_id" to tripId.toString(),
+                    "trip_type" to tripType,
+                    "user_id" to userId.toString(),
+                    "expires_at" to expiresAtMs.toString(),
+                    "is_revoked" to "false"
+                )
+                jedis.hmset(key, data)
+                jedis.expire(key, ttlSeconds.toLong())
+            }
+        } catch (e: Throwable) {
+            println("Redis Cache Tracking Token Error: ${e.message}")
+        }
+    }
+
+    fun getTrackingTokenCache(tokenHash: String): com.example.famekodriver.core.domain.model.ShareTripTokenRecord? {
+        val key = "fameko:tracking_token:$tokenHash"
+        return try {
+            pool.resource.use { jedis ->
+                val data = jedis.hgetAll(key)
+                if (data.isNullOrEmpty()) return null
+                val isRevoked = data["is_revoked"] == "true"
+                val expiresAt = data["expires_at"]?.toLongOrNull() ?: 0L
+                val tripId = data["trip_id"]?.toIntOrNull() ?: 0
+                val tripType = data["trip_type"] ?: "DELIVERY"
+                val userId = data["user_id"]?.toIntOrNull() ?: 0
+                com.example.famekodriver.core.domain.model.ShareTripTokenRecord(
+                    id = 0,
+                    tokenHash = tokenHash,
+                    tripId = tripId,
+                    tripType = tripType,
+                    createdByUserId = userId,
+                    expiresAt = expiresAt,
+                    isRevoked = isRevoked
+                )
+            }
+        } catch (e: Throwable) {
+            println("Redis Get Tracking Token Cache Error: ${e.message}")
+            null
+        }
+    }
+
+    fun invalidateTrackingTokenCache(tokenHash: String) {
+        val key = "fameko:tracking_token:$tokenHash"
+        try {
+            pool.resource.use { jedis ->
+                jedis.del(key)
+            }
+        } catch (e: Throwable) {
+            println("Redis Invalidate Tracking Token Cache Error: ${e.message}")
+        }
+    }
+
     /**
      * Get nearby driver IDs using Redis Geospatial search
      */

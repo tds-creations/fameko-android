@@ -662,6 +662,27 @@ class CustomerMapViewModel(
                     retryAttempt = 0
                 }
             }
+            is FamekoEvent.PricingUpdated -> {
+                val currentVer = pricingConfig?.version ?: 0
+                if (event.version > currentVer) {
+                    Log.d("PricingSync", "Real-time pricing event received: v${event.version} (current v$currentVer)")
+                    if (event.config != null) {
+                        pricingConfig = event.config
+                        updateEstimatedFare(forceRefresh = true)
+                    } else {
+                        viewModelScope.launch {
+                            orderRepository.getPricingConfig().onSuccess { newConfig ->
+                                if (newConfig.version > (pricingConfig?.version ?: 0)) {
+                                    pricingConfig = newConfig
+                                    updateEstimatedFare(forceRefresh = true)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Log.d("PricingSync", "Ignoring duplicate or outdated pricing version v${event.version} <= v$currentVer")
+                }
+            }
             is FamekoEvent.NearbyDriversUpdate -> {
                 if (currentOrderId == null || orderStatusData?.status == "PENDING") {
                     drivers = event.drivers.distinctBy { it.id }
@@ -1434,25 +1455,43 @@ class CustomerMapViewModel(
         // Clean up numeric IDs (e.g., 8.0 -> 8) to avoid 404s on the tracking URL
         val driverId = order.driverId?.toDoubleOrNull()?.toInt()?.toString() ?: order.driverId ?: return
         val deliveryId = order.deliveryId?.toDoubleOrNull()?.toInt()?.toString() ?: order.deliveryId ?: driverId
-        
+        val userId = sessionManager.getCustomerId()?.toIntOrNull() ?: 1
+        val tripType = if (activeServiceMode == com.example.famekodriver.core.domain.model.ServiceType.PACKAGE_DELIVERY) "DELIVERY" else "RIDE"
+
+        val pickup = if (pickupLocation.isNotBlank()) pickupLocation else (order.pickupLocation ?: "Pickup Spot")
+        val destination = if (dropOffLocation.isNotBlank()) dropOffLocation else (order.dropOffLocation ?: "Destination Spot")
+        val driverName = order.driverName ?: "Fameko Driver"
+
         viewModelScope.launch {
-            orderRepository.getShareableTripLink(driverId, deliveryId).onSuccess { response ->
-                val sendIntent: android.content.Intent = android.content.Intent().apply {
-                    action = android.content.Intent.ACTION_SEND
-                    putExtra(android.content.Intent.EXTRA_TEXT, "I'm on a Fameko trip! Track my ride here: ${response.shareUrl}")
-                    type = "text/plain"
+            orderRepository.getShareableTripLink(driverId, deliveryId, userId, tripType).onSuccess { response ->
+                val shareUrl = response.shareUrl
+                if (shareUrl.isNotBlank() && shareUrl.startsWith("http")) {
+                    val shareText = "I'm on a Fameko trip.\n\nFrom: $pickup\nTo: $destination\nDriver: $driverName\n\nFollow my live trip:\n$shareUrl"
+                    val sendIntent: android.content.Intent = android.content.Intent().apply {
+                        action = android.content.Intent.ACTION_SEND
+                        putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                        type = "text/plain"
+                    }
+                    val shareIntent = android.content.Intent.createChooser(sendIntent, null)
+                    context.startActivity(shareIntent)
+                } else {
+                    android.widget.Toast.makeText(context, "Could not prepare live tracking link. Please try again.", android.widget.Toast.LENGTH_LONG).show()
                 }
-                val shareIntent = android.content.Intent.createChooser(sendIntent, null)
-                context.startActivity(shareIntent)
             }.onFailure {
-                // Fallback text if backend fails
-                val sendIntent: android.content.Intent = android.content.Intent().apply {
-                    action = android.content.Intent.ACTION_SEND
-                    putExtra(android.content.Intent.EXTRA_TEXT, "I'm on a Fameko trip from $pickupLocation to $dropOffLocation. Driver: ${order.driverName}")
-                    type = "text/plain"
+                android.widget.Toast.makeText(context, "Could not prepare live tracking link. Please check network connection.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun revokeShareTrip(context: android.content.Context, tokenId: Int) {
+        val userId = sessionManager.getCustomerId()?.toIntOrNull() ?: 1
+        viewModelScope.launch {
+            orderRepository.revokeShareTripToken(tokenId, userId).onSuccess { success ->
+                if (success) {
+                    android.widget.Toast.makeText(context, "Tracking link revoked successfully", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    android.widget.Toast.makeText(context, "Failed to revoke link", android.widget.Toast.LENGTH_SHORT).show()
                 }
-                val shareIntent = android.content.Intent.createChooser(sendIntent, null)
-                context.startActivity(shareIntent)
             }
         }
     }

@@ -22,5 +22,9 @@ data class PricingConfig(
     val rentalDailyRate: Double = 400.0,
     val rentalCommissionPercent: Double = 15.0,
     val rentalOwnerCommissionPercent: Double = 7.5,
-    val rentalCustomerServiceFeePercent: Double = 7.5
+    val rentalCustomerServiceFeePercent: Double = 7.5,
+
+    // Versioning Metadata
+    val version: Int = 1,
+    val updatedAt: String? = null
 )

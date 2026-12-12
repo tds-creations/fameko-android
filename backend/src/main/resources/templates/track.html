@@ -1,130 +1,512 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Track My Fameko Trip</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <style>
-        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: #f4f7f6; }
-        #map { height: 100vh; width: 100vw; }
+<meta charset="utf-8">
+<title>Track Trip · Fameko</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<style>
+:root {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --ink: #0f172a;
+  --mute: #64748b;
+  --line: #e2e8f0;
+  --pri: #004E89;
+  --priSoft: #ebf5ff;
+  --red: #dc2626;
+  --redSoft: #fee2e2;
+  --green: #006847;
+  --greenSoft: #ecfdf5;
+  --map: #f1f5f9;
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  box-sizing: border-box;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 
-        .trip-overlay {
-            position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 90%;
-            max-width: 400px;
-            background: white;
-            padding: 20px;
-            border-radius: 20px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
-            z-index: 1000;
-        }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1120;
+    --card: #1e293b;
+    --ink: #f8fafc;
+    --mute: #94a3b8;
+    --line: #334155;
+    --pri: #38bdf8;
+    --priSoft: #1e3a8a;
+    --red: #f87171;
+    --redSoft: #451a03;
+    --green: #34d399;
+    --greenSoft: #064e3b;
+    --map: #0f172a;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+}
 
-        .header { display: flex; align-items: center; margin-bottom: 15px; }
-        .logo-circle {
-            width: 40px; height: 40px; background: #004E89;
-            border-radius: 50%; display: flex; align-items: center;
-            justify-content: center; margin-right: 12px;
-        }
-        .logo-circle i { color: white; font-size: 20px; }
-        .brand-name { font-weight: 800; font-size: 18px; color: #004E89; letter-spacing: 1px; }
+:root[data-theme="dark"] {
+  --bg: #0b1120;
+  --card: #1e293b;
+  --ink: #f8fafc;
+  --mute: #94a3b8;
+  --line: #334155;
+  --pri: #38bdf8;
+  --priSoft: #1e3a8a;
+  --red: #f87171;
+  --redSoft: #451a03;
+  --green: #34d399;
+  --greenSoft: #064e3b;
+  --map: #0f172a;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
 
-        .driver-info { display: flex; align-items: center; margin-top: 10px; }
-        .driver-avatar {
-            width: 50px; height: 50px; background: #e2e8f0;
-            border-radius: 50%; display: flex; align-items: center;
-            justify-content: center; margin-right: 15px; font-weight: bold; color: #4a5568;
-        }
-        .driver-details b { display: block; font-size: 16px; color: #2d3748; }
-        .driver-details span { font-size: 13px; color: #718096; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 
-        .status-badge {
-            background: #e6fffa; color: #28a745;
-            padding: 4px 12px; border-radius: 12px;
-            font-size: 11px; font-weight: 800; text-transform: uppercase;
-            margin-left: auto;
-        }
+.top {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px; padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  background: var(--card); border-bottom: 1px solid var(--line);
+}
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -0.4px; color: var(--pri); }
+.logo i { width: 32px; height: 32px; border-radius: 10px; background: var(--pri); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 16px; font-weight: 900; }
+.top .sp { flex: 1; }
+.top .tag { font-size: 13px; color: var(--mute); font-weight: 500; }
 
-        .custom-marker {
-            background: white; border-radius: 50%;
-            border: 3px solid #004E89; box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-            display: flex; align-items: center; justify-content: center;
-        }
-    </style>
+.theme-toggle {
+  background: var(--priSoft); border: 0; color: var(--pri); width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; font-size: 15px; transition: 0.2s;
+}
+
+.live {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 11px; font-weight: 800; color: var(--green);
+  background: var(--greenSoft); padding: 6px 12px; border-radius: 20px; letter-spacing: 0.5px; text-transform: uppercase;
+}
+.live i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pl 1.4s infinite; }
+.live.warn { color: #b45309; background: #fef3c7; }
+.live.off { color: var(--red); background: var(--redSoft); }
+.live.off i, .live.warn i { animation: none; }
+@keyframes pl { 50% { opacity: 0.25; } }
+
+.layout { display: grid; grid-template-columns: 430px 1fr; height: calc(100vh - 57px); }
+.panel { overflow-y: auto; padding: 20px; background: var(--bg); order: 0; }
+.mapbox { position: relative; overflow: hidden; background: var(--map); order: 1; height: 100%; width: 100%; }
+#map { height: 100%; width: 100%; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+.eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--pri); }
+.hero h1 { font-size: 22px; line-height: 1.25; margin: 6px 0 4px; letter-spacing: -0.4px; color: var(--ink); }
+.hero p { color: var(--mute); font-size: 14px; }
+
+.bigeta { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.bigeta small { display: block; color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.bigeta strong { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; color: var(--ink); }
+.bigeta .m { text-align: right; }
+.bigeta .m strong { font-size: 22px; color: var(--pri); }
+
+.steps { display: flex; margin-top: 20px; }
+.step { flex: 1; text-align: center; position: relative; font-size: 11px; color: var(--mute); font-weight: 500; }
+.step::before { content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 3px; background: var(--line); }
+.step:first-child::before { display: none; }
+.step b { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--line); margin: 0 auto 6px; position: relative; z-index: 1; border: 3px solid var(--card); }
+.step.on { color: var(--ink); font-weight: 700; }
+.step.on b, .step.on::before { background: var(--green); }
+.step.now b { box-shadow: 0 0 0 5px var(--greenSoft); }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
+.stats div { background: var(--bg); border-radius: 14px; padding: 12px 8px; text-align: center; border: 1px solid var(--line); }
+.stats small { display: block; color: var(--mute); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.stats span { font-weight: 800; font-size: 15px; color: var(--ink); margin-top: 2px; display: block; }
+
+.stop { display: flex; gap: 14px; position: relative; }
+.stop + .stop { margin-top: 20px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--green); margin-top: 4px; flex: none; position: relative; z-index: 2; border: 2px solid var(--card); }
+.dot.sq { border-radius: 4px; background: var(--red); }
+.stop + .stop .dot::before { content: ""; position: absolute; left: 4px; bottom: 100%; width: 2px; height: 28px; background: var(--line); }
+.stop small { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.stop p { font-size: 15px; font-weight: 600; margin-top: 2px; color: var(--ink); }
+.stop em { display: block; font-style: normal; color: var(--mute); font-size: 13px; }
+
+.driver { display: flex; gap: 14px; align-items: center; }
+.av { width: 60px; height: 60px; border-radius: 50%; background: var(--pri); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 22px; flex: none; position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.av::after { content: "✓"; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: var(--green); border: 3px solid var(--card); font-size: 11px; display: grid; place-items: center; color: white; font-weight: bold; }
+.driver h3 { font-size: 18px; color: var(--ink); }
+.driver .r { color: var(--mute); font-size: 13px; margin-top: 2px; font-weight: 500; }
+
+.car { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); gap: 10px; }
+.car p { font-size: 15px; font-weight: 600; color: var(--ink); }
+.car small { color: var(--mute); font-size: 12px; display: block; }
+.plate { border: 2px solid var(--ink); background: #fef08a; color: #1e293b; border-radius: 8px; padding: 6px 14px; font-weight: 800; letter-spacing: 1.5px; font-size: 16px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; modifier = margin-top: 16px; }
+.btn { display: flex; gap: 8px; align-items: center; justify-content: center; border: 0; border-radius: 14px; padding: 14px; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; transition: 0.2s; }
+.btn i { font-size: 15px; }
+.btn.p { background: var(--pri); color: #fff; }
+.btn.s { background: var(--priSoft); color: var(--pri); }
+.btn.d { background: var(--redSoft); color: var(--red); width: 100%; }
+.btn:active { transform: scale(0.98); }
+
+h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; }
+.kv { display: flex; justify-content: space-between; padding: 10px 0; font-size: 14px; border-bottom: 1px solid var(--line); }
+.kv:last-child { border: 0; }
+.kv span { color: var(--mute); }
+.kv b { color: var(--ink); font-weight: 600; }
+
+.link { display: flex; gap: 8px; margin-top: 8px; }
+.link input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 500; }
+.link button { border: 0; background: var(--ink); color: var(--card); border-radius: 12px; padding: 0 18px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+
+.note { color: var(--mute); font-size: 12px; line-height: 1.5; margin-top: 10px; }
+.foot { text-align: center; color: var(--mute); font-size: 12px; padding: 10px 0 24px; font-weight: 500; }
+
+.ctl { position: absolute; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 500; }
+.ctl button { width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); box-shadow: var(--shadow); font-size: 20px; cursor: pointer; display: grid; place-items: center; transition: 0.2s; }
+.ctl button:active { transform: scale(0.95); }
+
+.eta-chip { position: absolute; left: 20px; top: 20px; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; z-index: 500; }
+.eta-chip small { color: var(--mute); font-size: 11px; font-weight: 700; text-transform: uppercase; display: block; }
+.eta-chip b { display: block; font-size: 18px; letter-spacing: -0.3px; color: var(--ink); margin-top: 2px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 120px); background: #0f172a; color: #fff; padding: 12px 24px; border-radius: 30px; font-size: 14px; font-weight: 600; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 2000; box-shadow: 0 10px 25px rgba(0,0,0,0.3); opacity: 0; pointer-events: none; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+.modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 1500; padding: 16px; }
+.modal.open { display: flex; }
+.box { background: var(--card); border-radius: 24px; padding: 24px; width: 100%; max-width: 400px; box-shadow: 0 25px 50px rgba(0,0,0,0.25); border: 1px solid var(--line); }
+.box h3 { font-size: 20px; margin-bottom: 6px; color: var(--ink); }
+.box p { color: var(--mute); margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
+.box .btn { width: 100%; margin-bottom: 10px; }
+
+.custom-marker { background: var(--card); border-radius: 50%; border: 3px solid var(--pri); box-shadow: 0 4px 14px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; }
+
+.expired-banner { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 430px; background: var(--red); color: white; padding: 14px 20px; border-radius: 16px; font-weight: 700; font-size: 14px; text-align: center; z-index: 2000; box-shadow: 0 10px 25px rgba(0,0,0,0.3); display: none; }
+
+@media (max-width: 860px) {
+  .layout { display: flex; flex-direction: column; height: auto; }
+  .mapbox { order: 0; height: 45vh; min-height: 320px; }
+  .panel { order: 1; margin-top: -22px; border-radius: 24px 24px 0 0; position: relative; z-index: 5; overflow: visible; padding-top: 14px; box-shadow: 0 -10px 30px rgba(0,0,0,0.1); }
+  .panel::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 5px; background: var(--line); margin: 0 auto 16px; }
+  .top .tag { display: none; }
+  .ctl { bottom: 20px; }
+  .eta-chip { display: none; }
+}
+@media (min-width: 861px) { .ctl { bottom: 24px; } }
+</style>
 </head>
 <body>
-    <div id="map"></div>
 
-    <div class="trip-overlay">
-        <div class="header">
-            <div class="logo-circle"><i class="fas fa-shield-alt"></i></div>
-            <div class="brand-name">FAMEKO</div>
-            <div class="status-badge" id="trip-status">Live Tracking</div>
-        </div>
+<div id="expired-alert" class="expired-banner">
+  ⚠️ This live tracking link has expired or was revoked by the customer.
+</div>
 
-        <div class="driver-info">
-            <div class="driver-avatar" id="driver-initial">D</div>
-            <div class="driver-details">
-                <b id="driver-name">Loading...</b>
-                <span id="vehicle-info">Connecting to trip...</span>
-            </div>
-        </div>
+<div class="top">
+  <div class="logo"><i>F</i>Fameko</div>
+  <span class="tag">Live Trip Tracking</span>
+  <span class="sp"></span>
+  <button class="theme-toggle" id="themeBtn" aria-label="Toggle theme"><i class="fas fa-moon"></i></button>
+  <div class="live" id="live"><i></i><span id="liveTxt">LIVE</span></div>
+</div>
+
+<div class="layout">
+<main class="panel">
+  <section class="card hero">
+    <div class="eyebrow" id="eyebrow">Trip In Progress</div>
+    <h1 id="headline">Following Live Journey</h1>
+    <p id="sub">Riding with Fameko Verified Driver</p>
+    <div class="bigeta">
+      <div><small id="arrLbl">Estimated arrival</small><strong id="arrive">--:--</strong></div>
+      <div class="m"><small>Time left</small><strong id="mins">-- min</strong></div>
     </div>
+    <div class="steps" id="steps">
+      <div class="step on" id="s1"><b></b>Requested</div>
+      <div class="step on" id="s2"><b></b>Assigned</div>
+      <div class="step on now" id="s3"><b></b>On Trip</div>
+      <div class="step" id="s4"><b></b>Completed</div>
+    </div>
+    <div class="stats">
+      <div><small>Status</small><span id="statText">Active</span></div>
+      <div><small>GPS Status</small><span id="gpsState">Live</span></div>
+      <div><small>Updated</small><span id="upd">Just now</span></div>
+    </div>
+  </section>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script th:inline="javascript">
-        const driverId = [[${driverId}]];
-        const deliveryId = [[${deliveryId}]];
+  <section class="card">
+    <h4>Route Details</h4>
+    <div class="stop">
+      <span class="dot"></span>
+      <div>
+        <small>Pickup Spot</small>
+        <p id="pickupLoc">Loading pickup location...</p>
+      </div>
+    </div>
+    <div class="stop">
+      <span class="dot sq"></span>
+      <div>
+        <small>Destination Spot</small>
+        <p id="dropoffLoc">Loading destination location...</p>
+      </div>
+    </div>
+  </section>
 
-        const map = L.map('map', { zoomControl: false }).setView([5.6037, -0.1870], 15);
+  <section class="card">
+    <div class="driver">
+      <div class="av" id="driverAvatar">D</div>
+      <div>
+        <h3 id="driverName">Fameko Driver</h3>
+        <div class="r" id="driverRating">★ 5.0 · Verified Fameko Driver</div>
+      </div>
+    </div>
+    <div class="car">
+      <div>
+        <small>Vehicle</small>
+        <p id="vehicleName">Vehicle Info</p>
+      </div>
+      <span class="plate" id="plateNumber">FAMEKO</span>
+    </div>
+  </section>
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        }).addTo(map);
+  <section class="card">
+    <h4>Trip Information</h4>
+    <div class="kv"><span>Trip ID</span><b id="tripCode">--</b></div>
+    <div class="kv"><span>Service Type</span><b id="serviceType">Fameko Ride</b></div>
+    <div class="kv"><span>Live GPS Status</span><b id="gpsDetail">Redis Engine Active</b></div>
+  </section>
 
-        let driverMarker = null;
+  <section class="card">
+    <h4>Share This Live Trip</h4>
+    <div class="link">
+      <input id="linkIn" readonly aria-label="Trip link">
+      <button id="copyBtn">Copy</button>
+    </div>
+    <p class="note">Anyone with this link can follow live location until the trip completes or the customer revokes access.</p>
+  </section>
 
-        function updateLocation() {
-            fetch(`/public-track/${driverId}/${deliveryId}`)
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success && data.lat && data.lng) {
-                        const pos = [data.lat, data.lng];
+  <section class="card">
+    <h4>Safety & Support</h4>
+    <button class="btn d" id="sos"><i class="fas fa-shield-alt"></i> Emergency / Safety Support</button>
+    <p class="note">Fameko monitors active journeys. If you need assistance, tap above to reach safety services.</p>
+  </section>
 
-                        document.getElementById('driver-name').innerText = data.driverName;
-                        document.getElementById('vehicle-info').innerText = data.vehicle || 'Trip in Progress';
-                        document.getElementById('driver-initial').innerText = data.driverName ? data.driverName.charAt(0) : 'D';
-                        if (document.getElementById('trip-status')) {
-                            document.getElementById('trip-status').innerText = data.status || 'Live Tracking';
-                        }
+  <div class="foot">Powered by Fameko Mobility Platform</div>
+</main>
 
-                        if (!driverMarker) {
-                            const iconHtml = `<div class="custom-marker" style="width: 40px; height: 40px;">
-                                <i class="fas fa-motorcycle" style="color: #004E89; font-size: 20px;"></i>
-                            </div>`;
-                            const icon = L.divIcon({
-                                html: iconHtml,
-                                className: '',
-                                iconSize: [40, 40],
-                                iconAnchor: [20, 20]
-                            });
-                            driverMarker = L.marker(pos, { icon: icon }).addTo(map);
-                            map.setView(pos, 16);
-                        } else {
-                            driverMarker.setLatLng(pos);
-                            map.panTo(pos);
-                        }
-                    }
-                })
-                .catch(err => console.error('Tracking Error:', err));
+<section class="mapbox">
+  <div id="map"></div>
+  <div class="eta-chip" id="etaChip"><small id="chipLbl">Live Status</small><b id="chipTxt">Trip in progress</b></div>
+  <div class="ctl">
+    <button id="zin" aria-label="Zoom in">+</button>
+    <button id="zout" aria-label="Zoom out">−</button>
+    <button id="loc" aria-label="Re-center map"><i class="fas fa-crosshairs"></i></button>
+  </div>
+</section>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3>Safety Support</h3>
+    <p>Choose how you would like to get help. Your live trip location will be shared with safety services.</p>
+    <a class="btn p" href="tel:112" style="background:var(--red);color:#fff"><i class="fas fa-phone"></i> Call Emergency Services (112)</a>
+    <button class="btn s" id="closeM" style="background:var(--bg);color:var(--ink)">Close</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:inline="javascript">
+(function() {
+  const token = [[${token}]] || '';
+  const isValidInitial = [[${isValid}]] !== false;
+
+  const $ = id => document.getElementById(id);
+  const linkIn = $('linkIn');
+  linkIn.value = window.location.href;
+
+  // Theme Management
+  const themeBtn = $('themeBtn');
+  let isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  function applyTheme(dark) {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    themeBtn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+  }
+  applyTheme(isDark);
+  themeBtn.onclick = () => { isDark = !isDark; applyTheme(isDark); };
+
+  // Toast Functionality
+  let toastTimer;
+  function showToast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // Copy Link
+  $('copyBtn').onclick = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(linkIn.value).then(() => showToast('Tracking link copied to clipboard'));
+    } else {
+      linkIn.select();
+      showToast('Press Ctrl+C to copy');
+    }
+  };
+
+  // Safety Modal
+  $('sos').onclick = () => $('modal').classList.add('open');
+  $('closeM').onclick = () => $('modal').classList.remove('open');
+  $('modal').onclick = e => { if (e.target === $('modal')) $('modal').classList.remove('open'); };
+
+  // Leaflet Map Initialization
+  const map = L.map('map', { zoomControl: false }).setView([5.6037, -0.1870], 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+
+  let driverMarker = null;
+  let pickupMarker = null;
+  let dropoffMarker = null;
+  let polyline = null;
+  let followVehicle = true;
+  let ws = null;
+  let fallbackInterval = null;
+
+  $('zin').onclick = () => map.zoomIn();
+  $('zout').onclick = () => map.zoomOut();
+  $('loc').onclick = () => {
+    followVehicle = true;
+    if (driverMarker) map.panTo(driverMarker.getLatLng());
+    showToast('Following vehicle');
+  };
+
+  function updateUI(data) {
+    if (!data || data.success === false) {
+      $('liveTxt').textContent = 'EXPIRED';
+      $('live').className = 'live off';
+      $('expired-alert').style.display = 'block';
+      $('statText').textContent = 'Revoked';
+      $('gpsState').textContent = 'Inactive';
+      if (fallbackInterval) clearInterval(fallbackInterval);
+      return;
+    }
+
+    const name = data.driverName || 'Fameko Driver';
+    $('driverName').textContent = name;
+    $('driverAvatar').textContent = name.charAt(0).toUpperCase();
+    $('headline').textContent = `${name} is en route`;
+
+    const vehicle = data.vehicle || 'Fameko Verified Vehicle';
+    $('vehicleName').textContent = vehicle;
+
+    if (data.pickupLocation) $('pickupLoc').textContent = data.pickupLocation;
+    if (data.dropOffLocation) $('dropoffLoc').textContent = data.dropOffLocation;
+    if (data.tripId) $('tripCode').textContent = `FK-${data.tripId}-GH`;
+    if (data.tripType) $('serviceType').textContent = `Fameko ${data.tripType.toUpperCase()}`;
+
+    const statusBadge = $('live');
+    const liveTxt = $('liveTxt');
+    const isTerminal = data.isTerminal === true;
+    const isStale = data.isStale === true;
+
+    if (isTerminal) {
+      liveTxt.textContent = (data.status || 'COMPLETED').toUpperCase();
+      statusBadge.className = 'live warn';
+      $('statText').textContent = 'Completed';
+      $('s3').className = 'step on';
+      $('s4').className = 'step on now';
+    } else if (isStale) {
+      liveTxt.textContent = 'GPS STALE';
+      statusBadge.className = 'live warn';
+      $('gpsState').textContent = 'Stale';
+    } else {
+      liveTxt.textContent = 'LIVE';
+      statusBadge.className = 'live';
+      $('gpsState').textContent = 'Active';
+    }
+
+    $('upd').textContent = 'Just now';
+
+    // Map Coordinates & Markers Update
+    if (data.lat && data.lng) {
+      const pos = [parseFloat(data.lat), parseFloat(data.lng)];
+
+      if (!driverMarker) {
+        const iconHtml = `<div class="custom-marker" style="width: 42px; height: 42px;">
+            <i class="fas fa-car" style="color: var(--pri); font-size: 18px;"></i>
+        </div>`;
+        const icon = L.divIcon({ html: iconHtml, className: '', iconSize: [42, 42], iconAnchor: [21, 21] });
+        driverMarker = L.marker(pos, { icon: icon }).addTo(map);
+        map.setView(pos, 16);
+      } else {
+        driverMarker.setLatLng(pos);
+        if (followVehicle) map.panTo(pos);
+      }
+    }
+  }
+
+  function fetchLivePosition() {
+    fetch(`/public-track/${token}`)
+      .then(r => r.json())
+      .then(data => updateUI(data))
+      .catch(err => console.error('Fetch error:', err));
+  }
+
+  function startFallbackPolling() {
+    if (!fallbackInterval) {
+      fallbackInterval = setInterval(fetchLivePosition, 10000);
+    }
+  }
+
+  function stopFallbackPolling() {
+    if (fallbackInterval) {
+      clearInterval(fallbackInterval);
+      fallbackInterval = null;
+    }
+  }
+
+  function connectWebSocket() {
+    if (!token || token.startsWith('fallback_')) {
+      fetchLivePosition();
+      startFallbackPolling();
+      return;
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws/track/${token}`;
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      stopFallbackPolling();
+      $('gpsDetail').textContent = 'WebSocket Real-time Stream Active';
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'INITIAL_LOCATION' || msg.type === 'TRIP_LOCATION_UPDATED') {
+          const payload = typeof msg.payload === 'string' ? JSON.parse(msg.payload) : msg.payload;
+          updateUI(payload);
+        } else if (msg.type === 'TRIP_TERMINATED') {
+          updateUI({ success: false });
         }
+      } catch (e) { console.error('WS Parse Error:', e); }
+    };
 
-        setInterval(updateLocation, 4000);
-        updateLocation();
-    </script>
+    ws.onerror = () => startFallbackPolling();
+    ws.onclose = () => {
+      startFallbackPolling();
+      setTimeout(connectWebSocket, 5000);
+    };
+  }
+
+  if (!isValidInitial) {
+    updateUI({ success: false });
+  } else {
+    fetchLivePosition();
+    connectWebSocket();
+  }
+})();
+</script>
 </body>
 </html>

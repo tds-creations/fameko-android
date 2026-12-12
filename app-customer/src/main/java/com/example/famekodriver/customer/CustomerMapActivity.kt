@@ -1270,11 +1270,11 @@ fun MainMapContent(
                                      (currentSheetState == CustomerSheetState.PICKING_ADDRESS && (viewModel.pickupLat == null || viewModel.dropOffLat == null))) (if (showBottomBar) 230.dp else 120.dp)
                              else if (currentSheetState == CustomerSheetState.SELECTING_SERVICE) (if (showBottomBar) 260.dp else 220.dp)
                              else if (currentSheetState == CustomerSheetState.SEARCHING_FOR_DRIVER || 
-                                     currentSheetState == CustomerSheetState.ON_TRIP || 
                                      currentSheetState == CustomerSheetState.RIDE_SCHEDULED || 
-                                     currentSheetState == CustomerSheetState.TIMED_OUT ||
+                                     currentSheetState == CustomerSheetState.TIMED_OUT) (if (showBottomBar) 240.dp else 220.dp)
+                             else if (currentSheetState == CustomerSheetState.ON_TRIP || 
                                      viewModel.currentOrderId != null || 
-                                     viewModel.activeRental != null) (if (showBottomBar) 190.dp else 180.dp)
+                                     viewModel.activeRental != null) (if (showBottomBar) 360.dp else 340.dp)
                              else if (currentSheetState == CustomerSheetState.PICKING_ADDRESS && 
                                      viewModel.pickupLat != null && viewModel.dropOffLat != null) (if (showBottomBar) 190.dp else 180.dp)
                              else 0.dp,
@@ -1283,7 +1283,7 @@ fun MainMapContent(
             sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             sheetDragHandle = { Box(Modifier.padding(vertical = 12.dp).width(40.dp).height(4.dp).background(Color.LightGray.copy(alpha = 0.5f), CircleShape)) },
             sheetContent = {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).imePadding().pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) }
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).navigationBarsPadding().imePadding().pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) }
                 ) {
                     when (currentSheetState) {
                         CustomerSheetState.LANDING -> {

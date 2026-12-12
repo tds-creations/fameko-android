@@ -19,6 +19,7 @@ sealed class FamekoEvent {
     data class NotificationReceived(val id: Int, val title: String, val message: String, val type: String, val createdAt: String) : FamekoEvent()
     data class RentalDestinationUpdated(val rentalId: Int, val location: String) : FamekoEvent()
     data class UserTyping(val conversationId: Int, val isTyping: Boolean) : FamekoEvent()
+    data class PricingUpdated(val version: Int, val category: String, val timestamp: Long, val config: PricingConfig? = null) : FamekoEvent()
     data class Unknown(val type: String, val data: Map<String, Any>) : FamekoEvent()
     data object Ping : FamekoEvent()
 }

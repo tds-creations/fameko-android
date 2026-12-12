@@ -71,6 +71,8 @@ object DatabaseRepository {
                 val ownerComm = try { rs.getDouble("rental_owner_commission_percent").let { if (it <= 0.0) 7.5 else it } } catch (e: Exception) { 7.5 }
                 val guestFee = try { rs.getDouble("rental_customer_service_fee_percent").let { if (it <= 0.0) 7.5 else it } } catch (e: Exception) { 7.5 }
                 val rentalComm = try { rs.getDouble("rental_commission_percent").let { if (it <= 0.0) (ownerComm + guestFee) else it } } catch (e: Exception) { ownerComm + guestFee }
+                val ver = try { rs.getInt("version").let { if (it <= 0) 1 else it } } catch (e: Exception) { 1 }
+                val updated = try { rs.getString("updated_at") } catch (e: Exception) { null }
 
                 val config = PricingConfig(
                     baseFare = rs.getDouble("base_fare"), perKmRate = rs.getDouble("per_km_rate"), perMinuteRate = rs.getDouble("per_minute_rate"),
@@ -81,13 +83,15 @@ object DatabaseRepository {
                     dailyServiceFee = rs.getDouble("daily_service_fee"), rentalDailyRate = rs.getDouble("rental_daily_rate"), 
                     rentalCommissionPercent = rentalComm,
                     rentalOwnerCommissionPercent = ownerComm,
-                    rentalCustomerServiceFeePercent = guestFee
+                    rentalCustomerServiceFeePercent = guestFee,
+                    version = ver,
+                    updatedAt = updated
                 )
                 RedisManager.set("config:pricing", com.google.gson.Gson().toJson(config), 3600)
                 return config
             }
         }
-        return PricingConfig(0.0, 0.0, 0.0, 0.0, 10, 10, true, 10, 1.0, 20.0, 15.0, 50.0, -50.0, 400.0, 15.0, 7.5, 7.5)
+        return PricingConfig(0.0, 0.0, 0.0, 0.0, 10, 10, true, 10, 1.0, 20.0, 15.0, 50.0, -50.0, 400.0, 15.0, 7.5, 7.5, 1, null)
     }
 
     fun updatePricingConfig(
@@ -98,7 +102,7 @@ object DatabaseRepository {
         everydayDiscountEnabled: Boolean? = null,
         everydayDiscountPercent: Int? = null,
         rentalCommission: Double? = null
-    ) {
+    ): PricingConfig {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val calcRentalComm = if (rentalCommission != null) rentalCommission else {
                 if (rentalOwnerComm != null || rentalGuestFee != null) {
@@ -108,7 +112,7 @@ object DatabaseRepository {
                     oComm + gFee
                 } else null
             }
-            val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent), rental_commission_percent=COALESCE(?, rental_commission_percent)"
+            val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent), rental_commission_percent=COALESCE(?, rental_commission_percent), version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP"
             conn.prepareStatement(sql).apply {
                 setObject(1, baseFare); setObject(2, perKmRate); setObject(3, perMinuteRate); setObject(4, minFare)
                 setObject(5, milestoneInterval); setObject(6, milestoneDiscount); setObject(7, driverCommission); setObject(8, peakMultiplier); setObject(9, dailyServiceFee)
@@ -119,6 +123,7 @@ object DatabaseRepository {
             }
         }
         RedisManager.delete("config:pricing")
+        return getPricingConfig()
     }
 
     fun getCustomerMilestoneProgress(customerId: Int): com.example.famekodriver.core.domain.model.MilestoneProgressResponse {
@@ -317,7 +322,7 @@ object DatabaseRepository {
         perMinuteRate: Double, 
         minFare: Double, 
         commission: Double
-    ) {
+    ): PricingConfig {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val sql = """
                 UPDATE ride_categories SET 
@@ -334,7 +339,10 @@ object DatabaseRepository {
                 setString(6, serviceId)
                 executeUpdate()
             }
+            conn.createStatement().executeUpdate("UPDATE pricing_config SET version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP")
         }
+        RedisManager.delete("config:pricing")
+        return getPricingConfig()
     }
 
     fun getAllTables(): List<String> {
@@ -1229,12 +1237,209 @@ object DatabaseRepository {
         return list
     }
 
+    fun hashToken(token: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val hashBytes = digest.digest(token.toByteArray(Charsets.UTF_8))
+        return hashBytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun generateSecureToken(): String {
+        val randomBytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(randomBytes)
+        val base64 = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes)
+        return "trk_live_$base64"
+    }
+
+    fun createShareTripToken(
+        tripId: Int,
+        tripType: String, // "RIDE" or "DELIVERY"
+        userId: Int,
+        ttlHours: Int = 2
+    ): Pair<String, ShareTripTokenRecord>? {
+        val typeUpper = tripType.uppercase()
+        // Ownership & active trip verification
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val isAuthorized = if (typeUpper == "RIDE") {
+                val sql = "SELECT id FROM orders WHERE id = ? AND customer_id = ? AND status NOT IN ('CANCELLED', 'DELIVERED', 'COMPLETED')"
+                conn.prepareStatement(sql).apply { setInt(1, tripId); setInt(2, userId) }.executeQuery().next()
+            } else {
+                val sql = "SELECT d.id FROM deliveries d JOIN orders o ON d.order_id = o.id WHERE (d.id = ? OR o.id = ?) AND o.customer_id = ? AND d.status NOT IN ('CANCELLED', 'DELIVERED', 'COMPLETED')"
+                conn.prepareStatement(sql).apply { setInt(1, tripId); setInt(2, tripId); setInt(3, userId) }.executeQuery().next()
+            }
+            if (!isAuthorized) return null
+
+            val rawToken = generateSecureToken()
+            val tokenHash = hashToken(rawToken)
+            val expiresAtMs = System.currentTimeMillis() + (ttlHours * 3600 * 1000L)
+            val expiresTimestamp = java.sql.Timestamp(expiresAtMs)
+
+            val sqlInsert = "INSERT INTO share_trip_tokens (token_hash, trip_id, trip_type, created_by_user_id, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id"
+            val stmt = conn.prepareStatement(sqlInsert)
+            stmt.setString(1, tokenHash)
+            stmt.setInt(2, tripId)
+            stmt.setString(3, typeUpper)
+            stmt.setInt(4, userId)
+            stmt.setTimestamp(5, expiresTimestamp)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                val recordId = rs.getInt(1)
+                val record = ShareTripTokenRecord(recordId, tokenHash, tripId, typeUpper, userId, expiresAtMs, false)
+                // Cache authorization in Redis
+                RedisManager.cacheTrackingToken(tokenHash, tripId, typeUpper, userId, expiresAtMs)
+                return Pair(rawToken, record)
+            }
+        }
+        return null
+    }
+
+    fun validatePublicTrackingToken(tokenHash: String): ShareTripTokenRecord? {
+        // Fast path: Redis cache check
+        val cached = RedisManager.getTrackingTokenCache(tokenHash)
+        if (cached != null) {
+            if (cached.isRevoked || System.currentTimeMillis() > cached.expiresAt) {
+                return null
+            }
+        }
+
+        // Authoritative Database validation
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val sql = "SELECT id, token_hash, trip_id, trip_type, created_by_user_id, expires_at, is_revoked FROM share_trip_tokens WHERE token_hash = ?"
+            val stmt = conn.prepareStatement(sql)
+            stmt.setString(1, tokenHash)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                val isRevoked = rs.getBoolean("is_revoked")
+                val expiresAtMs = rs.getTimestamp("expires_at").time
+                if (isRevoked || System.currentTimeMillis() > expiresAtMs) {
+                    return null
+                }
+                val record = ShareTripTokenRecord(
+                    id = rs.getInt("id"),
+                    tokenHash = rs.getString("token_hash"),
+                    tripId = rs.getInt("trip_id"),
+                    tripType = rs.getString("trip_type"),
+                    createdByUserId = rs.getInt("created_by_user_id"),
+                    expiresAt = expiresAtMs,
+                    isRevoked = isRevoked
+                )
+                RedisManager.cacheTrackingToken(tokenHash, record.tripId, record.tripType, record.createdByUserId, expiresAtMs)
+                return record
+            }
+        }
+        return null
+    }
+
+    fun revokeShareTripToken(tokenId: Int, userId: Int): Boolean {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val sql = "UPDATE share_trip_tokens SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND created_by_user_id = ? RETURNING token_hash, trip_id, trip_type"
+            val stmt = conn.prepareStatement(sql)
+            stmt.setInt(1, tokenId)
+            stmt.setInt(2, userId)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                val tokenHash = rs.getString("token_hash")
+                val tripId = rs.getInt("trip_id")
+                val tripType = rs.getString("trip_type")
+                RedisManager.invalidateTrackingTokenCache(tokenHash)
+                com.example.famekodriver.backend.plugins.terminatePublicTrackingSessionsForTrip(tripId, tripType, "Link revoked by customer")
+                return true
+            }
+        }
+        return false
+    }
+
+    fun getPublicTrackingDataByToken(tokenHash: String): Map<String, Any?> {
+        val tokenRecord = validatePublicTrackingToken(tokenHash)
+            ?: return mapOf("success" to false, "error" to "Link expired, revoked, or invalid")
+
+        val tripId = tokenRecord.tripId
+        val tripType = tokenRecord.tripType
+
+        // First attempt: Redis Live Location Engine
+        val redisLocation = RedisManager.getTripLiveLocation(tripId, tripType)
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = if (tripType == "DELIVERY") {
+                    """
+                    SELECT d.id, d.status, d.pickup_location, d.dropoff_location, d.pickup_lat, d.pickup_lng, d.dropoff_lat, d.dropoff_lng,
+                           drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
+                    FROM deliveries d
+                    LEFT JOIN drivers drv ON d.driver_id = drv.id
+                    LEFT JOIN driver_stats ds ON drv.id = ds.driver_id
+                    WHERE d.id = ? OR d.order_id = ?
+                    ORDER BY d.id DESC LIMIT 1
+                    """.trimIndent()
+                } else {
+                    """
+                    SELECT o.id, o.status, o.pickup_location, o.dropoff_location, o.pickup_lat, o.pickup_lng, o.dropoff_lat, o.dropoff_lng,
+                           drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
+                    FROM orders o
+                    LEFT JOIN deliveries d ON d.order_id = o.id
+                    LEFT JOIN drivers drv ON d.driver_id = drv.id
+                    LEFT JOIN driver_stats ds ON drv.id = ds.driver_id
+                    WHERE o.id = ?
+                    ORDER BY o.id DESC LIMIT 1
+                    """.trimIndent()
+                }
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, tripId)
+                if (tripType == "DELIVERY") stmt.setInt(2, tripId)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    val status = rs.getString("status") ?: "IN_TRANSIT"
+                    val isTerminal = status.uppercase() in listOf("DELIVERED", "COMPLETED", "CANCELLED")
+
+                    val lat = redisLocation?.get("lat")?.toDoubleOrNull()
+                        ?: rs.getDouble("current_lat").takeIf { it != 0.0 }
+                        ?: rs.getDouble("pickup_lat")
+                    val lng = redisLocation?.get("lng")?.toDoubleOrNull()
+                        ?: rs.getDouble("current_lng").takeIf { it != 0.0 }
+                        ?: rs.getDouble("pickup_lng")
+
+                    val bearing = redisLocation?.get("bearing")?.toFloatOrNull()
+                        ?: rs.getFloat("bearing")
+
+                    val lastUpdate = redisLocation?.get("updated_at")?.toLongOrNull()
+                        ?: rs.getTimestamp("last_update")?.time
+                        ?: System.currentTimeMillis()
+
+                    val isStale = !isTerminal && (System.currentTimeMillis() - lastUpdate > 60000)
+
+                    return mapOf(
+                        "success" to true,
+                        "tripId" to tripId,
+                        "tripType" to tripType,
+                        "driverName" to (rs.getString("driver_name") ?: "Fameko Driver"),
+                        "vehicle" to "${rs.getString("vehicle_type") ?: "Ride"} ${rs.getString("vehicle_model") ?: ""} (${rs.getString("vehicle_number") ?: "GA-100-24"})".trim(),
+                        "lat" to (if (lat != 0.0) lat else 5.6037),
+                        "lng" to (if (lng != 0.0) lng else -0.1870),
+                        "bearing" to bearing,
+                        "status" to status,
+                        "pickupLocation" to (rs.getString("pickup_location") ?: "Pickup Spot"),
+                        "dropOffLocation" to (rs.getString("dropoff_location") ?: "Dropoff Spot"),
+                        "isStale" to isStale,
+                        "isTerminal" to isTerminal,
+                        "lastUpdate" to lastUpdate
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getPublicTrackingDataByToken: ${e.message}")
+        }
+
+        return mapOf("success" to false, "error" to "Trip data unavailable")
+    }
+
     fun getPublicTrackingData(driverId: Int, deliveryId: Int): Map<String, Any?> {
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
                 val sql = """
                     SELECT d.id, d.status, d.pickup_location, d.dropoff_location, d.pickup_lat, d.pickup_lng, d.dropoff_lat, d.dropoff_lng,
-                           drv.full_name as driver_name, drv.phone_number as driver_phone, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
                            ds.current_lat, ds.current_lng, ds.bearing
                     FROM deliveries d
                     LEFT JOIN drivers drv ON d.driver_id = drv.id
@@ -1258,7 +1463,6 @@ object DatabaseRepository {
                         "driverId" to driverId,
                         "deliveryId" to deliveryId,
                         "driverName" to (rs.getString("driver_name") ?: "Fameko Courier"),
-                        "driverPhone" to (rs.getString("driver_phone") ?: ""),
                         "vehicle" to "${rs.getString("vehicle_type") ?: "Okada"} • ${rs.getString("vehicle_number") ?: ""}",
                         "lat" to lat,
                         "lng" to lng,
@@ -1278,7 +1482,6 @@ object DatabaseRepository {
             "driverId" to driverId,
             "deliveryId" to deliveryId,
             "driverName" to "Fameko Courier",
-            "driverPhone" to "",
             "vehicle" to "Okada Motorbike",
             "lat" to 5.6037,
             "lng" to -0.1870,

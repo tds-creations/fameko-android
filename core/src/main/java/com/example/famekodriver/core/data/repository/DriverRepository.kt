@@ -217,6 +217,17 @@ class DriverRepository private constructor() {
                                 _events.tryEmit(FamekoEvent.RentalDestinationUpdated(rentalId, location))
                             }
                         }
+                        "PRICING_UPDATED" -> {
+                            val data = gson.fromJson(wsMessage.payload, Map::class.java)
+                            val version = (data["version"] as? Number)?.toInt() ?: data["version"]?.toString()?.toDoubleOrNull()?.toInt() ?: 1
+                            val category = data["category"]?.toString() ?: "ALL"
+                            val timestamp = (data["timestamp"] as? Number)?.toLong() ?: data["timestamp"]?.toString()?.toDoubleOrNull()?.toLong() ?: System.currentTimeMillis()
+                            val configObj = try {
+                                val configJson = gson.toJson(data["config"])
+                                gson.fromJson(configJson, PricingConfig::class.java)
+                            } catch (_: Exception) { null }
+                            _events.tryEmit(FamekoEvent.PricingUpdated(version, category, timestamp, configObj))
+                        }
                         else -> {
                             try {
                                 val data = gson.fromJson(wsMessage.payload, Map::class.java) as Map<String, Any>
@@ -1035,9 +1046,9 @@ class DriverRepository private constructor() {
         }
     }
 
-    suspend fun getShareableTripLink(driverId: String, deliveryId: String): Result<ShareTripResponse> = withContext(Dispatchers.IO) {
+    suspend fun getShareableTripLink(driverId: String, deliveryId: String, userId: Int = 1, tripType: String = "DELIVERY"): Result<ShareTripResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = NetworkClient.famekoApi.getShareableTripLink(driverId, deliveryId)
+            val response = NetworkClient.famekoApi.getShareableTripLink(driverId, deliveryId, userId, tripType)
             Result.success(response)
         } catch (e: Exception) {
             Result.failure(e)

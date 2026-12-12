@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
+val publicTrackingSessions = ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArraySet<DefaultWebSocketServerSession>>()
 val activeCalls = ConcurrentHashMap<String, CallParticipants>()
 private val gson = Gson()
 
@@ -31,7 +32,17 @@ fun Application.configureSockets() {
 
     // Initialize Cluster-wide Redis Pub/Sub Subscriber for Horizontal Scaling
     RedisManager.startWsSubscriber { targetUserId, type, payloadJson ->
-        if (targetUserId == "ALL_DRIVERS") {
+        if (targetUserId.startsWith("TRIP_LOCATION_UPDATED:")) {
+            val parts = targetUserId.split(":")
+            val tripKey = if (parts.size >= 3) "${parts[1]}:${parts[2]}" else targetUserId
+            val message = WebSocketMessage(type, payloadJson)
+            val json = gson.toJson(message)
+            GlobalScope.launch {
+                publicTrackingSessions[tripKey]?.forEach { session ->
+                    try { session.send(Frame.Text(json)) } catch (_: Exception) {}
+                }
+            }
+        } else if (targetUserId == "ALL_DRIVERS") {
             val message = WebSocketMessage(type, payloadJson)
             GlobalScope.launch {
                 sessions.filter { it.key.startsWith("DRIVER_") }.values.forEach { session ->
@@ -230,6 +241,64 @@ fun Application.configureSockets() {
                 println("WS: User $userId disconnected.")
             }
         }
+
+        webSocket("/ws/track/{token}") {
+            val rawToken = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(rawToken)
+            val tokenRecord = DatabaseRepository.validatePublicTrackingToken(tokenHash)
+
+            if (tokenRecord == null) {
+                println("WS Public Tracking: Rejecting invalid, expired, or revoked token.")
+                close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Invalid, expired, or revoked tracking link"))
+                return@webSocket
+            }
+
+            val tripKey = "${tokenRecord.tripType.lowercase()}:${tokenRecord.tripId}"
+            val set = publicTrackingSessions.computeIfAbsent(tripKey) { java.util.concurrent.CopyOnWriteArraySet() }
+            set.add(this)
+
+            println("WS: Public tracking WS connected for trip $tripKey (token ${tokenRecord.id})")
+
+            try {
+                // Immediately send current live tracking data
+                val initialData = DatabaseRepository.getPublicTrackingDataByToken(tokenHash)
+                val initialMsg = WebSocketMessage("INITIAL_LOCATION", gson.toJson(initialData))
+                send(Frame.Text(gson.toJson(initialMsg)))
+
+                // Receive frames or handle ping/pong
+                for (frame in incoming) {
+                    if (frame is Frame.Text) {
+                        // Check if token remains valid
+                        val validCheck = DatabaseRepository.validatePublicTrackingToken(tokenHash)
+                        if (validCheck == null) {
+                            val termMsg = WebSocketMessage("TRIP_TERMINATED", gson.toJson(mapOf("status" to "REVOKED_OR_EXPIRED")))
+                            send(Frame.Text(gson.toJson(termMsg)))
+                            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Token revoked or expired"))
+                            break
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                println("WS Public Tracking Error: ${e.message}")
+            } finally {
+                publicTrackingSessions[tripKey]?.remove(this)
+                println("WS Public Tracking: Viewer disconnected for trip $tripKey")
+            }
+        }
+    }
+}
+
+fun terminatePublicTrackingSessionsForTrip(tripId: Int, tripType: String, reason: String = "Trip terminated") {
+    val tripKey = "${tripType.lowercase()}:$tripId"
+    val set = publicTrackingSessions.remove(tripKey)
+    set?.forEach { session ->
+        GlobalScope.launch {
+            try {
+                val payload = gson.toJson(mapOf("event" to "TRIP_TERMINATED", "reason" to reason))
+                session.send(Frame.Text(gson.toJson(WebSocketMessage("TRIP_TERMINATED", payload))))
+                session.close(CloseReason(CloseReason.Codes.NORMAL, reason))
+            } catch (_: Exception) {}
+        }
     }
 }
 
@@ -278,6 +347,19 @@ suspend fun broadcastToCustomers(type: String, payload: Any) {
     sessions.filter { it.key.startsWith("CUSTOMER_") }.values.forEach { session ->
         try { session.send(frame) } catch (_: Exception) {}
     }
+
+    RedisManager.publishWsEvent("ALL_CUSTOMERS", type, payloadJson)
+}
+
+suspend fun broadcastPricingUpdate(config: PricingConfig, category: String = "ALL") {
+    val payload = mapOf(
+        "eventType" to "PRICING_UPDATED",
+        "version" to config.version,
+        "category" to category,
+        "timestamp" to System.currentTimeMillis(),
+        "config" to config
+    )
+    broadcastToCustomers("PRICING_UPDATED", payload)
 }
 
 suspend fun sendToUser(userId: String, type: String, payload: Any) {
