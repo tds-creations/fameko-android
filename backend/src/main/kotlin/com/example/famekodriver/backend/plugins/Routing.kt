@@ -2259,17 +2259,31 @@ fun Application.configureRouting() {
         }
 
         get("/track/{token}") {
-            call.respondText(
-                "<!DOCTYPE html><html><head><title>Fameko Tracking</title></head><body style='font-family:sans-serif;text-align:center;padding:50px;'><h2>Fameko Live Tracking</h2><p>Public web tracking page has been removed.</p></body></html>",
-                io.ktor.http.ContentType.Text.Html
-            )
+            val token = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(token)
+            val isValid = DatabaseRepository.validatePublicTrackingToken(tokenHash) != null
+            
+            call.respond(ThymeleafContent("track", mapOf(
+                "token" to token,
+                "isValid" to isValid
+            )))
         }
 
         get("/track/{driverId}/{deliveryId}") {
-            call.respondText(
-                "<!DOCTYPE html><html><head><title>Fameko Tracking</title></head><body style='font-family:sans-serif;text-align:center;padding:50px;'><h2>Fameko Live Tracking</h2><p>Public web tracking page has been removed.</p></body></html>",
-                io.ktor.http.ContentType.Text.Html
-            )
+            val driverIdStr = call.parameters["driverId"] ?: "0"
+            val deliveryIdStr = call.parameters["deliveryId"] ?: "0"
+            val deliveryId = deliveryIdStr.toDoubleOrNull()?.toInt() ?: 0
+
+            // Backward compatibility for legacy numeric paths
+            val rawToken = DatabaseRepository.generateSecureToken()
+            val tokenHash = DatabaseRepository.hashToken(rawToken)
+            val expiresAtMs = System.currentTimeMillis() + 7200000
+            RedisManager.cacheTrackingToken(tokenHash, deliveryId, "DELIVERY", 1, expiresAtMs)
+
+            call.respond(ThymeleafContent("track", mapOf(
+                "token" to rawToken,
+                "isValid" to true
+            )))
         }
 
         get("/public-track/{token}") {

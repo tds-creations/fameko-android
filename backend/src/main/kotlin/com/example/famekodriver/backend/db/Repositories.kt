@@ -1359,9 +1359,11 @@ object DatabaseRepository {
                 val sql = if (tripType == "DELIVERY") {
                     """
                     SELECT d.id, d.status, d.pickup_location, d.dropoff_location, d.pickup_lat, d.pickup_lng, d.dropoff_lat, d.dropoff_lng,
-                           drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           c.name as customer_name, drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM deliveries d
+                    LEFT JOIN orders o ON d.order_id = o.id
+                    LEFT JOIN customers c ON o.customer_id = c.id
                     LEFT JOIN drivers drv ON d.driver_id = drv.id
                     LEFT JOIN driver_stats ds ON drv.id = ds.driver_id
                     WHERE d.id = ? OR d.order_id = ?
@@ -1374,9 +1376,10 @@ object DatabaseRepository {
                            COALESCE(d.pickup_lng, 0.0) as pickup_lng,
                            COALESCE(d.dropoff_lat, 0.0) as dropoff_lat,
                            COALESCE(d.dropoff_lng, 0.0) as dropoff_lng,
-                           drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           c.name as customer_name, drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM orders o
+                    LEFT JOIN customers c ON o.customer_id = c.id
                     LEFT JOIN deliveries d ON d.order_id = o.id
                     LEFT JOIN drivers drv ON d.driver_id = drv.id
                     LEFT JOIN driver_stats ds ON drv.id = ds.driver_id
@@ -1417,10 +1420,15 @@ object DatabaseRepository {
                         "success" to true,
                         "tripId" to tripId,
                         "tripType" to tripType,
+                        "customerName" to (try { rs.getString("customer_name") } catch (_: Exception) { null } ?: "Customer"),
                         "driverName" to (rs.getString("driver_name") ?: "Fameko Driver"),
                         "vehicle" to "${rs.getString("vehicle_type") ?: "Ride"} ${rs.getString("vehicle_model") ?: ""} (${rs.getString("vehicle_number") ?: "GA-100-24"})".trim(),
                         "lat" to (if (lat != 0.0) lat else 5.6037),
                         "lng" to (if (lng != 0.0) lng else -0.1870),
+                        "pickupLat" to rs.getDouble("pickup_lat"),
+                        "pickupLng" to rs.getDouble("pickup_lng"),
+                        "dropoffLat" to rs.getDouble("dropoff_lat"),
+                        "dropoffLng" to rs.getDouble("dropoff_lng"),
                         "bearing" to bearing,
                         "status" to status,
                         "pickupLocation" to (rs.getString("pickup_location") ?: "Pickup Spot"),
