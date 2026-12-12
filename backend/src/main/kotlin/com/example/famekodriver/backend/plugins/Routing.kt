@@ -2239,13 +2239,13 @@ fun Application.configureRouting() {
                 val schemeHeader = call.request.headers["X-Forwarded-Proto"] ?: "https"
                 
                 val envBaseUrl = System.getenv("BASE_URL")?.trim()
-                val baseUrl = if (!envBaseUrl.isNullOrBlank() && !envBaseUrl.contains("localhost") && !envBaseUrl.contains("69b3")) {
+                val rawBaseUrl = if (!envBaseUrl.isNullOrBlank() && !envBaseUrl.contains("localhost") && !envBaseUrl.contains("69b3")) {
                     if (envBaseUrl.startsWith("http")) envBaseUrl else "https://$envBaseUrl"
                 } else {
                     "$schemeHeader://$hostHeader"
                 }
                 
-                val shareUrl = "$baseUrl/track/$rawToken"
+                val shareUrl = com.example.famekodriver.core.domain.model.PublicUrlBuilder.buildTrackingUrl(rawBaseUrl, rawToken)
                 call.respond(ShareTripResponse(record.id, shareUrl, deliveryIdStr, record.expiresAt))
             }
 
