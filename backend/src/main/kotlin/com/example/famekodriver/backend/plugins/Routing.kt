@@ -1427,7 +1427,9 @@ fun Application.configureRouting() {
                                         customerPhone = DatabaseRepository.getCustomerPhone(req.customerId.toInt()) ?: "",
                                         customerProfilePic = DatabaseRepository.getCustomerProfilePic(req.customerId.toInt()),
                                         totalFare = req.estimatedFare,
-                                        requestedVehicleType = req.requestedVehicleType
+                                        requestedVehicleType = req.requestedVehicleType,
+                                        peakMultiplier = config.peakMultiplier,
+                                        isSurgeApplied = (config.peakMultiplier > 1.0)
                                     )
 
                                     // Try to lock and offer to multiple drivers (top 5)

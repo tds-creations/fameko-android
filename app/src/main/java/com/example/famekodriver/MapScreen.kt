@@ -1942,6 +1942,11 @@ fun IncomingRequestSheet(
             Spacer(Modifier.height(6.dp))
 
             // SECTION 1: FARE AND COUNTDOWN
+            val displayFare = request.totalFare ?: request.estimatedEarnings
+            val netEarnings = request.estimatedEarnings
+            val surgeMult = request.peakMultiplier ?: 1.0
+            val isSurge = request.isSurgeApplied || surgeMult > 1.0
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1953,25 +1958,34 @@ fun IncomingRequestSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(request.estimatedEarnings),
+                            text = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(displayFare),
                             fontSize = 26.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF0F172A)
                         )
-                        Surface(
-                            color = Color(0xFFFEF3C7),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = "⚡ 1.5x Surge",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFD97706),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
+                        if (isSurge) {
+                            Surface(
+                                color = Color(0xFFFEF3C7),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = "⚡ ${String.format(java.util.Locale.US, "%.1f", surgeMult)}x Surge",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFD97706),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Cash to Collect: ${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(displayFare)}  •  Driver Net: ${com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(netEarnings)}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF006847)
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2006,6 +2020,7 @@ fun IncomingRequestSheet(
                             color = Color(0xFF64748B)
                         )
                     }
+                }
                 }
 
                 // Circular Countdown Indicator
@@ -2297,7 +2312,7 @@ fun IncomingRequestSheet(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(request.estimatedEarnings),
+                                text = com.example.famekodriver.core.utils.CurrencyUtils.formatCedi(request.totalFare ?: request.estimatedEarnings),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -2320,7 +2335,6 @@ fun IncomingRequestSheet(
             )
         }
     }
-}
 
 @Composable
 fun DailyFeeCountdown(secondsRemaining: Long) {

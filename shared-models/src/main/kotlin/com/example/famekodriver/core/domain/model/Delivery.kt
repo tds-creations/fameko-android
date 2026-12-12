@@ -28,8 +28,11 @@ data class Delivery(
     val recipientName: String? = null,
     val recipientPhone: String? = null,
     val packageNotes: String? = null,
+    val recipientNotes: String? = null,
     val isSending: Boolean = true,
-    val requestedVehicleType: String? = null
+    val requestedVehicleType: String? = null,
+    val peakMultiplier: Double? = null,
+    val isSurgeApplied: Boolean = false
 ) {
     val currentContactName: String
         get() {
