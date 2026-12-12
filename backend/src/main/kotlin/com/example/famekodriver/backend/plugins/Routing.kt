@@ -2293,6 +2293,13 @@ fun Application.configureRouting() {
             call.respond(trackingData)
         }
 
+        get("/api/public-track/{token}") {
+            val token = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(token)
+            val trackingData = DatabaseRepository.getPublicTrackingDataByToken(tokenHash)
+            call.respond(trackingData)
+        }
+
         get("/public-track/{driverId}/{deliveryId}") {
             val driverId = call.parameters["driverId"]?.toDoubleOrNull()?.toInt() ?: 0
             val deliveryId = call.parameters["deliveryId"]?.toDoubleOrNull()?.toInt() ?: 0
