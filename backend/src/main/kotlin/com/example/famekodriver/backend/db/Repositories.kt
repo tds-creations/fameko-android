@@ -1295,6 +1295,7 @@ object DatabaseRepository {
             if (cached.isRevoked || System.currentTimeMillis() > cached.expiresAt) {
                 return null
             }
+            return cached
         }
 
         // Authoritative Database validation
