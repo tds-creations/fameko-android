@@ -381,8 +381,6 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     showToast('Following vehicle');
   };
 
-  let currentTripState = {};
-
   function updateUI(data) {
     if (!data || data.success === false) {
       if (data && data.isError) {
@@ -401,62 +399,55 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
       return;
     }
 
-    currentTripState = Object.assign({}, currentTripState, data);
-    const state = currentTripState;
-
-    const cName = state.customerName || 'Customer';
+    const cName = data.customerName || 'Customer';
     $('customerName').textContent = cName;
-    $('headline').textContent = state.customerName ? `${state.customerName} is on a Fameko trip` : 'Following Live Journey';
 
-    const dName = state.driverName || 'Fameko Driver';
-    $('driverName').textContent = dName;
-    $('driverAvatar').textContent = dName.charAt(0).toUpperCase();
+    const name = data.driverName || 'Fameko Driver';
+    $('driverName').textContent = name;
+    $('driverAvatar').textContent = name.charAt(0).toUpperCase();
+    $('headline').textContent = `${cName} is on a Fameko trip`;
 
-    if (state.vehicle) {
-      const parts = state.vehicle.split('(');
+    if (data.vehicle) {
+      const parts = data.vehicle.split('(');
       if (parts.length > 1) {
         const vName = parts[0].trim();
         const vPlate = parts[1].replace(')', '').trim();
         $('vehicleName').textContent = vName;
         $('plateNumber').textContent = vPlate;
-        $('sub').textContent = `Riding with ${dName} · ${vName}`;
+        $('sub').textContent = `Riding with ${name} · ${vName}`;
       } else {
-        $('vehicleName').textContent = state.vehicle;
-        $('sub').textContent = `Riding with ${dName} · ${state.vehicle}`;
+        $('vehicleName').textContent = data.vehicle;
+        $('sub').textContent = `Riding with ${name} · ${data.vehicle}`;
       }
     } else {
-      $('sub').textContent = `Riding with ${dName} · Verified Vehicle`;
+      $('sub').textContent = `Riding with ${name} · Verified Vehicle`;
     }
 
-    const pLoc = state.pickupLocation || state.pickup_location;
-    if (pLoc) $('pickupLoc').textContent = pLoc;
+    if (data.pickupLocation) $('pickupLoc').textContent = data.pickupLocation;
+    if (data.dropOffLocation) $('dropoffLoc').textContent = data.dropOffLocation;
+    if (data.tripId) $('tripCode').textContent = `FK-${data.tripId}-GH`;
+    if (data.tripType) $('serviceType').textContent = `Fameko ${data.tripType.toUpperCase()}`;
 
-    const dLoc = state.dropOffLocation || state.dropoffLocation || state.dropoff_location;
-    if (dLoc) $('dropoffLoc').textContent = dLoc;
-
-    if (state.tripId) $('tripCode').textContent = `FK-${state.tripId}-GH`;
-    if (state.tripType) $('serviceType').textContent = `Fameko ${state.tripType.toUpperCase()}`;
-
-    if (state.etaMins) {
-      $('mins').textContent = `${state.etaMins} min`;
-      const arrTime = new Date(Date.now() + (state.etaMins * 60000));
+    if (data.etaMins) {
+      $('mins').textContent = `${data.etaMins} min`;
+      const arrTime = new Date(Date.now() + (data.etaMins * 60000));
       let hours = arrTime.getHours();
       const mins = arrTime.getMinutes();
       const ampm = hours >= 12 ? 'PM' : 'AM';
       hours = hours % 12 || 12;
       $('arrive').textContent = `${hours}:${mins < 10 ? '0' : ''}${mins} ${ampm}`;
     }
-    if (state.driverRating) {
-      $('driverRating').textContent = `★ ${parseFloat(state.driverRating).toFixed(1)} · ${state.driverTripsCount || 128} trips · Verified Fameko Driver`;
+    if (data.driverRating) {
+      $('driverRating').textContent = `★ ${parseFloat(data.driverRating).toFixed(1)} · ${data.driverTripsCount || 128} trips · Verified Fameko Driver`;
     }
 
     const statusBadge = $('live');
     const liveTxt = $('liveTxt');
-    const isTerminal = state.isTerminal === true;
-    const isStale = state.isStale === true;
+    const isTerminal = data.isTerminal === true;
+    const isStale = data.isStale === true;
 
     if (isTerminal) {
-      liveTxt.textContent = (state.status || 'COMPLETED').toUpperCase();
+      liveTxt.textContent = (data.status || 'COMPLETED').toUpperCase();
       statusBadge.className = 'live warn';
       $('statText').textContent = 'Completed';
       $('s3').className = 'step on';
@@ -474,8 +465,8 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     $('upd').textContent = 'Just now';
 
     // Route Markers: Pickup & Dropoff
-    if (state.pickupLat && state.pickupLng && state.pickupLat !== 0.0) {
-      const pPos = [parseFloat(state.pickupLat), parseFloat(state.pickupLng)];
+    if (data.pickupLat && data.pickupLng && data.pickupLat !== 0.0) {
+      const pPos = [parseFloat(data.pickupLat), parseFloat(data.pickupLng)];
       if (!pickupMarker) {
         const pIconHtml = `<div style="background:#006847;color:#fff;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;font-size:10px;font-weight:bold;">P</div>`;
         const pIcon = L.divIcon({ html: pIconHtml, className: '', iconSize: [24, 24], iconAnchor: [12, 12] });
@@ -483,8 +474,8 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
       }
     }
 
-    if (state.dropoffLat && state.dropoffLng && state.dropoffLat !== 0.0) {
-      const dPos = [parseFloat(state.dropoffLat), parseFloat(state.dropoffLng)];
+    if (data.dropoffLat && data.dropoffLng && data.dropoffLat !== 0.0) {
+      const dPos = [parseFloat(data.dropoffLat), parseFloat(data.dropoffLng)];
       if (!dropoffMarker) {
         const dIconHtml = `<div style="background:#dc2626;color:#fff;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;font-size:10px;font-weight:bold;">D</div>`;
         const dIcon = L.divIcon({ html: dIconHtml, className: '', iconSize: [24, 24], iconAnchor: [12, 12] });
@@ -493,25 +484,10 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     }
 
     // Driver Marker & Dynamic Path Updates
-    const latVal = state.latitude !== undefined ? state.latitude : state.lat;
-    const lngVal = state.longitude !== undefined ? state.longitude : state.lng;
-
-    if (latVal && lngVal) {
-      const pos = [parseFloat(latVal), parseFloat(lngVal)];
+    if (data.lat && data.lng) {
+      const pos = [parseFloat(data.lat), parseFloat(data.lng)];
 
       if (!driverMarker) {
-        const iconHtml = `<div class="custom-marker" style="width: 42px; height: 42px;">
-            <i class="fas fa-car" style="color: var(--pri); font-size: 18px;"></i>
-        </div>`;
-        const icon = L.divIcon({ html: iconHtml, className: '', iconSize: [42, 42], iconAnchor: [21, 21] });
-        driverMarker = L.marker(pos, { icon: icon }).addTo(map);
-        map.setView(pos, 16);
-      } else {
-        driverMarker.setLatLng(pos);
-        if (followVehicle) map.panTo(pos);
-      }
-    }
-  }
         const iconHtml = `<div class="custom-marker" style="width: 42px; height: 42px;">
             <i class="fas fa-car" style="color: var(--pri); font-size: 18px;"></i>
         </div>`;
