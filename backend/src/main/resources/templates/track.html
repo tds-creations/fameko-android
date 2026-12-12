@@ -406,10 +406,22 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     $('driverName').textContent = name;
     $('driverAvatar').textContent = name.charAt(0).toUpperCase();
     $('headline').textContent = `${cName} is on a Fameko trip`;
-    $('sub').textContent = `Riding with ${name} · ${data.vehicle || 'Verified Vehicle'}`;
 
-    const vehicle = data.vehicle || 'Fameko Verified Vehicle';
-    $('vehicleName').textContent = vehicle;
+    if (data.vehicle) {
+      const parts = data.vehicle.split('(');
+      if (parts.length > 1) {
+        const vName = parts[0].trim();
+        const vPlate = parts[1].replace(')', '').trim();
+        $('vehicleName').textContent = vName;
+        $('plateNumber').textContent = vPlate;
+        $('sub').textContent = `Riding with ${name} · ${vName}`;
+      } else {
+        $('vehicleName').textContent = data.vehicle;
+        $('sub').textContent = `Riding with ${name} · ${data.vehicle}`;
+      }
+    } else {
+      $('sub').textContent = `Riding with ${name} · Verified Vehicle`;
+    }
 
     if (data.pickupLocation) $('pickupLoc').textContent = data.pickupLocation;
     if (data.dropOffLocation) $('dropoffLoc').textContent = data.dropOffLocation;

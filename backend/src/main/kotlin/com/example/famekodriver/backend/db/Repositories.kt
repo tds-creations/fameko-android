@@ -1450,20 +1450,40 @@ object DatabaseRepository {
             val dId = driverIdStr.removePrefix("DRIVER_").removePrefix("DRIVER:").toIntOrNull()
             val driverDetails = if (dId != null) getDriverDetails(dId) else null
             val driverName = driverDetails?.get("full_name")?.toString() ?: "Fameko Driver"
-            val vehicle = "${driverDetails?.get("vehicle_type") ?: "Ride"} (${driverDetails?.get("vehicle_number") ?: "GA-100-24"})"
+            val vehicle = "${driverDetails?.get("vehicle_type") ?: "Ride"} ${driverDetails?.get("vehicle_model") ?: ""} (${driverDetails?.get("vehicle_number") ?: "GA-100-24"})".trim()
+
+            var cName = "Customer"
+            var pLoc = "Pickup Spot"
+            var dLoc = "Destination Spot"
+
+            try {
+                DatabaseInitializer.getDataSource().connection.use { conn ->
+                    val sql = "SELECT o.pickup_location, o.dropoff_location, c.name FROM orders o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.id = ? OR o.id IN (SELECT order_id FROM deliveries WHERE id = ?)"
+                    val stmt = conn.prepareStatement(sql)
+                    stmt.setInt(1, tripId)
+                    stmt.setInt(2, tripId)
+                    val rs = stmt.executeQuery()
+                    if (rs.next()) {
+                        pLoc = rs.getString("pickup_location") ?: pLoc
+                        dLoc = rs.getString("dropoff_location") ?: dLoc
+                        cName = rs.getString("name") ?: cName
+                    }
+                }
+            } catch (_: Exception) {}
 
             return mapOf(
                 "success" to true,
                 "tripId" to tripId,
                 "tripType" to tripType,
+                "customerName" to cName,
                 "driverName" to driverName,
                 "vehicle" to vehicle,
                 "lat" to lat,
                 "lng" to lng,
                 "bearing" to (redisLocation["bearing"]?.toFloatOrNull() ?: 0f),
                 "status" to "IN_TRANSIT",
-                "pickupLocation" to "Pickup Spot",
-                "dropOffLocation" to "Destination Spot",
+                "pickupLocation" to pLoc,
+                "dropOffLocation" to dLoc,
                 "isStale" to false,
                 "isTerminal" to false,
                 "lastUpdate" to (redisLocation["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis())
