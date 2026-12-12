@@ -382,6 +382,13 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
 
   function updateUI(data) {
     if (!data || data.success === false) {
+      if (data && data.isError) {
+        $('liveTxt').textContent = 'UNAVAILABLE';
+        $('live').className = 'live warn';
+        $('statText').textContent = 'Retrying';
+        $('gpsState').textContent = 'Connecting';
+        return;
+      }
       $('liveTxt').textContent = 'EXPIRED';
       $('live').className = 'live off';
       $('expired-alert').style.display = 'block';

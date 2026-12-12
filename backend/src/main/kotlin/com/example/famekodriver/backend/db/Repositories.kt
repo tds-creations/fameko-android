@@ -1346,7 +1346,7 @@ object DatabaseRepository {
 
     fun getPublicTrackingDataByToken(tokenHash: String): Map<String, Any?> {
         val tokenRecord = validatePublicTrackingToken(tokenHash)
-            ?: return mapOf("success" to false, "error" to "Link expired, revoked, or invalid")
+            ?: return mapOf("success" to false, "isRevoked" to true, "error" to "Link expired, revoked, or invalid")
 
         val tripId = tokenRecord.tripId
         val tripType = tokenRecord.tripType
@@ -1369,7 +1369,11 @@ object DatabaseRepository {
                     """.trimIndent()
                 } else {
                     """
-                    SELECT o.id, o.status, o.pickup_location, o.dropoff_location, o.pickup_lat, o.pickup_lng, o.dropoff_lat, o.dropoff_lng,
+                    SELECT o.id, o.status, o.pickup_location, o.dropoff_location,
+                           COALESCE(d.pickup_lat, o.pickup_lat, 0.0) as pickup_lat,
+                           COALESCE(d.pickup_lng, o.pickup_lng, 0.0) as pickup_lng,
+                           COALESCE(d.dropoff_lat, o.dropoff_lat, 0.0) as dropoff_lat,
+                           COALESCE(d.dropoff_lng, o.dropoff_lng, 0.0) as dropoff_lng,
                            drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM orders o
@@ -1427,7 +1431,7 @@ object DatabaseRepository {
             println("Error in getPublicTrackingDataByToken: ${e.message}")
         }
 
-        return mapOf("success" to false, "error" to "Trip data unavailable")
+        return mapOf("success" to false, "isError" to true, "error" to "Trip data temporarily unavailable")
     }
 
     fun getPublicTrackingData(driverId: Int, deliveryId: Int): Map<String, Any?> {
