@@ -1370,10 +1370,10 @@ object DatabaseRepository {
                 } else {
                     """
                     SELECT o.id, o.status, o.pickup_location, o.dropoff_location,
-                           COALESCE(d.pickup_lat, o.pickup_lat, 0.0) as pickup_lat,
-                           COALESCE(d.pickup_lng, o.pickup_lng, 0.0) as pickup_lng,
-                           COALESCE(d.dropoff_lat, o.dropoff_lat, 0.0) as dropoff_lat,
-                           COALESCE(d.dropoff_lng, o.dropoff_lng, 0.0) as dropoff_lng,
+                           COALESCE(d.pickup_lat, 0.0) as pickup_lat,
+                           COALESCE(d.pickup_lng, 0.0) as pickup_lng,
+                           COALESCE(d.dropoff_lat, 0.0) as dropoff_lat,
+                           COALESCE(d.dropoff_lng, 0.0) as dropoff_lng,
                            drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM orders o
