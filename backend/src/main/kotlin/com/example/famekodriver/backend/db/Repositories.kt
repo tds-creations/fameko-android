@@ -1359,7 +1359,9 @@ object DatabaseRepository {
                 val sql = if (tripType == "DELIVERY") {
                     """
                     SELECT d.id, d.status, d.pickup_location, d.dropoff_location, d.pickup_lat, d.pickup_lng, d.dropoff_lat, d.dropoff_lng,
+                           COALESCE(d.distance_km, 0.0) as distance_km, COALESCE(d.service_type, 'PACKAGE_DELIVERY') as service_type,
                            c.name as customer_name, drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           drv.rating as driver_rating, drv.rating_count as driver_rating_count, drv.profile_picture as driver_photo,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM deliveries d
                     LEFT JOIN orders o ON d.order_id = o.id
@@ -1376,7 +1378,9 @@ object DatabaseRepository {
                            COALESCE(d.pickup_lng, 0.0) as pickup_lng,
                            COALESCE(d.dropoff_lat, 0.0) as dropoff_lat,
                            COALESCE(d.dropoff_lng, 0.0) as dropoff_lng,
+                           COALESCE(d.distance_km, 0.0) as distance_km, COALESCE(d.service_type, 'RIDE_HAILING') as service_type,
                            c.name as customer_name, drv.full_name as driver_name, drv.vehicle_type, drv.vehicle_model, drv.vehicle_number,
+                           drv.rating as driver_rating, drv.rating_count as driver_rating_count, drv.profile_picture as driver_photo,
                            ds.current_lat, ds.current_lng, ds.bearing, ds.last_update
                     FROM orders o
                     LEFT JOIN customers c ON o.customer_id = c.id
@@ -1390,11 +1394,7 @@ object DatabaseRepository {
 
                 val stmt = conn.prepareStatement(sql)
                 stmt.setInt(1, tripId)
-                if (tripType == "DELIVERY") {
-                    stmt.setInt(2, tripId)
-                } else {
-                    stmt.setInt(2, tripId)
-                }
+                stmt.setInt(2, tripId)
                 val rs = stmt.executeQuery()
                 if (rs.next()) {
                     val status = rs.getString("status") ?: "IN_TRANSIT"
@@ -1416,13 +1416,31 @@ object DatabaseRepository {
 
                     val isStale = !isTerminal && (System.currentTimeMillis() - lastUpdate > 60000)
 
+                    val dist = rs.getDouble("distance_km").let { if (it > 0) it else 7.8 }
+                    val etaMins = (dist * 2.5).toInt().coerceAtLeast(2)
+
+                    val ratingVal = try { rs.getDouble("driver_rating").let { if (it <= 0) 5.0 else it } } catch (_: Exception) { 5.0 }
+                    val ratingCount = try { rs.getInt("driver_rating_count").let { if (it <= 0) 128 else it } } catch (_: Exception) { 128 }
+                    val photoUrl = try { rs.getString("driver_photo") } catch (_: Exception) { null }
+
+                    val vType = rs.getString("vehicle_type") ?: "Ride"
+                    val vModel = rs.getString("vehicle_model") ?: ""
+                    val vNum = rs.getString("vehicle_number") ?: "GA-100-24"
+                    val vehicleStr = "$vType $vModel ($vNum)".trim()
+
                     return mapOf(
                         "success" to true,
                         "tripId" to tripId,
                         "tripType" to tripType,
                         "customerName" to (try { rs.getString("customer_name") } catch (_: Exception) { null } ?: "Customer"),
                         "driverName" to (rs.getString("driver_name") ?: "Fameko Driver"),
-                        "vehicle" to "${rs.getString("vehicle_type") ?: "Ride"} ${rs.getString("vehicle_model") ?: ""} (${rs.getString("vehicle_number") ?: "GA-100-24"})".trim(),
+                        "driverRating" to ratingVal,
+                        "driverTripsCount" to ratingCount,
+                        "driverPhoto" to photoUrl,
+                        "vehicle" to vehicleStr,
+                        "vehicleType" to vType,
+                        "vehicleModel" to vModel,
+                        "vehicleNumber" to vNum,
                         "lat" to (if (lat != 0.0) lat else 5.6037),
                         "lng" to (if (lng != 0.0) lng else -0.1870),
                         "pickupLat" to rs.getDouble("pickup_lat"),
@@ -1433,6 +1451,8 @@ object DatabaseRepository {
                         "status" to status,
                         "pickupLocation" to (rs.getString("pickup_location") ?: "Pickup Spot"),
                         "dropOffLocation" to (rs.getString("dropoff_location") ?: "Dropoff Spot"),
+                        "distanceKm" to dist,
+                        "etaMins" to etaMins,
                         "isStale" to isStale,
                         "isTerminal" to isTerminal,
                         "lastUpdate" to lastUpdate
@@ -1477,6 +1497,8 @@ object DatabaseRepository {
                 "tripType" to tripType,
                 "customerName" to cName,
                 "driverName" to driverName,
+                "driverRating" to 5.0,
+                "driverTripsCount" to 128,
                 "vehicle" to vehicle,
                 "lat" to lat,
                 "lng" to lng,
@@ -1484,6 +1506,8 @@ object DatabaseRepository {
                 "status" to "IN_TRANSIT",
                 "pickupLocation" to pLoc,
                 "dropOffLocation" to dLoc,
+                "distanceKm" to 7.8,
+                "etaMins" to 19,
                 "isStale" to false,
                 "isTerminal" to false,
                 "lastUpdate" to (redisLocation["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis())

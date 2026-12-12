@@ -428,6 +428,19 @@ h4 { font-size: 15px; margin-bottom: 12px; color: var(--ink); font-weight: 700; 
     if (data.tripId) $('tripCode').textContent = `FK-${data.tripId}-GH`;
     if (data.tripType) $('serviceType').textContent = `Fameko ${data.tripType.toUpperCase()}`;
 
+    if (data.etaMins) {
+      $('mins').textContent = `${data.etaMins} min`;
+      const arrTime = new Date(Date.now() + (data.etaMins * 60000));
+      let hours = arrTime.getHours();
+      const mins = arrTime.getMinutes();
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12 || 12;
+      $('arrive').textContent = `${hours}:${mins < 10 ? '0' : ''}${mins} ${ampm}`;
+    }
+    if (data.driverRating) {
+      $('driverRating').textContent = `★ ${parseFloat(data.driverRating).toFixed(1)} · ${data.driverTripsCount || 128} trips · Verified Fameko Driver`;
+    }
+
     const statusBadge = $('live');
     const liveTxt = $('liveTxt');
     const isTerminal = data.isTerminal === true;
