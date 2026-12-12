@@ -2,12 +2,16 @@ package com.example.famekodriver.customer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
@@ -511,54 +515,470 @@ fun ServiceItem(
     }
 }
 
-@Composable
-fun SearchingSheetContent(viewModel: CustomerMapViewModel, onCancel: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .navigationBarsPadding()
-            .padding(bottom = 16.dp)
-    ) { 
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = BoltGreen)
-        Spacer(Modifier.height(16.dp))
-        
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Finding your driver...", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = BoltDark)
-            if (viewModel.retryAttempt > 0) {
-                Spacer(Modifier.width(8.dp))
-                Badge(containerColor = BoltGreen, contentColor = Color.White) {
-                    Text("Retry ${viewModel.retryAttempt}/${viewModel.maxRetryAttempts}", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                }
-            }
-        }
-        
-        Spacer(Modifier.height(4.dp))
-        Text(viewModel.searchMessage, color = Color.Gray, fontSize = 14.sp)
-        if (viewModel.retryAttempt > 0) {
-            Spacer(Modifier.height(2.dp))
-            Text("Search radius: ${String.format(Locale.US, "%.1f", viewModel.searchRadiusKm)} km", color = BoltGreen, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        }
+// -----------------------------------------------------------------------------
+// Fameko Ride Sheet Tokens & Modular Cards
+// -----------------------------------------------------------------------------
+object FamekoRideTokens {
+    val BrandGreen = Color(0xFF006C4C)
+    val SheetBackground = Color(0xFFF8FAFC)
+    val CardSurface = Color(0xFFFFFFFF)
+    val CardBorder = Color(0xFFE2E8F0)
+    val PrimaryText = Color(0xFF0F172A)
+    val SecondaryText = Color(0xFF64748B)
+    val DragHandle = Color(0xFFCBD5E1)
+    val MapPlaceholder = Color(0xFFE2E8F0)
+    val GridLines = Color(0xFFCBD5E1)
+    val AmberDot = Color(0xFFF59E0B)
+    val MintFill = Color(0xFFE8F7F1)
+    val ProgressTrack = Color(0xFFE2E8F0)
 
-        Spacer(Modifier.height(20.dp))
-        OutlinedButton(
-            onClick = onCancel,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFFFCA5A5))
-        ) { 
-            Text("Cancel Request", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold, fontSize = 16.sp) 
-        } 
+    val CardRadius = 14.dp
+    val SheetTopRadius = 20.dp
+
+    val ScreenHorizontalMargin = 14.dp
+    val CardGap = 10.dp
+    val CardPadding = 14.dp
+
+    val LabelStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal, color = SecondaryText)
+    val HeadlineStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = PrimaryText)
+    val SectionTitleStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PrimaryText)
+    val BodyStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal, color = PrimaryText)
+    val BodyBoldStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryText)
+}
+
+@Composable
+fun FamekoCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = FamekoRideTokens.CardSurface,
+        shape = RoundedCornerShape(FamekoRideTokens.CardRadius),
+        border = BorderStroke(1.dp, FamekoRideTokens.CardBorder),
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(FamekoRideTokens.CardPadding)
+        ) {
+            content()
+        }
     }
 }
 
-private data class TripStatusInfo(
-    val title: String,
-    val bgColor: Color,
-    val textColor: Color,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
-)
+@Composable
+fun FamekoBottomSheetLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scrollState = rememberScrollState()
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = FamekoRideTokens.SheetBackground,
+        shape = RoundedCornerShape(
+            topStart = FamekoRideTokens.SheetTopRadius,
+            topEnd = FamekoRideTokens.SheetTopRadius
+        ),
+        shadowElevation = 4.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+        ) {
+            Spacer(Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(FamekoRideTokens.DragHandle, CircleShape)
+                    .align(Alignment.CenterHorizontally)
+            )
+            Spacer(Modifier.height(9.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FamekoRideTokens.ScreenHorizontalMargin),
+                verticalArrangement = Arrangement.spacedBy(FamekoRideTokens.CardGap)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun FamekoAssignedDriverCard(
+    etaText: String = "10 min",
+    plateNumber: String = "AD 6919-26",
+    vehicleColor: String = "Gray",
+    vehicleModel: String = "Toyota Vitz",
+    driverFirstName: String = "Richard",
+    driverPhotoUrl: String? = null,
+    hasUnreadMessage: Boolean = false,
+    onChatClick: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    FamekoCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Pickup in", style = FamekoRideTokens.LabelStyle)
+                Text(text = etaText, style = FamekoRideTokens.HeadlineStyle)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "$plateNumber  ·  $vehicleColor  ·  $vehicleModel",
+                    style = FamekoRideTokens.BodyBoldStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(text = driverFirstName, style = FamekoRideTokens.LabelStyle.copy(fontSize = 16.sp))
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Box(
+                modifier = Modifier.size(76.dp),
+                contentAlignment = Alignment.TopStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(70.dp)
+                        .background(FamekoRideTokens.MapPlaceholder, CircleShape)
+                        .clip(CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!driverPhotoUrl.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = driverPhotoUrl,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = FamekoRideTokens.SecondaryText,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(25.dp)
+                        .background(FamekoRideTokens.BrandGreen, CircleShape)
+                        .clickable(onClick = onChatClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Comment,
+                        contentDescription = "Chat",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    if (hasUnreadMessage) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 1.dp, y = (-1).dp)
+                                .size(7.dp)
+                                .background(FamekoRideTokens.AmberDot, CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FamekoSearchingCard(
+    progress: Float = 0.6f,
+    searchMessage: String = "Connecting to nearest Fameko driver",
+    modifier: Modifier = Modifier
+) {
+    FamekoCard(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(FamekoRideTokens.MintFill, CircleShape)
+                    .border(2.dp, FamekoRideTokens.BrandGreen, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .background(FamekoRideTokens.BrandGreen, CircleShape)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Finding your driver...",
+                    style = FamekoRideTokens.SectionTitleStyle
+                )
+                Text(
+                    text = searchMessage,
+                    style = FamekoRideTokens.LabelStyle
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape),
+            color = FamekoRideTokens.BrandGreen,
+            trackColor = FamekoRideTokens.ProgressTrack
+        )
+    }
+}
+
+@Composable
+fun FamekoRouteCard(
+    pickupAddress: String = "Temple Street 2, Accra",
+    destinationAddress: String = "Great Garden Hotel, Accra",
+    onEditClick: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    FamekoCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Route",
+                style = FamekoRideTokens.SectionTitleStyle
+            )
+            Text(
+                text = "Edit",
+                modifier = Modifier.clickable(onClick = onEditClick),
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = FamekoRideTokens.BrandGreen)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(11.dp)
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .background(Color.White, CircleShape)
+                        .border(2.dp, FamekoRideTokens.BrandGreen, CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .height(36.dp)
+                        .background(FamekoRideTokens.BrandGreen)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .background(FamekoRideTokens.PrimaryText, CircleShape)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = pickupAddress,
+                    style = FamekoRideTokens.BodyStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = destinationAddress,
+                    style = FamekoRideTokens.BodyStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FamekoPaymentCard(
+    paymentCategory: String = "Category: Basic",
+    paymentMethodName: String = "Cash",
+    fareText: String = "GH₵19",
+    onClick: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    FamekoCard(modifier = modifier) {
+        Text(
+            text = "Payment method",
+            style = FamekoRideTokens.SectionTitleStyle
+        )
+        Text(
+            text = paymentCategory,
+            style = FamekoRideTokens.LabelStyle
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Payments,
+                contentDescription = null,
+                tint = FamekoRideTokens.BrandGreen,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = paymentMethodName,
+                style = FamekoRideTokens.BodyBoldStyle
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = fareText,
+                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = FamekoRideTokens.PrimaryText)
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = FamekoRideTokens.SecondaryText,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun FamekoMoreCard(
+    isDriverAssigned: Boolean = false,
+    onShareRide: () -> Unit = {},
+    onContact: () -> Unit = {},
+    onCancelRide: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    FamekoCard(modifier = modifier) {
+        Text(
+            text = "More",
+            style = FamekoRideTokens.SectionTitleStyle
+        )
+        Spacer(Modifier.height(4.dp))
+        
+        FamekoMoreRow(
+            icon = Icons.Default.Share,
+            label = "Share ride details",
+            isDestructive = false,
+            onClick = onShareRide
+        )
+        
+        FamekoMoreRow(
+            icon = Icons.Default.Phone,
+            label = if (isDriverAssigned) "Contact driver" else "Contact support",
+            isDestructive = false,
+            onClick = onContact
+        )
+        
+        FamekoMoreRow(
+            icon = Icons.Default.Close,
+            label = "Cancel ride",
+            isDestructive = true,
+            onClick = onCancelRide
+        )
+    }
+}
+
+@Composable
+private fun FamekoMoreRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val textColor = if (isDestructive) Color(0xFFDC2626) else FamekoRideTokens.PrimaryText
+    val iconColor = if (isDestructive) Color(0xFFDC2626) else FamekoRideTokens.SecondaryText
+    val chevronColor = if (isDestructive) Color(0xFFDC2626) else FamekoRideTokens.SecondaryText
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = FamekoRideTokens.BodyStyle.copy(color = textColor),
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = chevronColor,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+
+
+
+
+
+@Composable
+fun SearchingSheetContent(viewModel: CustomerMapViewModel, onCancel: () -> Unit) {
+    val pickup = viewModel.pickupLocation.ifBlank { "Temple Street 2, Accra" }
+    val dropoff = viewModel.dropOffLocation.ifBlank { "Great Garden Hotel, Accra" }
+    val fare = if ((viewModel.estimatedFare ?: viewModel.finalFare) > 0) "GH₵${(viewModel.estimatedFare ?: viewModel.finalFare).toInt()}" else "GH₵19"
+
+    FamekoBottomSheetLayout {
+        FamekoSearchingCard(
+            progress = (viewModel.retryAttempt.toFloat() / viewModel.maxRetryAttempts.toFloat()).coerceAtLeast(0.6f),
+            searchMessage = viewModel.searchMessage.ifBlank { "Connecting to nearest Fameko driver" }
+        )
+        FamekoRouteCard(
+            pickupAddress = pickup,
+            destinationAddress = dropoff,
+            onEditClick = { viewModel.navigateTo(com.example.famekodriver.customer.CustomerScreen.RouteSelection) }
+        )
+        FamekoPaymentCard(
+            paymentCategory = "Category: Basic",
+            paymentMethodName = viewModel.selectedPaymentMethod.ifBlank { "Cash" },
+            fareText = fare
+        )
+        FamekoMoreCard(
+            isDriverAssigned = false,
+            onShareRide = { },
+            onContact = { viewModel.navigateTo(com.example.famekodriver.customer.CustomerScreen.Support) },
+            onCancelRide = onCancel
+        )
+    }
+}
 
 @Composable
 fun DriverInfoSheetContent(
@@ -570,214 +990,41 @@ fun DriverInfoSheetContent(
     onInitiateCall: () -> Unit,
     onShareTrip: () -> Unit
 ) {
-    val pin = data.verificationPin
-    val isDelivery = serviceType == ServiceType.PACKAGE_DELIVERY
-    val showPin = pin != null && (data.status == "ASSIGNED" || data.status == "ARRIVED")
+    val driverName = data.driverName ?: "Richard"
+    val driverFirstName = driverName.split(" ").firstOrNull() ?: "Richard"
+    val plate = data.driverVehicleNumber ?: "AD 6919-26"
+    val color = "Gray"
+    val model = data.driverVehicleModel?.takeIf { it.isNotBlank() } ?: data.driverVehicle ?: "Toyota Vitz"
+    val pickupAddr = data.pickupLocation?.takeIf { it.isNotBlank() } ?: "Temple Street 2, Accra"
+    val dropoffAddr = data.dropOffLocation?.takeIf { it.isNotBlank() } ?: "Great Garden Hotel, Accra"
+    val currentFare = data.fare
+    val fareStr = if (currentFare != null && currentFare > 0) "GH₵${currentFare.toInt()}" else "GH₵19"
 
-    val statusInfo = when (data.status?.uppercase()) {
-        "ASSIGNED" -> TripStatusInfo(
-            if (isDelivery) "🛵 COURIER EN ROUTE TO PICKUP" else "🚗 DRIVER EN ROUTE TO PICKUP",
-            Color(0xFFECFDF5),
-            Color(0xFF006847),
-            Icons.Default.MyLocation
+    FamekoBottomSheetLayout {
+        FamekoAssignedDriverCard(
+            etaText = "10 min",
+            plateNumber = plate,
+            vehicleColor = color,
+            vehicleModel = model,
+            driverFirstName = driverFirstName,
+            driverPhotoUrl = data.driverProfilePic,
+            hasUnreadMessage = false,
+            onChatClick = { onNavigateToChat(orderId, driverName) }
         )
-        "ARRIVED" -> TripStatusInfo(
-            if (isDelivery) "📍 COURIER ARRIVED AT PICKUP SPOT" else "📍 DRIVER ARRIVED AT PICKUP SPOT",
-            Color(0xFFEFF6FF),
-            Color(0xFF1D4ED8),
-            Icons.Default.PinDrop
+        FamekoRouteCard(
+            pickupAddress = pickupAddr,
+            destinationAddress = dropoffAddr
         )
-        "IN_TRANSIT", "ON_TRIP" -> TripStatusInfo(
-            if (isDelivery) "📦 EN ROUTE TO DESTINATION" else "🚕 TRIP IN PROGRESS (EN ROUTE)",
-            Color(0xFFFFF7ED),
-            Color(0xFFC2410C),
-            Icons.Default.Navigation
+        FamekoPaymentCard(
+            paymentCategory = "Category: Basic",
+            paymentMethodName = "Cash",
+            fareText = fareStr
         )
-        "DELIVERED", "COMPLETED" -> TripStatusInfo(
-            if (isDelivery) "✅ PACKAGE DELIVERED SUCCESSFULLY" else "✅ TRIP COMPLETED",
-            Color(0xFFECFDF5),
-            Color(0xFF006847),
-            Icons.Default.CheckCircle
+        FamekoMoreCard(
+            isDriverAssigned = true,
+            onShareRide = onShareTrip,
+            onContact = onInitiateCall,
+            onCancelRide = onCancel
         )
-        else -> TripStatusInfo(
-            "⚡ TRIP IN PROGRESS",
-            Color(0xFFF1F5F9),
-            Color(0xFF0F172A),
-            Icons.Default.Navigation
-        )
-    }
-
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding()) {
-        // Prominent Trip/Delivery Live Status Indicator Banner
-        Surface(
-            color = statusInfo.bgColor,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, statusInfo.textColor.copy(alpha = 0.25f)),
-            modifier = Modifier.padding(bottom = 12.dp).fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(statusInfo.icon, null, tint = statusInfo.textColor, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = statusInfo.title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = statusInfo.textColor,
-                    letterSpacing = 0.5.sp
-                )
-            }
-        }
-
-        if (isDelivery && showPin) {
-            Surface(
-                color = FamekoBlue.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.padding(bottom = 16.dp).fillMaxWidth()
-            ) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Verified, null, tint = FamekoBlue, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Share the PIN below with the driver to start delivery",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = FamekoBlue
-                    )
-                }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Surface(
-                    shape = CircleShape,
-                    color = BoltLightGray,
-                    modifier = Modifier.size(68.dp),
-                    border = BorderStroke(2.dp, Color.White)
-                ) {
-                    if (!data.driverProfilePic.isNullOrEmpty()) {
-                        AsyncImage(
-                            model = data.driverProfilePic,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(Icons.Default.Person, null, modifier = Modifier.padding(16.dp), tint = Color.Gray)
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(24.dp).offset(x = 4.dp, y = 4.dp)
-                ) {
-                    Icon(Icons.Default.Star, null, tint = BoltYellow, modifier = Modifier.padding(4.dp))
-                }
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(data.driverName ?: "Your Driver", style = MaterialTheme.typography.titleLarge, color = BoltDark)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val ratingStr = String.format(java.util.Locale.US, "%.1f", data.driverRating ?: 4.9)
-                    Text(ratingStr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = BoltDark)
-                    Text(" • ", color = Color.Gray)
-                    val vehicleModelText = data.driverVehicleModel?.takeIf { it.isNotBlank() } ?: data.driverVehicle ?: "Fameko Economy"
-                    Text(vehicleModelText, fontSize = 14.sp, color = Color.Gray)
-                }
-            }
-            
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(
-                    onClick = onInitiateCall,
-                    modifier = Modifier.size(44.dp).background(FamekoGold.copy(alpha = 0.2f), CircleShape)
-                ) {
-                    Icon(Icons.Default.Call, null, tint = FamekoBlue, modifier = Modifier.size(20.dp))
-                }
-                IconButton(
-                    onClick = { onNavigateToChat(orderId, data.driverName ?: "Driver") },
-                    modifier = Modifier.size(44.dp).background(FamekoGold.copy(alpha = 0.2f), CircleShape)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, null, tint = FamekoBlue, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-        
-        Surface(
-            color = BoltLightGray,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.DirectionsCar, null, tint = FamekoBlue, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = data.driverVehicleModel?.takeIf { it.isNotBlank() } ?: data.driverVehicle ?: "Vehicle Details",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = BoltDark
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = data.driverVehicleNumber ?: "PLATE NUMBER",
-                            fontSize = 13.sp,
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 1.sp
-                        )
-                        val phone = data.driverPhone
-                        if (!phone.isNullOrEmpty()) {
-                            Text(" • ", color = Color.Gray)
-                            Text(
-                                text = phone,
-                                fontSize = 13.sp,
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (showPin && pin != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(if (isDelivery) "DELIVERY PIN" else "PIN", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                        Text(pin, fontSize = 20.sp, fontWeight = FontWeight.Black, color = FamekoBlue, letterSpacing = 2.sp)
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.weight(1f).height(52.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color.LightGray)
-            ) {
-                Text("Cancel", color = BoltDark, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onShareTrip,
-                modifier = Modifier.weight(1f).height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BoltDark),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Share Trip", fontWeight = FontWeight.Bold)
-            }
-        }
     }
 }
