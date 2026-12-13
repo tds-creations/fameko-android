@@ -611,12 +611,14 @@ fun FamekoBottomSheetLayout(
 
 @Composable
 fun FamekoAssignedDriverCard(
+    etaLabel: String = "Pickup in",
     etaText: String = "10 min",
     plateNumber: String = "AD 6919-26",
     vehicleColor: String = "Gray",
     vehicleModel: String = "Toyota Vitz",
     driverFirstName: String = "Richard",
     driverPhotoUrl: String? = null,
+    verificationPin: String? = null,
     hasUnreadMessage: Boolean = false,
     onChatClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -628,11 +630,34 @@ fun FamekoAssignedDriverCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Pickup in", style = FamekoRideTokens.LabelStyle)
-                Text(text = etaText, style = FamekoRideTokens.HeadlineStyle)
+                Text(text = etaLabel, style = FamekoRideTokens.LabelStyle)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = etaText, style = FamekoRideTokens.HeadlineStyle)
+                    if (!verificationPin.isNullOrBlank()) {
+                        Spacer(Modifier.width(10.dp))
+                        Surface(
+                            color = Color(0xFFEFF6FF),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFF93C5FD))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("PIN ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                Text(verificationPin, fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color(0xFF1D4ED8), letterSpacing = 2.sp)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
+                val specs = listOfNotNull(
+                    plateNumber.takeIf { it.isNotBlank() },
+                    vehicleColor.takeIf { it.isNotBlank() },
+                    vehicleModel.takeIf { it.isNotBlank() }
+                ).joinToString("  ·  ")
                 Text(
-                    text = "$plateNumber  ·  $vehicleColor  ·  $vehicleModel",
+                    text = specs.ifBlank { "Fameko Vehicle" },
                     style = FamekoRideTokens.BodyBoldStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -701,7 +726,6 @@ fun FamekoAssignedDriverCard(
 
 @Composable
 fun FamekoSearchingCard(
-    progress: Float = 0.6f,
     searchMessage: String = "Connecting to nearest Fameko driver",
     modifier: Modifier = Modifier
 ) {
@@ -736,7 +760,6 @@ fun FamekoSearchingCard(
         }
         Spacer(Modifier.height(14.dp))
         LinearProgressIndicator(
-            progress = { progress.coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -950,6 +973,18 @@ private fun FamekoMoreRow(
 
 
 
+private fun calculateDistanceKm(lat1: Double?, lng1: Double?, lat2: Double?, lng2: Double?): Double? {
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) return null
+    if (lat1 == 0.0 || lng1 == 0.0 || lat2 == 0.0 || lng2 == 0.0) return null
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLng = Math.toRadians(lng2 - lng1)
+    val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2)
+    val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    return 6371.0 * c
+}
+
 @Composable
 fun SearchingSheetContent(viewModel: CustomerMapViewModel, onCancel: () -> Unit) {
     val pickup = viewModel.pickupLocation.ifBlank { "Pickup Location" }
@@ -959,7 +994,6 @@ fun SearchingSheetContent(viewModel: CustomerMapViewModel, onCancel: () -> Unit)
 
     FamekoBottomSheetLayout {
         FamekoSearchingCard(
-            progress = (viewModel.retryAttempt.toFloat() / viewModel.maxRetryAttempts.toFloat()).coerceAtLeast(0.6f),
             searchMessage = viewModel.searchMessage.ifBlank { "Connecting to nearest Fameko driver" }
         )
         FamekoRouteCard(
@@ -1000,15 +1034,33 @@ fun DriverInfoSheetContent(
     val dropoffAddr = data.dropOffLocation?.takeIf { it.isNotBlank() } ?: "Destination"
     val currentFare = data.fare
     val fareStr = if (currentFare != null && currentFare > 0) "GH₵${currentFare.toInt()}" else "GH₵19"
+    val pin = data.verificationPin
+
+    val statusUpper = data.status?.uppercase() ?: "ASSIGNED"
+    val (etaLabel, etaStr) = when (statusUpper) {
+        "ARRIVED" -> Pair("Driver Status", "Arrived")
+        "IN_TRANSIT", "ON_TRIP" -> {
+            val dist = calculateDistanceKm(data.driverLat, data.driverLng, data.dropOffLat, data.dropOffLng)
+            val mins = if (dist != null) (dist * 2.5).toInt().coerceAtLeast(1) else 12
+            Pair("Arriving in", "$mins min")
+        }
+        else -> {
+            val dist = calculateDistanceKm(data.driverLat, data.driverLng, data.pickupLat, data.pickupLng)
+            val mins = if (dist != null) (dist * 2.5).toInt().coerceAtLeast(1) else 10
+            Pair("Pickup in", "$mins min")
+        }
+    }
 
     FamekoBottomSheetLayout {
         FamekoAssignedDriverCard(
-            etaText = "10 min",
+            etaLabel = etaLabel,
+            etaText = etaStr,
             plateNumber = plate,
             vehicleColor = color,
             vehicleModel = model,
             driverFirstName = driverFirstName,
             driverPhotoUrl = data.driverProfilePic,
+            verificationPin = pin,
             hasUnreadMessage = false,
             onChatClick = { onNavigateToChat(orderId, driverName) }
         )
