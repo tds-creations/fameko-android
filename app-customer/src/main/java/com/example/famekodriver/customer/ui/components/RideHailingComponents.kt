@@ -588,15 +588,7 @@ fun FamekoBottomSheetLayout(
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
-            Spacer(Modifier.height(7.dp))
-            Box(
-                modifier = Modifier
-                    .width(40.dp)
-                    .height(4.dp)
-                    .background(FamekoRideTokens.DragHandle, CircleShape)
-                    .align(Alignment.CenterHorizontally)
-            )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(14.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
