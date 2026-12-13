@@ -111,6 +111,20 @@
             z-index: 1;
         }
 
+        .leaflet-div-icon {
+            background: transparent !important;
+            border: none !important;
+        }
+
+        .custom-marker {
+            background: #FFFFFF !important;
+            border-radius: 50% !important;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.3) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+
         #sos-alert-container {
             display: none;
             position: absolute;
@@ -539,6 +553,27 @@
                 if (markers[driverId]) markers[driverId].openPopup();
             };
 
+            function getTopDownCarSvg(bearing, isEmergency) {
+                const mainColor = isEmergency ? '#DC3545' : '#0077D3';
+                const roofColor = isEmergency ? '#991B1B' : '#00569E';
+                const rot = bearing || 0;
+
+                return `<div style="transform: rotate(${rot}deg); transform-origin: center center; width: 32px; height: 48px; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.35)); transition: transform 0.3s ease;">
+                    <svg width="32" height="48" viewBox="0 0 32 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="4" y="2" width="24" height="42" rx="7" fill="${mainColor}"/>
+                        <path d="M7 14 C7 10, 25 10, 25 14 L23 20 C23 20, 9 20, 9 20 Z" fill="#0F172A"/>
+                        <rect x="7.5" y="20" width="17" height="12" rx="2" fill="${roofColor}"/>
+                        <path d="M9 33 L23 33 L24 37 L8 37 Z" fill="#0F172A"/>
+                        <rect x="1" y="14" width="3" height="5" rx="1.5" fill="${roofColor}"/>
+                        <rect x="28" y="14" width="3" height="5" rx="1.5" fill="${roofColor}"/>
+                        <rect x="6" y="2" width="4" height="2" rx="1" fill="#FEF08A"/>
+                        <rect x="22" y="2" width="4" height="2" rx="1" fill="#FEF08A"/>
+                        <rect x="6" y="42" width="4" height="2" rx="1" fill="#EF4444"/>
+                        <rect x="22" y="42" width="4" height="2" rx="1" fill="#EF4444"/>
+                    </svg>
+                </div>`;
+            }
+
             function updateLiveLocations() {
                 fetch('/api/admin/live-locations')
                     .then(response => response.json())
@@ -551,20 +586,9 @@
 
                             liveDriverData[driver.id.toString()] = { lat: driver.lat, lng: driver.lng };
 
-                            let iconClass = 'fa-car';
-                            const v = (driver.vehicle || '').toLowerCase();
-                            if (v === 'okada' || v === 'bicycle' || v === 'bike') iconClass = 'fa-motorcycle';
-                            else if (v === 'truck' || v === 'aboboyaa') iconClass = 'fa-truck';
-                            else if (v === 'pragya') iconClass = 'fa-shuttle-van';
-
                             const isEmergency = activeSosDriverIds.has(driver.id.toString());
-                            const color = isEmergency ? '#DC3545' : '#004E89';
-                            const bgColor = isEmergency ? '#FEE2E2' : '#FFFFFF';
-
-                            const iconHtml = '<div class="custom-marker ' + (isEmergency ? 'emergency-pulse' : '') + '" style="background: ' + bgColor + '; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,0.3); border: 3px solid ' + color + ';">' +
-                                    '<i class="fas ' + iconClass + '" style="color: ' + color + '; font-size: 18px;"></i>' +
-                                    '</div>';
-                            const customIcon = L.divIcon({ html: iconHtml, className: 'custom-div-icon', iconSize: [42, 42], iconAnchor: [21, 21] });
+                            const iconHtml = getTopDownCarSvg(driver.bearing || 0, isEmergency);
+                            const customIcon = L.divIcon({ html: iconHtml, className: '', iconSize: [32, 48], iconAnchor: [16, 24] });
 
                             if (markers[driver.id]) {
                                 markers[driver.id].setLatLng([driver.lat, driver.lng]);
