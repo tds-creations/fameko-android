@@ -177,7 +177,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/region-alerts") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     val notifications = DatabaseRepository.getAdminNotifications(50)
                     val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
                     val activeCount = DatabaseRepository.getActiveCrossRegionDriverCount()

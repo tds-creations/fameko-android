@@ -182,13 +182,13 @@
         <li th:class="${activePage == 'financials' ? 'active' : ''}" onclick="window.location='/admin/financials'" data-title="Financials">
             <i class="fas fa-chart-line"></i> <span>Financials</span>
         </li>
-        <li th:if="${admin.role == 'SUPERADMIN'}" th:class="${activePage == 'database' ? 'active' : ''}" onclick="window.location='/admin/database'" data-title="Database">
+        <li th:if="${admin != null && admin.role == 'SUPERADMIN'}" th:class="${activePage == 'database' ? 'active' : ''}" onclick="window.location='/admin/database'" data-title="Database">
             <i class="fas fa-database"></i> <span>Database</span>
         </li>
-        <li th:if="${admin.role == 'SUPERADMIN'}" th:class="${activePage == 'settings' ? 'active' : ''}" onclick="window.location='/admin/settings'" data-title="Settings">
+        <li th:if="${admin != null && admin.role == 'SUPERADMIN'}" th:class="${activePage == 'settings' ? 'active' : ''}" onclick="window.location='/admin/settings'" data-title="Settings">
             <i class="fas fa-gear"></i> <span>Settings</span>
         </li>
-        <li th:if="${admin.role == 'SUPERADMIN'}" th:class="${activePage == 'admins' ? 'active' : ''}" onclick="window.location='/admin/admins'" data-title="Regional Admins">
+        <li th:if="${admin != null && admin.role == 'SUPERADMIN'}" th:class="${activePage == 'admins' ? 'active' : ''}" onclick="window.location='/admin/admins'" data-title="Regional Admins">
             <i class="fas fa-user-shield"></i> <span>Regional Admins</span>
         </li>
         <li onclick="window.location='/admin/logout'" data-title="Logout">
