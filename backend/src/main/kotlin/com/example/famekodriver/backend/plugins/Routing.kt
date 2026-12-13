@@ -176,6 +176,16 @@ fun Application.configureRouting() {
                     )))
                 }
 
+                get("/region-alerts") {
+                    val principal = call.principal<AdminPrincipal>()!!
+                    val notifications = DatabaseRepository.getAdminNotifications(50)
+                    call.respond(ThymeleafContent("admin_region_alerts", mapOf(
+                        "notifications" to notifications,
+                        "activePage" to "region_alerts",
+                        "admin" to principal
+                    )))
+                }
+
                 get("/drivers") {
                     val principal = call.principal<AdminPrincipal>()!!
                     val statusFilter = call.parameters["status"]

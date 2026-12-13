@@ -152,6 +152,9 @@
         <li th:class="${activePage == 'map' ? 'active' : ''}" onclick="window.location='/admin/map'" data-title="Live Map">
             <i class="fas fa-map-location-dot"></i> <span>Live Map</span>
         </li>
+        <li th:class="${activePage == 'region_alerts' ? 'active' : ''}" onclick="window.location='/admin/region-alerts'" data-title="Regional Alerts">
+            <i class="fas fa-bell"></i> <span>Regional Alerts</span>
+        </li>
         <li th:class="${activePage == 'intelligence' ? 'active' : ''}" onclick="window.location='/admin/intelligence'" data-title="Intelligence">
             <i class="fas fa-chart-pie"></i> <span>Intelligence</span>
         </li>
