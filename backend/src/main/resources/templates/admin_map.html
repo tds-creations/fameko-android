@@ -559,12 +559,12 @@
 
                             const isEmergency = activeSosDriverIds.has(driver.id.toString());
                             const color = isEmergency ? '#DC3545' : '#004E89';
-                            const bgColor = isEmergency ? '#FEE2E2' : 'white';
+                            const bgColor = isEmergency ? '#FEE2E2' : '#FFFFFF';
 
-                            const iconHtml = '<div class="' + (isEmergency ? 'emergency-pulse' : '') + '" style="background: ' + bgColor + '; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.15); border: 2px solid ' + color + ';">' +
-                                    '<i class="fas ' + iconClass + '" style="color: ' + color + '; font-size: 0.75rem;"></i>' +
+                            const iconHtml = '<div class="custom-marker ' + (isEmergency ? 'emergency-pulse' : '') + '" style="background: ' + bgColor + '; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,0.3); border: 3px solid ' + color + ';">' +
+                                    '<i class="fas ' + iconClass + '" style="color: ' + color + '; font-size: 18px;"></i>' +
                                     '</div>';
-                            const customIcon = L.divIcon({ html: iconHtml, className: 'custom-div-icon', iconSize: [24, 24], iconAnchor: [12, 12] });
+                            const customIcon = L.divIcon({ html: iconHtml, className: 'custom-div-icon', iconSize: [42, 42], iconAnchor: [21, 21] });
 
                             if (markers[driver.id]) {
                                 markers[driver.id].setLatLng([driver.lat, driver.lng]);
