@@ -272,7 +272,7 @@
                     <div style="margin-top: 4px;"><i class="far fa-clock"></i> Entered: <span th:text="${d['entryTime']}">Entry Time</span></div>
                 </div>
                 <div style="margin-top: 12px; text-align: right;">
-                    <a th:href="@{'/admin/map'(lat=${d['latitude']}, lng=${d['longitude']})}" class="btn btn-primary" style="display: inline-flex; padding: 6px 12px; font-size: 0.8rem;"><i class="fas fa-crosshairs"></i> Locate</a>
+                    <a th:attr="href=${'/admin/map?lat=' + (d['latitude'] != null ? d['latitude'] : '0.0') + '&lng=' + (d['longitude'] != null ? d['longitude'] : '0.0')}" class="btn btn-primary" style="display: inline-flex; padding: 6px 12px; font-size: 0.8rem;"><i class="fas fa-crosshairs"></i> Locate</a>
                 </div>
             </div>
             <div th:if="${activeDrivers == null || #lists.isEmpty(activeDrivers)}" style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px; font-size: 0.9rem;">
@@ -321,7 +321,7 @@
                 <span class="alert-time"><i class="far fa-clock"></i> <span th:text="${n['createdAt']}">Date/Time</span></span>
             </div>
             <div class="alert-actions">
-                <a th:href="@{'/admin/map'(lat=${n['latitude']}, lng=${n['longitude']})}" class="btn btn-primary"><i class="fas fa-location-dot"></i> Locate on Map</a>
+                <a th:attr="href=${'/admin/map?lat=' + (n['latitude'] != null ? n['latitude'] : '0.0') + '&lng=' + (n['longitude'] != null ? n['longitude'] : '0.0')}" class="btn btn-primary"><i class="fas fa-location-dot"></i> Locate on Map</a>
                 <button th:if="${n['isRead'] != true}" class="btn btn-secondary" th:onclick="'markRead(' + ${n['id']} + ', this)'"><i class="fas fa-check"></i> Mark Read</button>
             </div>
         </div>

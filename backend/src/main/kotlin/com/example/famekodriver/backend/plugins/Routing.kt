@@ -864,6 +864,8 @@ fun Application.configureRouting() {
 
         route("/api/admin") {
             get("/active-cross-region-drivers") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
                 val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
                 val count = DatabaseRepository.getActiveCrossRegionDriverCount()
                 call.respond(mapOf(
@@ -873,6 +875,8 @@ fun Application.configureRouting() {
             }
 
             get("/notifications") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
                 val limit = call.parameters["limit"]?.toIntOrNull() ?: 50
                 val notifications = DatabaseRepository.getAdminNotifications(limit)
                 call.respond(notifications)
