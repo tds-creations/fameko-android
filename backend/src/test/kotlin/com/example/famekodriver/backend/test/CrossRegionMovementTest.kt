@@ -132,4 +132,68 @@ class CrossRegionMovementTest {
         val detectedRegion = GhanaRegionDetector.detectRegion(lat, lng)
         assertEquals("Ashanti Region", detectedRegion)
     }
+
+    // Test 8: Single active cross-region record per driver and active list management
+    @Test
+    fun testSingleActiveRecordPerDriverInActiveList() {
+        data class ActiveDriverRecord(
+            val driverId: Int,
+            var currentRegion: String,
+            var lat: Double,
+            var lng: Double,
+            var lastUpdate: Long = System.currentTimeMillis()
+        )
+
+        val activeList = mutableMapOf<Int, ActiveDriverRecord>()
+
+        fun processMovement(driverId: Int, registeredRegion: String, lat: Double, lng: Double) {
+            val detected = GhanaRegionDetector.detectRegion(lat, lng) ?: return
+            if (!detected.equals(registeredRegion, ignoreCase = true)) {
+                val existing = activeList[driverId]
+                if (existing != null) {
+                    existing.currentRegion = detected
+                    existing.lat = lat
+                    existing.lng = lng
+                    existing.lastUpdate = System.currentTimeMillis()
+                } else {
+                    activeList[driverId] = ActiveDriverRecord(driverId, detected, lat, lng)
+                }
+            } else {
+                activeList.remove(driverId)
+            }
+        }
+
+        val driverId = 303
+        val homeRegion = "Greater Accra"
+
+        // 1. Enter Eastern Region -> Added to active list
+        processMovement(driverId, homeRegion, 6.0941, -0.2591) // Koforidua
+        assertEquals(1, activeList.size)
+        assertEquals("Eastern Region", activeList[driverId]?.currentRegion)
+
+        // 2. Move to Ashanti Region -> Single record updated to Ashanti Region
+        processMovement(driverId, homeRegion, 6.6885, -1.6244) // Kumasi
+        assertEquals(1, activeList.size)
+        assertEquals("Ashanti Region", activeList[driverId]?.currentRegion)
+
+        // 3. Return to Greater Accra -> Removed from active list
+        processMovement(driverId, homeRegion, 5.5560, -0.1969) // Accra
+        assertEquals(0, activeList.size)
+        assertNull(activeList[driverId])
+    }
+
+    // Test 9: Stale GPS location calculation (> 10 minutes threshold)
+    @Test
+    fun testStaleLocationThresholdCalculation() {
+        fun isLocationStale(lastUpdateMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
+            return (nowMs - lastUpdateMs) > (10 * 60 * 1000L)
+        }
+
+        val now = System.currentTimeMillis()
+        val recentUpdate = now - (2 * 60 * 1000L) // 2 minutes ago
+        val staleUpdate = now - (15 * 60 * 1000L) // 15 minutes ago
+
+        assertFalse("Recent GPS update (< 10 mins) must NOT be marked stale", isLocationStale(recentUpdate, now))
+        assertTrue("Old GPS update (> 10 mins) MUST be marked stale", isLocationStale(staleUpdate, now))
+    }
 }

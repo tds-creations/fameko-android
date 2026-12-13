@@ -3933,12 +3933,40 @@ object DatabaseRepository {
             val currentRegion = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(lat, lng)
 
             if (currentRegion != null && !currentRegion.equals(registeredRegion, ignoreCase = true)) {
-                val isNewRegionEntry = RedisManager.checkAndSetDriverRegionState(driverId, currentRegion)
-                if (isNewRegionEntry) {
-                    val locationDesc = "$currentRegion (Lat: ${String.format(java.util.Locale.US, "%.4f", lat)}, Lng: ${String.format(java.util.Locale.US, "%.4f", lng)})"
+                val locationDesc = "$currentRegion (Lat: ${String.format(java.util.Locale.US, "%.4f", lat)}, Lng: ${String.format(java.util.Locale.US, "%.4f", lng)})"
+                val nowTimestamp = java.sql.Timestamp(System.currentTimeMillis())
+
+                val isNewRegionTransition = RedisManager.checkAndSetDriverRegionState(driverId, currentRegion)
+
+                // Authoritative PostgreSQL Active Cross-Region Upsert
+                DatabaseInitializer.getDataSource().connection.use { conn ->
+                    val sqlUpsert = """
+                        INSERT INTO active_cross_region_drivers 
+                        (driver_id, driver_name, registered_region, current_region, latitude, longitude, location_description, is_stale, last_location_time)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, CURRENT_TIMESTAMP)
+                        ON CONFLICT (driver_id) DO UPDATE SET
+                            current_region = EXCLUDED.current_region,
+                            latitude = EXCLUDED.latitude,
+                            longitude = EXCLUDED.longitude,
+                            location_description = EXCLUDED.location_description,
+                            is_stale = FALSE,
+                            last_location_time = CURRENT_TIMESTAMP
+                    """.trimIndent()
+                    conn.prepareStatement(sqlUpsert).apply {
+                        setInt(1, driverId)
+                        setString(2, driverName)
+                        setString(3, registeredRegion)
+                        setString(4, currentRegion)
+                        setDouble(5, lat)
+                        setDouble(6, lng)
+                        setString(7, locationDesc)
+                        executeUpdate()
+                    }
+                }
+
+                if (isNewRegionTransition) {
                     val title = "Driver Entered Another Region"
                     val message = "$driverName (Registered: $registeredRegion) has entered $currentRegion."
-                    val nowTimestamp = java.sql.Timestamp(System.currentTimeMillis())
 
                     DatabaseInitializer.getDataSource().connection.use { conn ->
                         val sqlEvent = "INSERT INTO driver_region_events (driver_id, driver_name, registered_region, detected_region, latitude, longitude, location_description) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -3993,12 +4021,137 @@ object DatabaseRepository {
                     com.example.famekodriver.backend.plugins.broadcastToAdmins("ADMIN_NOTIFICATION", notifPayload)
                     RedisManager.publishWsEvent("ADMIN_NOTIFICATIONS", "ADMIN_NOTIFICATION", com.google.gson.Gson().toJson(notifPayload))
                 }
+
+                val activeList = getActiveCrossRegionDrivers()
+                com.example.famekodriver.backend.plugins.broadcastToAdmins("ACTIVE_CROSS_REGION_DRIVERS_UPDATED", activeList)
+
             } else if (currentRegion != null && currentRegion.equals(registeredRegion, ignoreCase = true)) {
-                RedisManager.resetDriverRegionState(driverId, registeredRegion)
+                var wasActive = false
+                DatabaseInitializer.getDataSource().connection.use { conn ->
+                    val sqlDelete = "DELETE FROM active_cross_region_drivers WHERE driver_id = ? RETURNING driver_id"
+                    val stmt = conn.prepareStatement(sqlDelete)
+                    stmt.setInt(1, driverId)
+                    val rsDel = stmt.executeQuery()
+                    if (rsDel.next()) {
+                        wasActive = true
+                    }
+                }
+
+                if (wasActive) {
+                    val locationDesc = "$registeredRegion (Home Region Return)"
+                    val title = "Driver Returned to Home Region"
+                    val message = "$driverName has returned to their registered home region ($registeredRegion)."
+                    val nowTimestamp = java.sql.Timestamp(System.currentTimeMillis())
+
+                    DatabaseInitializer.getDataSource().connection.use { conn ->
+                        val sqlEvent = "INSERT INTO driver_region_events (driver_id, driver_name, registered_region, detected_region, latitude, longitude, location_description) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                        conn.prepareStatement(sqlEvent).apply {
+                            setInt(1, driverId)
+                            setString(2, driverName)
+                            setString(3, registeredRegion)
+                            setString(4, registeredRegion)
+                            setDouble(5, lat)
+                            setDouble(6, lng)
+                            setString(7, locationDesc)
+                            executeUpdate()
+                        }
+                    }
+
+                    var notificationId = 0
+                    DatabaseInitializer.getDataSource().connection.use { conn ->
+                        val sqlNotif = "INSERT INTO admin_notifications (driver_id, driver_name, registered_region, current_region, title, message, type, latitude, longitude, location_description) VALUES (?, ?, ?, ?, ?, ?, 'DRIVER_RETURNED_HOME', ?, ?, ?) RETURNING id"
+                        val stmt = conn.prepareStatement(sqlNotif).apply {
+                            setInt(1, driverId)
+                            setString(2, driverName)
+                            setString(3, registeredRegion)
+                            setString(4, registeredRegion)
+                            setString(5, title)
+                            setString(6, message)
+                            setDouble(7, lat)
+                            setDouble(8, lng)
+                            setString(9, locationDesc)
+                        }
+                        val rsNotif = stmt.executeQuery()
+                        if (rsNotif.next()) {
+                            notificationId = rsNotif.getInt(1)
+                        }
+                    }
+
+                    val notifPayload = mapOf(
+                        "id" to notificationId,
+                        "driverId" to driverId,
+                        "driverName" to driverName,
+                        "registeredRegion" to registeredRegion,
+                        "currentRegion" to registeredRegion,
+                        "title" to title,
+                        "message" to message,
+                        "type" to "DRIVER_RETURNED_HOME",
+                        "latitude" to lat,
+                        "longitude" to lng,
+                        "locationDescription" to locationDesc,
+                        "isRead" to false,
+                        "createdAt" to nowTimestamp.toString()
+                    )
+
+                    RedisManager.resetDriverRegionState(driverId, registeredRegion)
+                    com.example.famekodriver.backend.plugins.broadcastToAdmins("ADMIN_NOTIFICATION", notifPayload)
+                    
+                    val activeList = getActiveCrossRegionDrivers()
+                    com.example.famekodriver.backend.plugins.broadcastToAdmins("ACTIVE_CROSS_REGION_DRIVERS_UPDATED", activeList)
+                }
             }
         } catch (e: Exception) {
             println("Error in checkAndProcessDriverCrossRegionMovement: ${e.message}")
         }
+    }
+
+    fun getActiveCrossRegionDrivers(): List<Map<String, Any?>> {
+        val list = mutableListOf<Map<String, Any?>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT driver_id, driver_name, registered_region, current_region, latitude, longitude, location_description, is_stale, entry_time, last_location_time,
+                           CASE WHEN (CURRENT_TIMESTAMP - last_location_time) > INTERVAL '10 minutes' THEN TRUE ELSE FALSE END as computed_stale
+                    FROM active_cross_region_drivers 
+                    ORDER BY last_location_time DESC
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql)
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    val isStale = rs.getBoolean("is_stale") || rs.getBoolean("computed_stale")
+                    list.add(
+                        mapOf(
+                            "driverId" to rs.getInt("driver_id"),
+                            "driverName" to rs.getString("driver_name"),
+                            "registeredRegion" to rs.getString("registered_region"),
+                            "currentRegion" to rs.getString("current_region"),
+                            "latitude" to rs.getDouble("latitude"),
+                            "longitude" to rs.getDouble("longitude"),
+                            "locationDescription" to rs.getString("location_description"),
+                            "isStale" to isStale,
+                            "entryTime" to rs.getTimestamp("entry_time")?.toString(),
+                            "lastLocationTime" to rs.getTimestamp("last_location_time")?.toString()
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getActiveCrossRegionDrivers: ${e.message}")
+        }
+        return list
+    }
+
+    fun getActiveCrossRegionDriverCount(): Int {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT COUNT(*) FROM active_cross_region_drivers"
+                val rs = conn.prepareStatement(sql).executeQuery()
+                if (rs.next()) return rs.getInt(1)
+            }
+        } catch (e: Exception) {
+            println("Error in getActiveCrossRegionDriverCount: ${e.message}")
+        }
+        return 0
     }
 
     fun getAdminNotifications(limit: Int = 50): List<Map<String, Any?>> {

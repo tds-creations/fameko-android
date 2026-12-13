@@ -409,7 +409,9 @@ object DatabaseInitializer {
             "CREATE TABLE IF NOT EXISTS driver_region_events (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, detected_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_driver_region_events_driver ON driver_region_events(driver_id);",
             "CREATE TABLE IF NOT EXISTS admin_notifications (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'CROSS_REGION_ENTRY', latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, location_description TEXT, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
-            "CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications(is_read);"
+            "CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications(is_read);",
+            "CREATE TABLE IF NOT EXISTS active_cross_region_drivers (driver_id INTEGER PRIMARY KEY, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, is_stale BOOLEAN DEFAULT FALSE, entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_location_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_active_cross_region_drivers_region ON active_cross_region_drivers(current_region);"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 

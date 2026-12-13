@@ -179,8 +179,12 @@ fun Application.configureRouting() {
                 get("/region-alerts") {
                     val principal = call.principal<AdminPrincipal>()!!
                     val notifications = DatabaseRepository.getAdminNotifications(50)
+                    val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
+                    val activeCount = DatabaseRepository.getActiveCrossRegionDriverCount()
                     call.respond(ThymeleafContent("admin_region_alerts", mapOf(
                         "notifications" to notifications,
+                        "activeDrivers" to activeDrivers,
+                        "activeCount" to activeCount,
                         "activePage" to "region_alerts",
                         "admin" to principal
                     )))
@@ -859,6 +863,15 @@ fun Application.configureRouting() {
         }
 
         route("/api/admin") {
+            get("/active-cross-region-drivers") {
+                val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
+                val count = DatabaseRepository.getActiveCrossRegionDriverCount()
+                call.respond(mapOf(
+                    "count" to count,
+                    "drivers" to activeDrivers
+                ))
+            }
+
             get("/notifications") {
                 val limit = call.parameters["limit"]?.toIntOrNull() ?: 50
                 val notifications = DatabaseRepository.getAdminNotifications(limit)

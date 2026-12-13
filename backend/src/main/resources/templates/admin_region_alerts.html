@@ -242,6 +242,45 @@
         </div>
     </div>
 
+    <!-- Active Cross-Region Drivers Monitored Section -->
+    <div style="background: var(--card-bg); border-radius: 16px; border: var(--card-border); padding: 20px; margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h2 style="margin: 0; font-size: 1.2rem; color: var(--header-text); display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-satellite-dish" style="color: var(--primary-color);"></i> Active Cross-Region Drivers Monitored
+            </h2>
+            <span style="background: #FEE2E2; color: #991B1B; font-weight: 800; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;">
+                <span id="activeCountNum" th:text="${activeCount ?: 0}">0</span> Currently Outside Home Region
+            </span>
+        </div>
+
+        <div id="activeDriversGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;">
+            <div th:each="d : ${activeDrivers}" class="active-driver-card" style="background: var(--light-bg); border-radius: 12px; border: 1px solid var(--border-color); padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <div>
+                        <strong style="font-size: 1rem; color: var(--header-text);" th:text="${d.driverName}">Driver Name</strong>
+                        <div style="font-size: 0.8rem; color: var(--muted-text); margin-top: 2px;">
+                            <span class="region-badge region-home" th:text="${d.registeredRegion}">Home</span>
+                            <i class="fas fa-arrow-right" style="font-size: 0.7rem; margin: 0 4px;"></i>
+                            <span class="region-badge region-foreign" th:text="${d.currentRegion}">Current</span>
+                        </div>
+                    </div>
+                    <span th:if="${d.isStale}" style="background: #FEF3C7; color: #92400E; font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 8px;">STALE GPS</span>
+                    <span th:unless="${d.isStale}" style="background: #DCFCE7; color: #166534; font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 8px;">LIVE GPS</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--muted-text); margin-top: 10px;">
+                    <div><i class="fas fa-location-dot"></i> <span th:text="${d.locationDescription}">Location</span></div>
+                    <div style="margin-top: 4px;"><i class="far fa-clock"></i> Entered: <span th:text="${d.entryTime}">Entry Time</span></div>
+                </div>
+                <div style="margin-top: 12px; text-align: right;">
+                    <a th:href="@{'/admin/map'(lat=${d.latitude}, lng=${d.longitude})}" class="btn btn-primary" style="display: inline-flex; padding: 6px 12px; font-size: 0.8rem;"><i class="fas fa-crosshairs"></i> Locate</a>
+                </div>
+            </div>
+            <div th:if="${#lists.isEmpty(activeDrivers)}" style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px; font-size: 0.9rem;">
+                No drivers currently active outside their registered home region.
+            </div>
+        </div>
+    </div>
+
     <div class="toolbar">
         <div style="display: flex; align-items: center; gap: 12px;">
             <label for="regionFilter" style="font-weight: 700; font-size: 0.85rem;">Filter Region:</label>
