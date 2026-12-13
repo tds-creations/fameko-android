@@ -1503,13 +1503,16 @@ fun Application.configureRouting() {
                 DatabaseRepository.cancelOrder(orderId)
                 RedisManager.setChatRetention(orderId)
                 
+                val cancelPayload = mapOf("orderId" to orderId, "status" to "CANCELLED")
+
                 if (acceptedDriverId != null && acceptedDriverId > 0) {
-                    println("DEBUG: Sending ORDER_CANCELLED notification exclusively to accepted DRIVER_$acceptedDriverId for Order $orderId")
-                    sendToUser("DRIVER_$acceptedDriverId", "ORDER_CANCELLED", mapOf("orderId" to orderId))
-                } else {
-                    println("DEBUG: Order $orderId was cancelled before acceptance by any driver. Invalidating unaccepted offer sheets.")
-                    broadcastToDrivers("OFFER_INVALIDATED", mapOf("orderId" to orderId))
+                    println("DEBUG: Sending ORDER_CANCELLED notification to accepted DRIVER_$acceptedDriverId for Order $orderId")
+                    sendToUser("DRIVER_$acceptedDriverId", "ORDER_CANCELLED", cancelPayload)
+                    sendToUser("DRIVER_$acceptedDriverId", "ORDER_STATUS_UPDATE", cancelPayload)
                 }
+                
+                broadcastToDrivers("OFFER_INVALIDATED", cancelPayload)
+                broadcastToDrivers("ORDER_CANCELLED", cancelPayload)
 
                 call.respond(mapOf("success" to true))
             }

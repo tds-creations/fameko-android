@@ -221,7 +221,7 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
             }
             is FamekoEvent.OrderCancelled -> {
                 val acceptedDelivery = currentDelivery
-                if (acceptedDelivery != null && (acceptedDelivery.orderId == event.orderId || event.orderId == 0)) {
+                if (acceptedDelivery != null) {
                     currentDelivery = null
                     activeRequest = null
                     clearRouteAndNavigation()
@@ -229,21 +229,34 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
                     com.example.famekodriver.core.utils.NotificationHelper.cancelNotification(getApplication(), event.orderId)
                     android.widget.Toast.makeText(
                         getApplication(),
-                        "Order #${event.orderId} was cancelled by customer",
+                        "Order was cancelled by customer",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
-                } else if (activeRequest?.orderId == event.orderId) {
-                    // Driver was viewing unaccepted request sheet when customer cancelled before acceptance
+                }
+                if (activeRequest != null) {
                     activeRequest = null
                     timerJob?.cancel()
                     com.example.famekodriver.core.utils.NotificationHelper.cancelNotification(getApplication(), event.orderId)
                 }
             }
             is FamekoEvent.OfferInvalidated -> {
-                if (activeRequest?.orderId == event.orderId) {
+                activeRequest = null
+                timerJob?.cancel()
+                com.example.famekodriver.core.utils.NotificationHelper.cancelNotification(getApplication(), event.orderId)
+            }
+            is FamekoEvent.DeliveryStatusChanged -> {
+                if (event.status == DeliveryStatus.CANCELLED) {
+                    currentDelivery = null
                     activeRequest = null
+                    clearRouteAndNavigation()
                     timerJob?.cancel()
-                    com.example.famekodriver.core.utils.NotificationHelper.cancelNotification(getApplication(), event.orderId)
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "Order was cancelled by customer",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    refreshDeliveries()
                 }
             }
             is FamekoEvent.OrderStatusUpdate -> {

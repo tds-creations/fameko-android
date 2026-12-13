@@ -4636,8 +4636,11 @@ object DatabaseRepository {
     fun getDriverIdForOrder(orderId: Int): Int? {
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sql = "SELECT driver_id FROM deliveries WHERE order_id = ? AND driver_id IS NOT NULL AND driver_id > 0 AND status NOT IN ('PENDING', 'CANCELLED')"
-                val rsDel = conn.prepareStatement(sql).apply { setInt(1, orderId) }.executeQuery()
+                val sql = "SELECT driver_id FROM deliveries WHERE (order_id = ? OR id = ?) AND driver_id IS NOT NULL AND driver_id > 0"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, orderId)
+                stmt.setInt(2, orderId)
+                val rsDel = stmt.executeQuery()
                 if (rsDel.next()) {
                     val dId = rsDel.getInt(1)
                     if (dId > 0) return dId
