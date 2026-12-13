@@ -261,6 +261,35 @@ object RedisManager {
         }
     }
 
+    fun checkAndSetDriverRegionState(driverId: Int, currentRegion: String): Boolean {
+        val key = "fameko:driver_last_region:$driverId"
+        return try {
+            pool.resource.use { jedis ->
+                val lastRegion = jedis.get(key)
+                if (lastRegion != null && lastRegion.equals(currentRegion, ignoreCase = true)) {
+                    false
+                } else {
+                    jedis.setex(key, 86400, currentRegion)
+                    true
+                }
+            }
+        } catch (e: Throwable) {
+            println("Redis Driver Region State Error: ${e.message}")
+            true
+        }
+    }
+
+    fun resetDriverRegionState(driverId: Int, homeRegion: String) {
+        val key = "fameko:driver_last_region:$driverId"
+        try {
+            pool.resource.use { jedis ->
+                jedis.setex(key, 86400, homeRegion)
+            }
+        } catch (e: Throwable) {
+            println("Redis Reset Driver Region State Error: ${e.message}")
+        }
+    }
+
     /**
      * Get nearby driver IDs using Redis Geospatial search
      */

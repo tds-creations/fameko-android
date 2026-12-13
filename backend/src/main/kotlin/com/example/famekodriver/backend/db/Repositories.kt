@@ -3902,6 +3902,164 @@ object DatabaseRepository {
                 "bearing" to bearing
             )
         )
+
+        // 5. Cross-Region Movement Detection & Admin Real-time Alerts
+        if (driverId != null && driverId > 0) {
+            checkAndProcessDriverCrossRegionMovement(driverId, driverIdStr, lat, lng)
+        }
+    }
+
+    suspend fun checkAndProcessDriverCrossRegionMovement(
+        driverId: Int,
+        driverIdStr: String,
+        lat: Double,
+        lng: Double
+    ) {
+        try {
+            var driverName = "Driver"
+            var registeredRegion = "Greater Accra"
+
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT full_name, region FROM drivers WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, driverId)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    driverName = rs.getString("full_name") ?: "Driver"
+                    registeredRegion = rs.getString("region")?.trim()?.ifEmpty { "Greater Accra" } ?: "Greater Accra"
+                }
+            }
+
+            val currentRegion = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(lat, lng)
+
+            if (currentRegion != null && !currentRegion.equals(registeredRegion, ignoreCase = true)) {
+                val isNewRegionEntry = RedisManager.checkAndSetDriverRegionState(driverId, currentRegion)
+                if (isNewRegionEntry) {
+                    val locationDesc = "$currentRegion (Lat: ${String.format(java.util.Locale.US, "%.4f", lat)}, Lng: ${String.format(java.util.Locale.US, "%.4f", lng)})"
+                    val title = "Driver Entered Another Region"
+                    val message = "$driverName (Registered: $registeredRegion) has entered $currentRegion."
+                    val nowTimestamp = java.sql.Timestamp(System.currentTimeMillis())
+
+                    DatabaseInitializer.getDataSource().connection.use { conn ->
+                        val sqlEvent = "INSERT INTO driver_region_events (driver_id, driver_name, registered_region, detected_region, latitude, longitude, location_description) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                        conn.prepareStatement(sqlEvent).apply {
+                            setInt(1, driverId)
+                            setString(2, driverName)
+                            setString(3, registeredRegion)
+                            setString(4, currentRegion)
+                            setDouble(5, lat)
+                            setDouble(6, lng)
+                            setString(7, locationDesc)
+                            executeUpdate()
+                        }
+                    }
+
+                    var notificationId = 0
+                    DatabaseInitializer.getDataSource().connection.use { conn ->
+                        val sqlNotif = "INSERT INTO admin_notifications (driver_id, driver_name, registered_region, current_region, title, message, type, latitude, longitude, location_description) VALUES (?, ?, ?, ?, ?, ?, 'CROSS_REGION_ENTRY', ?, ?, ?) RETURNING id"
+                        val stmt = conn.prepareStatement(sqlNotif).apply {
+                            setInt(1, driverId)
+                            setString(2, driverName)
+                            setString(3, registeredRegion)
+                            setString(4, currentRegion)
+                            setString(5, title)
+                            setString(6, message)
+                            setDouble(7, lat)
+                            setDouble(8, lng)
+                            setString(9, locationDesc)
+                        }
+                        val rsNotif = stmt.executeQuery()
+                        if (rsNotif.next()) {
+                            notificationId = rsNotif.getInt(1)
+                        }
+                    }
+
+                    val notifPayload = mapOf(
+                        "id" to notificationId,
+                        "driverId" to driverId,
+                        "driverName" to driverName,
+                        "registeredRegion" to registeredRegion,
+                        "currentRegion" to currentRegion,
+                        "title" to title,
+                        "message" to message,
+                        "type" to "CROSS_REGION_ENTRY",
+                        "latitude" to lat,
+                        "longitude" to lng,
+                        "locationDescription" to locationDesc,
+                        "isRead" to false,
+                        "createdAt" to nowTimestamp.toString()
+                    )
+
+                    com.example.famekodriver.backend.plugins.broadcastToAdmins("ADMIN_NOTIFICATION", notifPayload)
+                    RedisManager.publishWsEvent("ADMIN_NOTIFICATIONS", "ADMIN_NOTIFICATION", com.google.gson.Gson().toJson(notifPayload))
+                }
+            } else if (currentRegion != null && currentRegion.equals(registeredRegion, ignoreCase = true)) {
+                RedisManager.resetDriverRegionState(driverId, registeredRegion)
+            }
+        } catch (e: Exception) {
+            println("Error in checkAndProcessDriverCrossRegionMovement: ${e.message}")
+        }
+    }
+
+    fun getAdminNotifications(limit: Int = 50): List<Map<String, Any?>> {
+        val list = mutableListOf<Map<String, Any?>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT id, driver_id, driver_name, registered_region, current_region, title, message, type, latitude, longitude, location_description, is_read, created_at FROM admin_notifications ORDER BY id DESC LIMIT ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, limit)
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    list.add(
+                        mapOf(
+                            "id" to rs.getInt("id"),
+                            "driverId" to rs.getInt("driver_id"),
+                            "driverName" to rs.getString("driver_name"),
+                            "registeredRegion" to rs.getString("registered_region"),
+                            "currentRegion" to rs.getString("current_region"),
+                            "title" to rs.getString("title"),
+                            "message" to rs.getString("message"),
+                            "type" to rs.getString("type"),
+                            "latitude" to rs.getDouble("latitude"),
+                            "longitude" to rs.getDouble("longitude"),
+                            "locationDescription" to rs.getString("location_description"),
+                            "isRead" to rs.getBoolean("is_read"),
+                            "createdAt" to rs.getTimestamp("created_at").toString()
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getAdminNotifications: ${e.message}")
+        }
+        return list
+    }
+
+    fun markAdminNotificationRead(id: Int): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "UPDATE admin_notifications SET is_read = TRUE WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, id)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("Error in markAdminNotificationRead: ${e.message}")
+        }
+        return false
+    }
+
+    fun markAllAdminNotificationsRead(): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "UPDATE admin_notifications SET is_read = TRUE WHERE is_read = FALSE"
+                val stmt = conn.prepareStatement(sql)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("Error in markAllAdminNotificationsRead: ${e.message}")
+        }
+        return false
     }
 
     fun updateDriverLocation(id: String, lat: Double, lng: Double, bearing: Float) {

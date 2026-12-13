@@ -849,6 +849,23 @@ fun Application.configureRouting() {
         }
 
         route("/api/admin") {
+            get("/notifications") {
+                val limit = call.parameters["limit"]?.toIntOrNull() ?: 50
+                val notifications = DatabaseRepository.getAdminNotifications(limit)
+                call.respond(notifications)
+            }
+
+            post("/notifications/read/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val success = DatabaseRepository.markAdminNotificationRead(id)
+                call.respond(mapOf("success" to success))
+            }
+
+            post("/notifications/read-all") {
+                val success = DatabaseRepository.markAllAdminNotificationsRead()
+                call.respond(mapOf("success" to success))
+            }
+
             get("/rentals") {
                 val principal = call.principal<AdminPrincipal>()
                 val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null

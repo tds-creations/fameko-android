@@ -405,7 +405,11 @@ object DatabaseInitializer {
             "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;",
             "CREATE TABLE IF NOT EXISTS share_trip_tokens (id SERIAL PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, trip_id INTEGER NOT NULL, trip_type TEXT NOT NULL, created_by_user_id INTEGER NOT NULL, expires_at TIMESTAMP NOT NULL, revoked_at TIMESTAMP, is_revoked BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_share_trip_tokens_hash ON share_trip_tokens(token_hash);",
-            "CREATE INDEX IF NOT EXISTS idx_share_trip_tokens_trip ON share_trip_tokens(trip_id, trip_type);"
+            "CREATE INDEX IF NOT EXISTS idx_share_trip_tokens_trip ON share_trip_tokens(trip_id, trip_type);",
+            "CREATE TABLE IF NOT EXISTS driver_region_events (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, detected_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_driver_region_events_driver ON driver_region_events(driver_id);",
+            "CREATE TABLE IF NOT EXISTS admin_notifications (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'CROSS_REGION_ENTRY', latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, location_description TEXT, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications(is_read);"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 
