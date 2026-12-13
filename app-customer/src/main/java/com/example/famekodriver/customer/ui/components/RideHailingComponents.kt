@@ -952,9 +952,10 @@ private fun FamekoMoreRow(
 
 @Composable
 fun SearchingSheetContent(viewModel: CustomerMapViewModel, onCancel: () -> Unit) {
-    val pickup = viewModel.pickupLocation.ifBlank { "Temple Street 2, Accra" }
-    val dropoff = viewModel.dropOffLocation.ifBlank { "Great Garden Hotel, Accra" }
-    val fare = if ((viewModel.estimatedFare ?: viewModel.finalFare) > 0) "GH₵${(viewModel.estimatedFare ?: viewModel.finalFare).toInt()}" else "GH₵19"
+    val pickup = viewModel.pickupLocation.ifBlank { "Pickup Location" }
+    val dropoff = viewModel.dropOffLocation.ifBlank { "Destination" }
+    val eFare = viewModel.estimatedFare ?: viewModel.finalFare
+    val fare = if (eFare > 0) "GH₵${eFare.toInt()}" else "GH₵19"
 
     FamekoBottomSheetLayout {
         FamekoSearchingCard(
@@ -990,13 +991,13 @@ fun DriverInfoSheetContent(
     onInitiateCall: () -> Unit,
     onShareTrip: () -> Unit
 ) {
-    val driverName = data.driverName ?: "Richard"
-    val driverFirstName = driverName.split(" ").firstOrNull() ?: "Richard"
+    val driverName = data.driverName ?: "Your Driver"
+    val driverFirstName = driverName.split(" ").firstOrNull() ?: "Driver"
     val plate = data.driverVehicleNumber ?: "AD 6919-26"
     val color = "Gray"
     val model = data.driverVehicleModel?.takeIf { it.isNotBlank() } ?: data.driverVehicle ?: "Toyota Vitz"
-    val pickupAddr = data.pickupLocation?.takeIf { it.isNotBlank() } ?: "Temple Street 2, Accra"
-    val dropoffAddr = data.dropOffLocation?.takeIf { it.isNotBlank() } ?: "Great Garden Hotel, Accra"
+    val pickupAddr = data.pickupLocation?.takeIf { it.isNotBlank() } ?: "Pickup Location"
+    val dropoffAddr = data.dropOffLocation?.takeIf { it.isNotBlank() } ?: "Destination"
     val currentFare = data.fare
     val fareStr = if (currentFare != null && currentFare > 0) "GH₵${currentFare.toInt()}" else "GH₵19"
 
