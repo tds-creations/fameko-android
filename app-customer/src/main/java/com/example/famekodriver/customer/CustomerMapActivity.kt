@@ -1258,6 +1258,7 @@ fun MainMapContent(
     val screenHeight = configuration.screenHeightDp.dp
 
     val showBottomBar = (viewModel.currentScreen == CustomerScreen.Landing || viewModel.currentScreen == CustomerScreen.MainMap || viewModel.currentScreen == CustomerScreen.Account)
+            && !viewModel.isMapPickerActive
             && viewModel.polylinePoints.isEmpty() && (viewModel.currentOrderId == null || viewModel.orderStatusData == null)
 
     BottomSheetScaffold(
