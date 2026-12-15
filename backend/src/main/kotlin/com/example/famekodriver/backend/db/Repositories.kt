@@ -5966,19 +5966,23 @@ object DatabaseRepository {
         isTripCompleted: Boolean = false
     ) {
         val cleanName = name.trim()
-        if (cleanName.isBlank() || latitude == 0.0 && longitude == 0.0) return
+        if (cleanName.isBlank() || (latitude == 0.0 && longitude == 0.0)) return
         val normalizedName = cleanName.lowercase()
         val tripIncrement = if (isTripCompleted) 1 else 0
+
+        val detectedRegion = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(latitude, longitude)
+            ?: "Greater Accra"
 
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
                 val sqlUpsert = """
                     INSERT INTO popular_destinations 
                     (name, normalized_name, display_address, latitude, longitude, region, category, source, osm_type, osm_id, search_count, selection_count, successful_trip_count, last_used_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'Greater Accra', 'GENERAL', 'USER_CONFIRMED', ?, ?, 1, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    VALUES (?, ?, ?, ?, ?, ?, 'GENERAL', 'USER_CONFIRMED', ?, ?, 1, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     ON CONFLICT (normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4)) DO UPDATE SET
                         selection_count = popular_destinations.selection_count + 1,
                         successful_trip_count = popular_destinations.successful_trip_count + EXCLUDED.successful_trip_count,
+                        region = COALESCE(EXCLUDED.region, popular_destinations.region),
                         display_address = EXCLUDED.display_address,
                         last_used_at = CURRENT_TIMESTAMP,
                         updated_at = CURRENT_TIMESTAMP
@@ -5990,9 +5994,10 @@ object DatabaseRepository {
                 stmt.setString(3, displayAddress.ifBlank { cleanName })
                 stmt.setDouble(4, latitude)
                 stmt.setDouble(5, longitude)
-                stmt.setString(6, osmType ?: "N")
-                stmt.setLong(7, osmId ?: 0L)
-                stmt.setInt(8, tripIncrement)
+                stmt.setString(6, detectedRegion)
+                stmt.setString(7, osmType ?: "N")
+                stmt.setLong(8, osmId ?: 0L)
+                stmt.setInt(9, tripIncrement)
                 stmt.executeUpdate()
             }
         } catch (e: Exception) {

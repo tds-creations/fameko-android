@@ -15,6 +15,11 @@ object PhotonLocationService {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) return emptyList()
 
+        val cached = RedisManager.getPhotonCache(cleanQuery)
+        if (!cached.isNullOrEmpty()) {
+            return cached
+        }
+
         try {
             val encodedQuery = URLEncoder.encode(cleanQuery, StandardCharsets.UTF_8.name())
             val baseUrl = "https://photon.komoot.io/api/?q=$encodedQuery&limit=$limit&bbox=-3.25,4.7,1.25,11.2"
@@ -111,6 +116,10 @@ object PhotonLocationService {
                         )
                     )
                 } catch (_: Exception) {}
+            }
+
+            if (results.isNotEmpty()) {
+                RedisManager.setPhotonCache(cleanQuery, results)
             }
 
             return results

@@ -14,11 +14,11 @@ object GhanaRegionDetector {
     private val regions = listOf(
         RegionBoundary(
             name = "Greater Accra",
-            minLat = 5.50, maxLat = 6.05, minLng = -0.55, maxLng = 0.65,
+            minLat = 5.50, maxLat = 6.05, minLng = -0.41, maxLng = 0.65,
             polygon = listOf(
-                5.50 to -0.50, 5.75 to -0.55, 6.05 to -0.10,
+                5.50 to -0.41, 5.75 to -0.41, 6.05 to -0.10,
                 6.00 to 0.40, 5.80 to 0.65, 5.70 to 0.60,
-                5.52 to 0.00, 5.50 to -0.50
+                5.52 to 0.00, 5.50 to -0.41
             )
         ),
         RegionBoundary(
@@ -41,10 +41,10 @@ object GhanaRegionDetector {
         ),
         RegionBoundary(
             name = "Central Region",
-            minLat = 5.00, maxLat = 6.10, minLng = -2.25, maxLng = -0.45,
+            minLat = 5.00, maxLat = 6.10, minLng = -2.25, maxLng = -0.40,
             polygon = listOf(
                 5.05 to -1.30, 5.25 to -2.25, 6.05 to -2.10,
-                6.10 to -0.90, 5.50 to -0.45, 5.05 to -1.30
+                6.10 to -0.90, 5.50 to -0.40, 5.05 to -1.30
             )
         ),
         RegionBoundary(

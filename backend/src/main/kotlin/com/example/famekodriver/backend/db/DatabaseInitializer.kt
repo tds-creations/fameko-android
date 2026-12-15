@@ -415,7 +415,8 @@ object DatabaseInitializer {
             "CREATE TABLE IF NOT EXISTS popular_destinations (id SERIAL PRIMARY KEY, name TEXT NOT NULL, normalized_name TEXT NOT NULL, display_address TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, region TEXT DEFAULT 'Greater Accra', district TEXT, locality TEXT, category TEXT DEFAULT 'GENERAL', source TEXT DEFAULT 'USER_CONFIRMED', source_place_id TEXT, osm_type TEXT, osm_id BIGINT, search_count INTEGER DEFAULT 1, selection_count INTEGER DEFAULT 1, successful_trip_count INTEGER DEFAULT 0, confidence_score DOUBLE PRECISION DEFAULT 1.0, is_verified BOOLEAN DEFAULT FALSE, last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_norm ON popular_destinations(normalized_name);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_coords ON popular_destinations(latitude, longitude);",
-            "CREATE INDEX IF NOT EXISTS idx_popular_destinations_osm ON popular_destinations(osm_type, osm_id);"
+            "CREATE INDEX IF NOT EXISTS idx_popular_destinations_osm ON popular_destinations(osm_type, osm_id);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_popular_destinations_unique ON popular_destinations(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 

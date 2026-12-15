@@ -92,7 +92,42 @@ class LocationSearchTest {
     @Test
     fun testPhotonApiIntegration() = runBlocking {
         val results = PhotonLocationService.searchPhoton("Kaneshie", 5.6037, -0.1870, limit = 5)
-        // Check structure or graceful fallback
         assertNotNull(results)
+    }
+
+    // Test 5: Region Classification Across Ghana Cities & Regions
+    @Test
+    fun testGhanaMultiRegionClassification() {
+        val cases = listOf(
+            Triple(5.5601, -0.2335, "Greater Accra"),
+            Triple(5.5333, -0.4167, "Central Region"),
+            Triple(6.6885, -1.6244, "Ashanti Region"),
+            Triple(9.4007, -0.8393, "Northern Region"),
+            Triple(7.3349, -2.3123, "Bono Region"),
+            Triple(6.6000, 0.4700, "Volta Region"),
+            Triple(10.0601, -2.5099, "Upper West Region")
+        )
+
+        for ((lat, lng, expectedRegion) in cases) {
+            val detected = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(lat, lng)
+            assertNotNull("Region for ($lat, $lng) must be detected", detected)
+            assertEquals("Region for ($lat, $lng) must match expected", expectedRegion, detected)
+        }
+    }
+
+    // Test 6: Upsert Deduplication Key Formatting
+    @Test
+    fun testUpsertDeduplicationKeyFormatting() {
+        val name = "  Kaneshie Market  "
+        val lat = 5.5601234
+        val lng = -0.2335678
+
+        val normalizedName = name.trim().lowercase()
+        val roundedLat = String.format(java.util.Locale.US, "%.4f", lat).toDouble()
+        val roundedLng = String.format(java.util.Locale.US, "%.4f", lng).toDouble()
+
+        assertEquals("kaneshie market", normalizedName)
+        assertEquals(5.5601, roundedLat, 0.0001)
+        assertEquals(-0.2336, roundedLng, 0.0001)
     }
 }

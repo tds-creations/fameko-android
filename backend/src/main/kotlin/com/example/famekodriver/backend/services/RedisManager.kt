@@ -290,6 +290,30 @@ object RedisManager {
         }
     }
 
+    fun getPhotonCache(query: String): List<Map<String, Any?>>? {
+        val key = "fameko:photon_cache:${query.trim().lowercase()}"
+        return try {
+            pool.resource.use { jedis ->
+                val json = jedis.get(key)
+                if (json.isNullOrBlank()) return null
+                val type = object : com.google.gson.reflect.TypeToken<List<Map<String, Any?>>>() {}.type
+                com.google.gson.Gson().fromJson(json, type)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun setPhotonCache(query: String, results: List<Map<String, Any?>>, ttlSeconds: Int = 3600) {
+        if (results.isEmpty()) return
+        val key = "fameko:photon_cache:${query.trim().lowercase()}"
+        try {
+            pool.resource.use { jedis ->
+                jedis.setex(key, ttlSeconds.toLong(), com.google.gson.Gson().toJson(results))
+            }
+        } catch (_: Throwable) {}
+    }
+
     /**
      * Get nearby driver IDs using Redis Geospatial search
      */
