@@ -6228,10 +6228,13 @@ object DatabaseRepository {
         }
 
         var isCompleted = false
+        var authDropoffLat = 0.0
+        var authDropoffLng = 0.0
+
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
                 val sqlCheck = """
-                    SELECT d.status FROM deliveries d 
+                    SELECT d.status, d.drop_off_lat, d.drop_off_lng FROM deliveries d 
                     WHERE (d.order_id = ? OR d.id = ?) AND d.driver_id = ? AND d.status IN ('COMPLETED', 'DELIVERED')
                 """.trimIndent()
                 val stmt = conn.prepareStatement(sqlCheck)
@@ -6241,6 +6244,8 @@ object DatabaseRepository {
                 val rs = stmt.executeQuery()
                 if (rs.next()) {
                     isCompleted = true
+                    authDropoffLat = rs.getDouble("drop_off_lat")
+                    authDropoffLng = rs.getDouble("drop_off_lng")
                 }
             }
         } catch (e: Exception) {
@@ -6249,6 +6254,13 @@ object DatabaseRepository {
 
         if (!isCompleted) {
             return Pair(false, "Suggestions can only be submitted for completed trips")
+        }
+
+        if (authDropoffLat != 0.0 && authDropoffLng != 0.0) {
+            val distMeters = calculateDistanceMeters(latitude, longitude, authDropoffLat, authDropoffLng)
+            if (distMeters > 500.0) {
+                return Pair(false, "Submitted location is too far from the trip drop-off point (maximum 500m allowed)")
+            }
         }
 
         val normalizedName = cleanName.lowercase()
@@ -6295,6 +6307,16 @@ object DatabaseRepository {
         }
     }
 
+    private fun calculateDistanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+        return 6371000.0 * c
+    }
+
     fun getPendingDriverSuggestions(limit: Int = 50): List<Map<String, Any?>> {
         val list = mutableListOf<Map<String, Any?>>()
         try {
@@ -6338,35 +6360,97 @@ object DatabaseRepository {
         return list
     }
 
-    fun reviewDriverSuggestion(featureId: Int, isApproved: Boolean, rejectionReason: String? = null, name: String? = null, category: String? = null): Boolean {
+    fun reviewDriverSuggestion(
+        adminId: Int = 0,
+        adminUsername: String? = null,
+        featureId: Int,
+        isApproved: Boolean,
+        rejectionReason: String? = null,
+        name: String? = null,
+        category: String? = null
+    ): Boolean {
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
-                val newStatus = if (isApproved) "ADMIN_APPROVED" else "REJECTED"
-                val isActive = isApproved
+                conn.autoCommit = false
+                try {
+                    var prevStatus = "NEEDS_REVIEW"
+                    var prevName = ""
+                    var prevCategory = ""
 
-                val sql = """
-                    UPDATE ghana_map_features 
-                    SET verification_status = ?, 
-                        is_active = ?, 
-                        rejection_reason = ?, 
-                        name = COALESCE(?, name),
-                        normalized_name = CASE WHEN ? IS NOT NULL THEN LOWER(?) ELSE normalized_name END,
-                        category = COALESCE(?, category),
-                        updated_at = CURRENT_TIMESTAMP, 
-                        last_verified_at = CURRENT_TIMESTAMP 
-                    WHERE id = ?
-                """.trimIndent()
+                    val sqlSelect = "SELECT verification_status, name, category FROM ghana_map_features WHERE id = ? FOR UPDATE"
+                    val stmtSelect = conn.prepareStatement(sqlSelect)
+                    stmtSelect.setInt(1, featureId)
+                    val rs = stmtSelect.executeQuery()
+                    if (rs.next()) {
+                        prevStatus = rs.getString("verification_status") ?: "NEEDS_REVIEW"
+                        prevName = rs.getString("name") ?: ""
+                        prevCategory = rs.getString("category") ?: ""
+                    } else {
+                        conn.rollback()
+                        return false
+                    }
 
-                val stmt = conn.prepareStatement(sql)
-                stmt.setString(1, newStatus)
-                stmt.setBoolean(2, isActive)
-                stmt.setString(3, rejectionReason)
-                stmt.setString(4, name)
-                stmt.setString(5, name)
-                stmt.setString(6, name)
-                stmt.setString(7, category?.uppercase())
-                stmt.setInt(8, featureId)
-                return stmt.executeUpdate() > 0
+                    val newStatus = if (isApproved) "ADMIN_APPROVED" else "REJECTED"
+                    val isActive = isApproved
+                    val actionStr = if (name != null || category != null) "UPDATE" else if (isApproved) "APPROVE" else "REJECT"
+
+                    val sqlUpdate = """
+                        UPDATE ghana_map_features 
+                        SET verification_status = ?, 
+                            is_active = ?, 
+                            rejection_reason = ?, 
+                            name = COALESCE(?, name),
+                            normalized_name = CASE WHEN ? IS NOT NULL THEN LOWER(?) ELSE normalized_name END,
+                            category = COALESCE(?, category),
+                            updated_at = CURRENT_TIMESTAMP, 
+                            last_verified_at = CURRENT_TIMESTAMP 
+                        WHERE id = ?
+                    """.trimIndent()
+
+                    val stmtUpdate = conn.prepareStatement(sqlUpdate)
+                    stmtUpdate.setString(1, newStatus)
+                    stmtUpdate.setBoolean(2, isActive)
+                    stmtUpdate.setString(3, rejectionReason)
+                    stmtUpdate.setString(4, name)
+                    stmtUpdate.setString(5, name)
+                    stmtUpdate.setString(6, name)
+                    stmtUpdate.setString(7, category?.uppercase())
+                    stmtUpdate.setInt(8, featureId)
+                    val updated = stmtUpdate.executeUpdate()
+
+                    if (updated > 0) {
+                        val sqlAudit = """
+                            INSERT INTO map_feature_audit_logs 
+                            (feature_id, admin_id, admin_username, action, previous_status, new_status, previous_values, new_values, rejection_reason)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """.trimIndent()
+
+                        val prevJson = com.google.gson.Gson().toJson(mapOf("name" to prevName, "category" to prevCategory, "status" to prevStatus))
+                        val newJson = com.google.gson.Gson().toJson(mapOf("name" to (name ?: prevName), "category" to (category ?: prevCategory), "status" to newStatus))
+
+                        val stmtAudit = conn.prepareStatement(sqlAudit)
+                        stmtAudit.setInt(1, featureId)
+                        stmtAudit.setInt(2, adminId)
+                        stmtAudit.setString(3, adminUsername ?: "Admin")
+                        stmtAudit.setString(4, actionStr)
+                        stmtAudit.setString(5, prevStatus)
+                        stmtAudit.setString(6, newStatus)
+                        stmtAudit.setString(7, prevJson)
+                        stmtAudit.setString(8, newJson)
+                        stmtAudit.setString(9, rejectionReason)
+                        stmtAudit.executeUpdate()
+
+                        conn.commit()
+                        return true
+                    } else {
+                        conn.rollback()
+                    }
+                } catch (e: Exception) {
+                    conn.rollback()
+                    println("Error in atomic reviewDriverSuggestion: ${e.message}")
+                } finally {
+                    conn.autoCommit = true
+                }
             }
         } catch (e: Exception) {
             println("Error reviewing driver suggestion: ${e.message}")

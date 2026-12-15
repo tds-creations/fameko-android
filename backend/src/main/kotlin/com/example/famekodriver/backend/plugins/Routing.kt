@@ -932,7 +932,15 @@ fun Application.configureRouting() {
                 val name = p["name"]
                 val category = p["category"]
 
-                val success = DatabaseRepository.reviewDriverSuggestion(id, isApproved, rejectionReason, name, category)
+                val success = DatabaseRepository.reviewDriverSuggestion(
+                    adminId = 1,
+                    adminUsername = principal.username,
+                    featureId = id,
+                    isApproved = isApproved,
+                    rejectionReason = rejectionReason,
+                    name = name,
+                    category = category
+                )
                 call.respond(mapOf("success" to success))
             }
 

@@ -503,7 +503,7 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.updateDeliveryStatus(delivery.id, nextStatus).onSuccess {
                 Log.d("TripStatus", "Status update SUCCESS for ${delivery.id}")
-                if (nextStatus == DeliveryStatus.DELIVERED) {
+                if (nextStatus == DeliveryStatus.DELIVERED || nextStatus == DeliveryStatus.COMPLETED) {
                     voiceNavManager.announceArrival()
                     finalFare = delivery.estimatedEarnings
                     isFinalTripRental = delivery.serviceType == ServiceType.RENTAL

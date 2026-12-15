@@ -80,5 +80,6 @@ enum class DeliveryStatus {
     ARRIVED,
     IN_TRANSIT,
     DELIVERED,
+    COMPLETED,
     CANCELLED
 }
