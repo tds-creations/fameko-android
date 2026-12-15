@@ -15,7 +15,7 @@ object PhotonLocationService {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) return emptyList()
 
-        val cached = RedisManager.getPhotonCache(cleanQuery)
+        val cached = RedisManager.getPhotonCache(cleanQuery, biasLat, biasLng, limit)
         if (!cached.isNullOrEmpty()) {
             return cached
         }
@@ -119,7 +119,7 @@ object PhotonLocationService {
             }
 
             if (results.isNotEmpty()) {
-                RedisManager.setPhotonCache(cleanQuery, results)
+                RedisManager.setPhotonCache(cleanQuery, results, biasLat, biasLng, limit)
             }
 
             return results

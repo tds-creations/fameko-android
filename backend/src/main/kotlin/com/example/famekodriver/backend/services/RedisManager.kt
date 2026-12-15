@@ -290,8 +290,10 @@ object RedisManager {
         }
     }
 
-    fun getPhotonCache(query: String): List<Map<String, Any?>>? {
-        val key = "fameko:photon_cache:${query.trim().lowercase()}"
+    fun getPhotonCache(query: String, biasLat: Double? = null, biasLng: Double? = null, limit: Int = 15): List<Map<String, Any?>>? {
+        val latStr = biasLat?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "none"
+        val lngStr = biasLng?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "none"
+        val key = "fameko:photon_cache:${query.trim().lowercase()}_${latStr}_${lngStr}_$limit"
         return try {
             pool.resource.use { jedis ->
                 val json = jedis.get(key)
@@ -304,9 +306,11 @@ object RedisManager {
         }
     }
 
-    fun setPhotonCache(query: String, results: List<Map<String, Any?>>, ttlSeconds: Int = 3600) {
+    fun setPhotonCache(query: String, results: List<Map<String, Any?>>, biasLat: Double? = null, biasLng: Double? = null, limit: Int = 15, ttlSeconds: Int = 3600) {
         if (results.isEmpty()) return
-        val key = "fameko:photon_cache:${query.trim().lowercase()}"
+        val latStr = biasLat?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "none"
+        val lngStr = biasLng?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "none"
+        val key = "fameko:photon_cache:${query.trim().lowercase()}_${latStr}_${lngStr}_$limit"
         try {
             pool.resource.use { jedis ->
                 jedis.setex(key, ttlSeconds.toLong(), com.google.gson.Gson().toJson(results))
