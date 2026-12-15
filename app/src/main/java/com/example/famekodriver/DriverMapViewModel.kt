@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -103,6 +104,63 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
     private var lastRouteCalcLatLng: LatLng? = null
     private var lastAcceptanceTime = 0L
 
+
+    var showLocationNamingSheet by mutableStateOf(false)
+    var lastCompletedOrderId by mutableIntStateOf(0)
+    var lastCompletedDropoffLat by mutableDoubleStateOf(0.0)
+    var lastCompletedDropoffLng by mutableDoubleStateOf(0.0)
+    var lastCompletedDropoffAddress by mutableStateOf("")
+
+    var isSubmittingLocationSuggestion by mutableStateOf(false)
+    var locationSuggestionSuccessMessage by mutableStateOf<String?>(null)
+    var locationSuggestionErrorMessage by mutableStateOf<String?>(null)
+
+    fun submitLocationSuggestion(name: String, category: String, description: String? = null) {
+        val driverId = sessionManager.getDriverId()?.removePrefix("DRIVER_")?.toIntOrNull() ?: 0
+        if (driverId == 0 || lastCompletedOrderId == 0) {
+            locationSuggestionErrorMessage = "Missing driver session or completed order reference"
+            return
+        }
+
+        isSubmittingLocationSuggestion = true
+        locationSuggestionErrorMessage = null
+        locationSuggestionSuccessMessage = null
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = com.example.famekodriver.core.network.NetworkClient.famekoApi.submitLocationSuggestion(
+                    driverId = driverId,
+                    orderId = lastCompletedOrderId,
+                    name = name,
+                    category = category,
+                    latitude = lastCompletedDropoffLat,
+                    longitude = lastCompletedDropoffLng,
+                    description = description
+                )
+                withContext(Dispatchers.Main) {
+                    isSubmittingLocationSuggestion = false
+                    val isOk = (response["success"] as? Boolean) == true
+                    if (isOk) {
+                        locationSuggestionSuccessMessage = response["message"]?.toString() ?: "Location submitted for review. Thank you for contributing!"
+                    } else {
+                        locationSuggestionErrorMessage = response["message"]?.toString() ?: "Could not save location."
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    isSubmittingLocationSuggestion = false
+                    locationSuggestionErrorMessage = "Network error. Please try again."
+                }
+            }
+        }
+    }
+
+    fun dismissLocationNamingSheet() {
+        showLocationNamingSheet = false
+        locationSuggestionSuccessMessage = null
+        locationSuggestionErrorMessage = null
+    }
+
     init {
         fetchDriverStatus()
         startWebSocket()
@@ -117,8 +175,6 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
             repository.getDriverStatus(driverId, userRole).onSuccess { resp ->
                 isDailyFeePaid = resp.isDailyFeePaid
                 dailyFeeAmount = resp.dailyFeeAmount
-                vehicleCategory = resp.vehicleCategory
-                dailyFeeExpiryTime = resp.dailyFeeExpiryTime
                 
                 // Sync online status with backend
                 if (isOnline != resp.isOnline) {
@@ -456,6 +512,11 @@ class DriverMapViewModel(application: Application) : AndroidViewModel(applicatio
                     } else {
                         delivery.estimatedEarnings
                     }
+                    lastCompletedOrderId = delivery.orderId
+                    lastCompletedDropoffLat = delivery.dropOffLat ?: 0.0
+                    lastCompletedDropoffLng = delivery.dropOffLng ?: 0.0
+                    lastCompletedDropoffAddress = delivery.dropOffLocation
+                    showLocationNamingSheet = true
                     showTripSummary = true
                     currentDelivery = null
                     navigationPath = emptyList()

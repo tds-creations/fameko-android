@@ -35,6 +35,17 @@ interface FamekoApiService {
         @Query("is_trip_completed") isTripCompleted: Boolean = false
     ): Map<String, Any>
 
+    @POST("api/location/suggestions")
+    suspend fun submitLocationSuggestion(
+        @Query("driver_id") driverId: Int,
+        @Query("order_id") orderId: Int,
+        @Query("name") name: String,
+        @Query("category") category: String,
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("description") description: String? = null
+    ): Map<String, Any>
+
     @POST("route/calculate")
     suspend fun calculateRoute(
         @Body request: RouteRequest

@@ -423,7 +423,10 @@ object DatabaseInitializer {
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_cat ON ghana_map_features(category, subcategory);",
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_coords ON ghana_map_features(latitude, longitude);",
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_region ON ghana_map_features(region);",
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ghana_map_features_unique ON ghana_map_features(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));"
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ghana_map_features_unique ON ghana_map_features(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));",
+            "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS submitting_driver_id INTEGER;",
+            "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS rejection_reason TEXT;",
+            "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS order_id INTEGER;"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 

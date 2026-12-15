@@ -818,6 +818,18 @@ fun MapScreen(
             }
 
             // Bottom Sheets
+            if (viewModel.showLocationNamingSheet) {
+                com.example.famekodriver.ui.components.PostTripLocationNamingSheet(
+                    dropoffAddress = viewModel.lastCompletedDropoffAddress,
+                    isLoading = viewModel.isSubmittingLocationSuggestion,
+                    successMessage = viewModel.locationSuggestionSuccessMessage,
+                    errorMessage = viewModel.locationSuggestionErrorMessage,
+                    onSubmit = { name, cat -> viewModel.submitLocationSuggestion(name, cat) },
+                    onSkip = { viewModel.dismissLocationNamingSheet() },
+                    onDismiss = { viewModel.dismissLocationNamingSheet() }
+                )
+            }
+
             viewModel.currentDelivery?.let { delivery ->
                 DeliveryControlSheet(
                     delivery = delivery,

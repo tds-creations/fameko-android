@@ -190,6 +190,16 @@ fun Application.configureRouting() {
                     )))
                 }
 
+                get("/location-verification") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
+                    val pendingSuggestions = DatabaseRepository.getPendingDriverSuggestions(50)
+                    call.respond(ThymeleafContent("admin_map_features", mapOf(
+                        "pendingSuggestions" to pendingSuggestions,
+                        "activePage" to "location_verification",
+                        "admin" to principal
+                    )))
+                }
+
                 get("/drivers") {
                     val principal = call.principal<AdminPrincipal>()!!
                     val statusFilter = call.parameters["status"]
@@ -900,6 +910,29 @@ fun Application.configureRouting() {
                 val p = call.receiveParameters()
                 val status = p["status"] ?: "VERIFIED"
                 val success = DatabaseRepository.updateMapFeatureStatus(id, status)
+                call.respond(mapOf("success" to success))
+            }
+
+            get("/map-features/pending") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+                val pending = DatabaseRepository.getPendingDriverSuggestions(limit)
+                call.respond(pending)
+            }
+
+            post("/map-features/review/{id}") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val p = call.receiveParameters()
+                val action = p["action"] ?: "APPROVE"
+                val isApproved = action.equals("APPROVE", ignoreCase = true)
+                val rejectionReason = p["rejection_reason"] ?: p["reason"]
+                val name = p["name"]
+                val category = p["category"]
+
+                val success = DatabaseRepository.reviewDriverSuggestion(id, isApproved, rejectionReason, name, category)
                 call.respond(mapOf("success" to success))
             }
 
@@ -2364,6 +2397,28 @@ fun Application.configureRouting() {
 
                 val featureCollection = DatabaseRepository.getMapFeaturesInBoundingBox(minLat, minLng, maxLat, maxLng, category, limit)
                 call.respond(featureCollection)
+            }
+
+            post("/suggestions") {
+                val p = call.receiveParameters()
+                val driverId = p["driver_id"]?.toIntOrNull()
+                    ?: p["driverId"]?.toIntOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Driver ID required"))
+                val orderId = p["order_id"]?.toIntOrNull()
+                    ?: p["orderId"]?.toIntOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to "Completed Order ID required"))
+                val name = p["name"] ?: ""
+                val category = p["category"] ?: "GENERAL"
+                val lat = p["latitude"]?.toDoubleOrNull() ?: p["lat"]?.toDoubleOrNull() ?: 0.0
+                val lng = p["longitude"]?.toDoubleOrNull() ?: p["lng"]?.toDoubleOrNull() ?: p["lon"]?.toDoubleOrNull() ?: 0.0
+                val description = p["description"]
+
+                val result = DatabaseRepository.submitDriverLocationSuggestion(driverId, orderId, name, category, lat, lng, description)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "message" to result.second))
+                }
             }
         }
         }

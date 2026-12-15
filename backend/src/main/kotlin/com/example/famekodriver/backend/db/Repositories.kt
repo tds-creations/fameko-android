@@ -6209,6 +6209,170 @@ object DatabaseRepository {
         }
         return false
     }
+
+    fun submitDriverLocationSuggestion(
+        driverId: Int,
+        orderId: Int,
+        name: String,
+        category: String,
+        latitude: Double,
+        longitude: Double,
+        description: String? = null
+    ): Pair<Boolean, String> {
+        val cleanName = name.trim()
+        if (cleanName.length < 2) return Pair(false, "Please enter a valid location name")
+        if (latitude == 0.0 && longitude == 0.0) return Pair(false, "Invalid coordinates")
+
+        if (longitude < -3.3 || longitude > 1.3 || latitude < 4.5 || latitude > 11.5) {
+            return Pair(false, "Location must be within Ghana boundaries")
+        }
+
+        var isCompleted = false
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlCheck = """
+                    SELECT d.status FROM deliveries d 
+                    WHERE (d.order_id = ? OR d.id = ?) AND d.driver_id = ? AND d.status IN ('COMPLETED', 'DELIVERED')
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sqlCheck)
+                stmt.setInt(1, orderId)
+                stmt.setInt(2, orderId)
+                stmt.setInt(3, driverId)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    isCompleted = true
+                }
+            }
+        } catch (e: Exception) {
+            println("Error checking order status for suggestion: ${e.message}")
+        }
+
+        if (!isCompleted) {
+            return Pair(false, "Suggestions can only be submitted for completed trips")
+        }
+
+        val normalizedName = cleanName.lowercase()
+        val region = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(latitude, longitude) ?: "Greater Accra"
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlDup = "SELECT id FROM ghana_map_features WHERE order_id = ? AND submitting_driver_id = ?"
+                val stmtDup = conn.prepareStatement(sqlDup)
+                stmtDup.setInt(1, orderId)
+                stmtDup.setInt(2, driverId)
+                if (stmtDup.executeQuery().next()) {
+                    return Pair(false, "A location suggestion has already been submitted for this trip")
+                }
+            }
+        } catch (_: Exception) {}
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlInsert = """
+                    INSERT INTO ghana_map_features 
+                    (name, normalized_name, description, category, subcategory, latitude, longitude, region, source, submitting_driver_id, order_id, verification_status, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DRIVER_SUGGESTION', ?, ?, 'NEEDS_REVIEW', FALSE)
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sqlInsert)
+                stmt.setString(1, cleanName)
+                stmt.setString(2, normalizedName)
+                stmt.setString(3, description ?: "Submitted by Driver $driverId")
+                stmt.setString(4, category.uppercase())
+                stmt.setString(5, category.uppercase())
+                stmt.setDouble(6, latitude)
+                stmt.setDouble(7, longitude)
+                stmt.setString(8, region)
+                stmt.setInt(9, driverId)
+                stmt.setInt(10, orderId)
+                stmt.executeUpdate()
+
+                return Pair(true, "Location submitted for review. Thank you for contributing!")
+            }
+        } catch (e: Exception) {
+            println("Error inserting location suggestion: ${e.message}")
+            return Pair(false, "Database error recording suggestion")
+        }
+    }
+
+    fun getPendingDriverSuggestions(limit: Int = 50): List<Map<String, Any?>> {
+        val list = mutableListOf<Map<String, Any?>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT g.id, g.name, g.category, g.subcategory, g.latitude, g.longitude, g.region, g.description, g.submitting_driver_id, g.order_id, g.verification_status, g.created_at,
+                           COALESCE(drv.full_name, 'Driver') as driver_name, COALESCE(drv.phone, '') as driver_phone
+                    FROM ghana_map_features g
+                    LEFT JOIN drivers drv ON g.submitting_driver_id = drv.id
+                    WHERE g.verification_status = 'NEEDS_REVIEW' OR g.source = 'DRIVER_SUGGESTION'
+                    ORDER BY g.id DESC LIMIT ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, limit)
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    list.add(
+                        mapOf(
+                            "id" to rs.getInt("id"),
+                            "name" to rs.getString("name"),
+                            "category" to rs.getString("category"),
+                            "subcategory" to rs.getString("subcategory"),
+                            "latitude" to rs.getDouble("latitude"),
+                            "longitude" to rs.getDouble("longitude"),
+                            "region" to rs.getString("region"),
+                            "description" to rs.getString("description"),
+                            "driverId" to rs.getInt("submitting_driver_id"),
+                            "driverName" to rs.getString("driver_name"),
+                            "driverPhone" to rs.getString("driver_phone"),
+                            "orderId" to rs.getInt("order_id"),
+                            "verificationStatus" to rs.getString("verification_status"),
+                            "createdAt" to rs.getTimestamp("created_at")?.toString()
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getPendingDriverSuggestions: ${e.message}")
+        }
+        return list
+    }
+
+    fun reviewDriverSuggestion(featureId: Int, isApproved: Boolean, rejectionReason: String? = null, name: String? = null, category: String? = null): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val newStatus = if (isApproved) "ADMIN_APPROVED" else "REJECTED"
+                val isActive = isApproved
+
+                val sql = """
+                    UPDATE ghana_map_features 
+                    SET verification_status = ?, 
+                        is_active = ?, 
+                        rejection_reason = ?, 
+                        name = COALESCE(?, name),
+                        normalized_name = CASE WHEN ? IS NOT NULL THEN LOWER(?) ELSE normalized_name END,
+                        category = COALESCE(?, category),
+                        updated_at = CURRENT_TIMESTAMP, 
+                        last_verified_at = CURRENT_TIMESTAMP 
+                    WHERE id = ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, newStatus)
+                stmt.setBoolean(2, isActive)
+                stmt.setString(3, rejectionReason)
+                stmt.setString(4, name)
+                stmt.setString(5, name)
+                stmt.setString(6, name)
+                stmt.setString(7, category?.uppercase())
+                stmt.setInt(8, featureId)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("Error reviewing driver suggestion: ${e.message}")
+        }
+        return false
+    }
 }
 
 data class RentalParticipants(val customerId: Int, val ownerId: Int, val vehicleName: String)
