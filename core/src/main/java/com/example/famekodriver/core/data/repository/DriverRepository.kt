@@ -1447,7 +1447,18 @@ class DriverRepository private constructor() {
     }
 
     suspend fun getGeocodeSuggestions(query: String, biasLat: Double? = null, biasLng: Double? = null): Result<List<LocationSuggestion>> = withContext(Dispatchers.IO) {
-        // Priority 1: OSM Nominatim (Often more detailed local locations in Ghana)
+        // Priority 1: Fameko Intelligent Location Search (Local DB + Photon API)
+        try {
+            val suggestions = NetworkClient.famekoApi.searchLocations(query, biasLat, biasLng)
+            if (suggestions.isNotEmpty()) {
+                return@withContext Result.success(suggestions)
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e("FamekoRepo", "Fameko Location Search failed, falling back to OSM", e)
+        }
+
+        // Priority 2: OSM Nominatim (Often more detailed local locations in Ghana)
         try {
             // Coordinate biasing for OSM (Viewbox)
             var viewbox: String? = null

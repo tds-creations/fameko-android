@@ -16,6 +16,25 @@ interface FamekoApiService {
         @Query("countrycodes") countryCodes: String = "gh"
     ): List<LocationSuggestion>
 
+    @GET("api/location/search")
+    suspend fun searchLocations(
+        @Query("query") query: String,
+        @Query("lat") lat: Double? = null,
+        @Query("lng") lng: Double? = null,
+        @Query("limit") limit: Int = 15
+    ): List<LocationSuggestion>
+
+    @POST("api/location/confirm-selection")
+    suspend fun confirmLocationSelection(
+        @Query("name") name: String,
+        @Query("display_address") displayAddress: String,
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("osm_type") osmType: String? = null,
+        @Query("osm_id") osmId: Long? = null,
+        @Query("is_trip_completed") isTripCompleted: Boolean = false
+    ): Map<String, Any>
+
     @POST("route/calculate")
     suspend fun calculateRoute(
         @Body request: RouteRequest

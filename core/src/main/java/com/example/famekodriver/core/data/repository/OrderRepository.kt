@@ -16,6 +16,19 @@ class OrderRepository {
             val response = NetworkClient.famekoApi.createOrder(request)
             if (response["success"] == true) {
                 val orderId = (response["orderId"] as? Double)?.toInt() ?: 0
+
+                // Record destination selection into Auto-Learning Database
+                try {
+                    val pName = request.pickupLocation.split(",").firstOrNull() ?: request.pickupLocation
+                    val dName = request.dropOffLocation.split(",").firstOrNull() ?: request.dropOffLocation
+                    if (request.pickupLat != 0.0 && request.pickupLng != 0.0) {
+                        NetworkClient.famekoApi.confirmLocationSelection(pName, request.pickupLocation, request.pickupLat, request.pickupLng)
+                    }
+                    if (request.dropOffLat != 0.0 && request.dropOffLng != 0.0) {
+                        NetworkClient.famekoApi.confirmLocationSelection(dName, request.dropOffLocation, request.dropOffLat, request.dropOffLng)
+                    }
+                } catch (_: Exception) {}
+
                 Result.success(orderId)
             } else {
                 Result.failure(Exception(response["message"]?.toString() ?: "Failed to create order"))
@@ -23,6 +36,23 @@ class OrderRepository {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun confirmLocationSelection(suggestion: LocationSuggestion, isTripCompleted: Boolean = false) = withContext(Dispatchers.IO) {
+        try {
+            val lat = suggestion.latitude.toDoubleOrNull() ?: 0.0
+            val lng = suggestion.longitude.toDoubleOrNull() ?: 0.0
+            val name = suggestion.name ?: suggestion.displayName.split(",").firstOrNull() ?: ""
+            if (name.isNotBlank() && lat != 0.0 && lng != 0.0) {
+                NetworkClient.famekoApi.confirmLocationSelection(
+                    name = name,
+                    displayAddress = suggestion.displayName,
+                    latitude = lat,
+                    longitude = lng,
+                    isTripCompleted = isTripCompleted
+                )
+            }
+        } catch (_: Exception) {}
     }
 
     suspend fun getOrderStatus(orderId: Int): Result<OrderStatusResponse> = withContext(Dispatchers.IO) {

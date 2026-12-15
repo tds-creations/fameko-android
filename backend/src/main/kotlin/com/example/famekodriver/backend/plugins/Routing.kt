@@ -2303,6 +2303,36 @@ fun Application.configureRouting() {
                 val success = DatabaseRepository.revokeShareTripToken(tokenId, userId)
                 call.respond(mapOf("success" to success))
             }
+
+        route("/api/location") {
+            get("/search") {
+                val query = call.request.queryParameters["query"] ?: call.request.queryParameters["q"] ?: ""
+                val lat = call.request.queryParameters["lat"]?.toDoubleOrNull()
+                val lng = call.request.queryParameters["lng"]?.toDoubleOrNull() ?: call.request.queryParameters["lon"]?.toDoubleOrNull()
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 15
+
+                val suggestions = DatabaseRepository.searchPopularDestinations(query, lat, lng, limit)
+                call.respond(suggestions)
+            }
+
+            post("/confirm-selection") {
+                try {
+                    val p = call.receiveParameters()
+                    val name = p["name"] ?: p["display_name"] ?: ""
+                    val displayAddress = p["display_address"] ?: p["display_name"] ?: name
+                    val lat = p["latitude"]?.toDoubleOrNull() ?: p["lat"]?.toDoubleOrNull() ?: 0.0
+                    val lng = p["longitude"]?.toDoubleOrNull() ?: p["lng"]?.toDoubleOrNull() ?: p["lon"]?.toDoubleOrNull() ?: 0.0
+                    val osmType = p["osm_type"]
+                    val osmId = p["osm_id"]?.toLongOrNull()
+                    val isTripCompleted = p["is_trip_completed"]?.toBoolean() ?: false
+
+                    DatabaseRepository.recordDestinationSelection(name, displayAddress, lat, lng, osmType, osmId, isTripCompleted)
+                    call.respond(mapOf("success" to true))
+                } catch (e: Exception) {
+                    call.respond(mapOf("success" to false, "error" to e.localizedMessage))
+                }
+            }
+        }
         }
 
         get("/track/{token}") {

@@ -411,7 +411,11 @@ object DatabaseInitializer {
             "CREATE TABLE IF NOT EXISTS admin_notifications (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'CROSS_REGION_ENTRY', latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, location_description TEXT, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications(is_read);",
             "CREATE TABLE IF NOT EXISTS active_cross_region_drivers (driver_id INTEGER PRIMARY KEY, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, is_stale BOOLEAN DEFAULT FALSE, entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_location_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
-            "CREATE INDEX IF NOT EXISTS idx_active_cross_region_drivers_region ON active_cross_region_drivers(current_region);"
+            "CREATE INDEX IF NOT EXISTS idx_active_cross_region_drivers_region ON active_cross_region_drivers(current_region);",
+            "CREATE TABLE IF NOT EXISTS popular_destinations (id SERIAL PRIMARY KEY, name TEXT NOT NULL, normalized_name TEXT NOT NULL, display_address TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, region TEXT DEFAULT 'Greater Accra', district TEXT, locality TEXT, category TEXT DEFAULT 'GENERAL', source TEXT DEFAULT 'USER_CONFIRMED', source_place_id TEXT, osm_type TEXT, osm_id BIGINT, search_count INTEGER DEFAULT 1, selection_count INTEGER DEFAULT 1, successful_trip_count INTEGER DEFAULT 0, confidence_score DOUBLE PRECISION DEFAULT 1.0, is_verified BOOLEAN DEFAULT FALSE, last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_popular_destinations_norm ON popular_destinations(normalized_name);",
+            "CREATE INDEX IF NOT EXISTS idx_popular_destinations_coords ON popular_destinations(latitude, longitude);",
+            "CREATE INDEX IF NOT EXISTS idx_popular_destinations_osm ON popular_destinations(osm_type, osm_id);"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 

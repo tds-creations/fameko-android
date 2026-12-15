@@ -5850,6 +5850,155 @@ object DatabaseRepository {
             println("Error renewing active rental licence TTLs: ${e.message}")
         }
     }
+
+    suspend fun searchPopularDestinations(
+        query: String,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+        limit: Int = 15
+    ): List<Map<String, Any?>> {
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return emptyList()
+
+        val normalizedQuery = cleanQuery.lowercase()
+        val localResults = mutableListOf<Map<String, Any?>>()
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT name, normalized_name, display_address, latitude, longitude, region, district, locality, category, source, osm_type, osm_id, is_verified, selection_count, successful_trip_count
+                    FROM popular_destinations 
+                    WHERE normalized_name ILIKE ? OR display_address ILIKE ?
+                    ORDER BY 
+                        CASE 
+                            WHEN LOWER(name) = ? THEN 1
+                            WHEN LOWER(name) LIKE ? THEN 2
+                            ELSE 3
+                        END ASC,
+                        (selection_count + successful_trip_count * 2) DESC,
+                        id DESC
+                    LIMIT ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, "%$normalizedQuery%")
+                stmt.setString(2, "%$normalizedQuery%")
+                stmt.setString(3, normalizedQuery)
+                stmt.setString(4, "$normalizedQuery%")
+                stmt.setInt(5, limit)
+
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    val lat = rs.getDouble("latitude")
+                    val lng = rs.getDouble("longitude")
+                    val nameStr = rs.getString("name")
+                    val displayAddr = rs.getString("display_address")
+
+                    localResults.add(
+                        mapOf(
+                            "name" to nameStr,
+                            "display_name" to displayAddr,
+                            "lat" to lat.toString(),
+                            "lon" to lng.toString(),
+                            "latitude" to lat,
+                            "longitude" to lng,
+                            "region" to rs.getString("region"),
+                            "district" to rs.getString("district"),
+                            "locality" to rs.getString("locality"),
+                            "category" to rs.getString("category"),
+                            "source" to (rs.getString("source") ?: "FAMEKO_DB"),
+                            "osm_type" to rs.getString("osm_type"),
+                            "osm_id" to rs.getLong("osm_id"),
+                            "is_verified" to rs.getBoolean("is_verified"),
+                            "type" to "address"
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Search Popular Destinations Error: ${e.message}")
+        }
+
+        if (localResults.size >= limit || localResults.size >= 5) {
+            return localResults
+        }
+
+        val photonResults = com.example.famekodriver.backend.services.PhotonLocationService.searchPhoton(
+            query = cleanQuery,
+            biasLat = biasLat,
+            biasLng = biasLng,
+            limit = limit
+        )
+
+        val combined = localResults.toMutableList()
+
+        for (p in photonResults) {
+            val pLat = (p["latitude"] as? Double) ?: (p["lat"]?.toString()?.toDoubleOrNull()) ?: continue
+            val pLng = (p["longitude"] as? Double) ?: (p["lon"]?.toString()?.toDoubleOrNull()) ?: continue
+            val pName = (p["name"]?.toString() ?: "").lowercase()
+
+            val isDuplicate = combined.any { c ->
+                val cLat = (c["latitude"] as? Double) ?: (c["lat"]?.toString()?.toDoubleOrNull()) ?: 0.0
+                val cLng = (c["longitude"] as? Double) ?: (c["lon"]?.toString()?.toDoubleOrNull()) ?: 0.0
+                val cName = (c["name"]?.toString() ?: "").lowercase()
+
+                val latDiff = Math.abs(cLat - pLat)
+                val lngDiff = Math.abs(cLng - pLng)
+
+                (latDiff < 0.001 && lngDiff < 0.001) || (cName == pName && latDiff < 0.005 && lngDiff < 0.005)
+            }
+
+            if (!isDuplicate) {
+                combined.add(p)
+            }
+        }
+
+        return combined.take(limit)
+    }
+
+    fun recordDestinationSelection(
+        name: String,
+        displayAddress: String,
+        latitude: Double,
+        longitude: Double,
+        osmType: String? = null,
+        osmId: Long? = null,
+        isTripCompleted: Boolean = false
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank() || latitude == 0.0 && longitude == 0.0) return
+        val normalizedName = cleanName.lowercase()
+        val tripIncrement = if (isTripCompleted) 1 else 0
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlUpsert = """
+                    INSERT INTO popular_destinations 
+                    (name, normalized_name, display_address, latitude, longitude, region, category, source, osm_type, osm_id, search_count, selection_count, successful_trip_count, last_used_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'Greater Accra', 'GENERAL', 'USER_CONFIRMED', ?, ?, 1, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    ON CONFLICT (normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4)) DO UPDATE SET
+                        selection_count = popular_destinations.selection_count + 1,
+                        successful_trip_count = popular_destinations.successful_trip_count + EXCLUDED.successful_trip_count,
+                        display_address = EXCLUDED.display_address,
+                        last_used_at = CURRENT_TIMESTAMP,
+                        updated_at = CURRENT_TIMESTAMP
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sqlUpsert)
+                stmt.setString(1, cleanName)
+                stmt.setString(2, normalizedName)
+                stmt.setString(3, displayAddress.ifBlank { cleanName })
+                stmt.setDouble(4, latitude)
+                stmt.setDouble(5, longitude)
+                stmt.setString(6, osmType ?: "N")
+                stmt.setLong(7, osmId ?: 0L)
+                stmt.setInt(8, tripIncrement)
+                stmt.executeUpdate()
+            }
+        } catch (e: Exception) {
+            println("Error in recordDestinationSelection: ${e.message}")
+        }
+    }
 }
 
 data class RentalParticipants(val customerId: Int, val ownerId: Int, val vehicleName: String)
