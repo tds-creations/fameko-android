@@ -5919,6 +5919,76 @@ object DatabaseRepository {
             println("DB Search Popular Destinations Error: ${e.message}")
         }
 
+        // Step A2: Search ghana_map_features
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT name, normalized_name, category, subcategory, latitude, longitude, region, district, locality, geometry_type, coordinates_json, source, verification_status
+                    FROM ghana_map_features 
+                    WHERE is_active = TRUE AND (normalized_name ILIKE ? OR name ILIKE ?)
+                    ORDER BY 
+                        CASE 
+                            WHEN LOWER(name) = ? THEN 1
+                            WHEN LOWER(name) LIKE ? THEN 2
+                            ELSE 3
+                        END ASC,
+                        id DESC
+                    LIMIT ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, "%$normalizedQuery%")
+                stmt.setString(2, "%$normalizedQuery%")
+                stmt.setString(3, normalizedQuery)
+                stmt.setString(4, "$normalizedQuery%")
+                stmt.setInt(5, limit)
+
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    val lat = rs.getDouble("latitude")
+                    val lng = rs.getDouble("longitude")
+                    val nameStr = rs.getString("name")
+                    val reg = rs.getString("region") ?: "Greater Accra"
+                    val loc = rs.getString("locality") ?: rs.getString("district") ?: ""
+
+                    val displayAddr = listOfNotNull(nameStr, loc.takeIf { it.isNotBlank() }, reg, "Ghana").joinToString(", ")
+                    val pName = nameStr.lowercase()
+
+                    val isDuplicate = localResults.any { c ->
+                        val cName = (c["name"]?.toString() ?: "").lowercase()
+                        val cLat = (c["latitude"] as? Double) ?: 0.0
+                        val cLng = (c["longitude"] as? Double) ?: 0.0
+                        (cName == pName && Math.abs(cLat - lat) < 0.005 && Math.abs(cLng - lng) < 0.005)
+                    }
+
+                    if (!isDuplicate) {
+                        localResults.add(
+                            mapOf(
+                                "name" to nameStr,
+                                "display_name" to displayAddr,
+                                "lat" to lat.toString(),
+                                "lon" to lng.toString(),
+                                "latitude" to lat,
+                                "longitude" to lng,
+                                "region" to reg,
+                                "district" to rs.getString("district"),
+                                "locality" to loc,
+                                "category" to rs.getString("category"),
+                                "subcategory" to rs.getString("subcategory"),
+                                "geometry_type" to (rs.getString("geometry_type") ?: "POINT"),
+                                "coordinates_json" to rs.getString("coordinates_json"),
+                                "source" to (rs.getString("source") ?: "OSM_GHANA"),
+                                "is_verified" to (rs.getString("verification_status") == "VERIFIED"),
+                                "type" to "address"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            println("DB Search Ghana Map Features Error: ${e.message}")
+        }
+
         if (localResults.size >= limit || localResults.size >= 5) {
             return localResults
         }
@@ -6003,6 +6073,141 @@ object DatabaseRepository {
         } catch (e: Exception) {
             println("Error in recordDestinationSelection: ${e.message}")
         }
+    }
+
+    fun getMapFeaturesInBoundingBox(
+        minLat: Double, minLng: Double, maxLat: Double, maxLng: Double,
+        category: String? = null, limit: Int = 200
+    ): Map<String, Any?> {
+        val features = mutableListOf<Map<String, Any?>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val categoryFilter = if (!category.isNullOrBlank() && category != "ALL") "AND category = ?" else ""
+                val sql = """
+                    SELECT id, name, category, subcategory, geometry_type, latitude, longitude, coordinates_json, region, district, locality, verification_status, properties_json
+                    FROM ghana_map_features
+                    WHERE is_active = TRUE 
+                      AND latitude BETWEEN ? AND ? 
+                      AND longitude BETWEEN ? AND ?
+                      $categoryFilter
+                    LIMIT ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setDouble(1, minLat)
+                stmt.setDouble(2, maxLat)
+                stmt.setDouble(3, minLng)
+                stmt.setDouble(4, maxLng)
+                var idx = 5
+                if (!category.isNullOrBlank() && category != "ALL") {
+                    stmt.setString(idx++, category)
+                }
+                stmt.setInt(idx, limit)
+
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    val geomType = rs.getString("geometry_type") ?: "POINT"
+                    val lat = rs.getDouble("latitude")
+                    val lng = rs.getDouble("longitude")
+                    val nameStr = rs.getString("name")
+                    val coordsJson = rs.getString("coordinates_json")
+
+                    val geoJsonGeometry = if (geomType == "LINESTRING" && !coordsJson.isNullOrBlank()) {
+                        try {
+                            mapOf("type" to "LineString", "coordinates" to com.google.gson.Gson().fromJson(coordsJson, List::class.java))
+                        } catch (_: Exception) {
+                            mapOf("type" to "Point", "coordinates" to listOf(lng, lat))
+                        }
+                    } else {
+                        mapOf("type" to "Point", "coordinates" to listOf(lng, lat))
+                    }
+
+                    features.add(
+                        mapOf(
+                            "type" to "Feature",
+                            "geometry" to geoJsonGeometry,
+                            "properties" to mapOf(
+                                "id" to rs.getInt("id"),
+                                "name" to nameStr,
+                                "category" to rs.getString("category"),
+                                "subcategory" to rs.getString("subcategory"),
+                                "region" to rs.getString("region"),
+                                "locality" to rs.getString("locality"),
+                                "verification_status" to rs.getString("verification_status")
+                            )
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getMapFeaturesInBoundingBox: ${e.message}")
+        }
+
+        return mapOf(
+            "type" to "FeatureCollection",
+            "features" to features
+        )
+    }
+
+    fun getAllMapFeatures(regionFilter: String? = null, categoryFilter: String? = null, limit: Int = 100): List<Map<String, Any?>> {
+        val list = mutableListOf<Map<String, Any?>>()
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = """
+                    SELECT id, name, category, subcategory, geometry_type, latitude, longitude, region, district, locality, source, verification_status, is_active, created_at
+                    FROM ghana_map_features
+                    WHERE (? IS NULL OR region ILIKE ?) AND (? IS NULL OR category ILIKE ?)
+                    ORDER BY id DESC LIMIT ?
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, regionFilter)
+                stmt.setString(2, if (regionFilter != null) "%$regionFilter%" else null)
+                stmt.setString(3, categoryFilter)
+                stmt.setString(4, if (categoryFilter != null) "%$categoryFilter%" else null)
+                stmt.setInt(5, limit)
+
+                val rs = stmt.executeQuery()
+                while (rs.next()) {
+                    list.add(
+                        mapOf(
+                            "id" to rs.getInt("id"),
+                            "name" to rs.getString("name"),
+                            "category" to rs.getString("category"),
+                            "subcategory" to rs.getString("subcategory"),
+                            "geometryType" to rs.getString("geometry_type"),
+                            "latitude" to rs.getDouble("latitude"),
+                            "longitude" to rs.getDouble("longitude"),
+                            "region" to rs.getString("region"),
+                            "district" to rs.getString("district"),
+                            "locality" to rs.getString("locality"),
+                            "source" to rs.getString("source"),
+                            "verificationStatus" to rs.getString("verification_status"),
+                            "isActive" to rs.getBoolean("is_active"),
+                            "createdAt" to rs.getTimestamp("created_at")?.toString()
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error in getAllMapFeatures: ${e.message}")
+        }
+        return list
+    }
+
+    fun updateMapFeatureStatus(featureId: Int, status: String): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "UPDATE ghana_map_features SET verification_status = ?, updated_at = CURRENT_TIMESTAMP, last_verified_at = CURRENT_TIMESTAMP WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, status.uppercase())
+                stmt.setInt(2, featureId)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("Error in updateMapFeatureStatus: ${e.message}")
+        }
+        return false
     }
 }
 

@@ -91,6 +91,7 @@ object DatabaseInitializer {
                         migrateTables(conn)
                         migrateFleetOwners(conn)
                         seedRideCategories(conn)
+                        seedGhanaMapFeatures(conn)
                         SchemaValidator.checkSchemaIntegrity(conn)
                         println("Database initialization complete.")
                     } finally {
@@ -416,7 +417,13 @@ object DatabaseInitializer {
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_norm ON popular_destinations(normalized_name);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_coords ON popular_destinations(latitude, longitude);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_osm ON popular_destinations(osm_type, osm_id);",
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_popular_destinations_unique ON popular_destinations(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));"
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_popular_destinations_unique ON popular_destinations(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));",
+            "CREATE TABLE IF NOT EXISTS ghana_map_features (id SERIAL PRIMARY KEY, name TEXT NOT NULL, normalized_name TEXT NOT NULL, description TEXT, category TEXT NOT NULL, subcategory TEXT, geometry_type TEXT DEFAULT 'POINT', latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, coordinates_json TEXT, region TEXT DEFAULT 'Greater Accra', district TEXT, locality TEXT, source TEXT DEFAULT 'OSM_GHANA', source_place_id TEXT, osm_type TEXT, osm_id BIGINT, verification_status TEXT DEFAULT 'IMPORTED', is_active BOOLEAN DEFAULT TRUE, properties_json TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+            "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_norm ON ghana_map_features(normalized_name);",
+            "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_cat ON ghana_map_features(category, subcategory);",
+            "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_coords ON ghana_map_features(latitude, longitude);",
+            "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_region ON ghana_map_features(region);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ghana_map_features_unique ON ghana_map_features(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { 
@@ -479,4 +486,85 @@ object DatabaseInitializer {
             println("Seeding error (ride_categories): ${e.message}")
         }
     }
+
+    private fun seedGhanaMapFeatures(conn: Connection) {
+        try {
+            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM ghana_map_features")
+            if (res.next() && res.getInt(1) == 0) {
+                println("Seeding Ghana Map Features...")
+                val features = listOf(
+                    tuple("Korle Bu Teaching Hospital", "HEALTHCARE", "HOSPITAL", 5.5380, -0.2260, "Greater Accra", "Korle Klottey", "Korle Bu", "POINT"),
+                    tuple("Ridge Hospital (Greater Accra Regional)", "HEALTHCARE", "HOSPITAL", 5.5570, -0.1980, "Greater Accra", "Accra Central", "Ridge", "POINT"),
+                    tuple("Komfo Anokye Teaching Hospital (KATH)", "HEALTHCARE", "HOSPITAL", 6.6940, -1.6280, "Ashanti Region", "Kumasi Central", "Bantama", "POINT"),
+                    tuple("Tamale Teaching Hospital", "HEALTHCARE", "HOSPITAL", 9.4007, -0.8393, "Northern Region", "Tamale Metro", "Tamale", "POINT"),
+                    tuple("Cape Coast Teaching Hospital", "HEALTHCARE", "HOSPITAL", 5.1200, -1.2600, "Central Region", "Cape Coast", "Abura", "POINT"),
+                    tuple("Koforidua Regional Hospital", "HEALTHCARE", "HOSPITAL", 6.0941, -0.2591, "Eastern Region", "New Juaben", "Koforidua", "POINT"),
+
+                    tuple("Kotoka International Airport (ACC)", "TRANSPORT", "AIRPORT", 5.6037, -0.1870, "Greater Accra", "Airport City", "Accra", "POINT"),
+                    tuple("Circle Kwame Nkrumah VIP Station", "TRANSPORT", "STATION", 5.5580, -0.2070, "Greater Accra", "Klottey Korle", "Circle", "POINT"),
+                    tuple("Lapaz Main Trotro Station", "TRANSPORT", "STATION", 5.6088, -0.2325, "Greater Accra", "Okaikwei North", "Lapaz", "POINT"),
+                    tuple("Kejetia Market Bus Terminal", "TRANSPORT", "STATION", 6.6900, -1.6230, "Ashanti Region", "Kumasi", "Kejetia", "POINT"),
+                    tuple("Asafo VIP Transport Station", "TRANSPORT", "STATION", 6.6850, -1.6150, "Ashanti Region", "Kumasi", "Asafo", "POINT"),
+
+                    tuple("Accra Mall", "COMMERCIAL", "MALL", 5.6225, -0.1772, "Greater Accra", "Ayawaso West", "Spintex", "POINT"),
+                    tuple("Achimota Retail Centre", "COMMERCIAL", "MALL", 5.6220, -0.2240, "Greater Accra", "Okaikwei North", "Achimota", "POINT"),
+                    tuple("Kumasi City Mall", "COMMERCIAL", "MALL", 6.6710, -1.6090, "Ashanti Region", "Asokwa", "Kumasi", "POINT"),
+                    tuple("Kaneshie Market Complex", "COMMERCIAL", "MARKET", 5.5601, -0.2335, "Greater Accra", "Okaikwei South", "Kaneshie", "POINT"),
+                    tuple("Kejetia Central Market", "COMMERCIAL", "MARKET", 6.6910, -1.6240, "Ashanti Region", "Kumasi", "Kejetia", "POINT"),
+
+                    tuple("University of Ghana (Legon)", "EDUCATION", "UNIVERSITY", 5.6500, -0.1870, "Greater Accra", "Ayawaso West", "Legon", "POINT"),
+                    tuple("Kwame Nkrumah University of Science and Technology (KNUST)", "EDUCATION", "UNIVERSITY", 6.6745, -1.5716, "Ashanti Region", "Oforikrom", "Kumasi", "POINT"),
+                    tuple("University of Cape Coast (UCC)", "EDUCATION", "UNIVERSITY", 5.1055, -1.2828, "Central Region", "Cape Coast", "Cape Coast", "POINT"),
+
+                    tuple("Ghana Police Headquarters", "PUBLIC_SERVICES", "POLICE", 5.5680, -0.1830, "Greater Accra", "Cantonments", "Accra", "POINT"),
+                    tuple("Ghana National Fire Service HQ", "PUBLIC_SERVICES", "FIRE_STATION", 5.5520, -0.1990, "Greater Accra", "Ministries", "Accra", "POINT"),
+
+                    tuple("N1 George W. Bush Highway", "GEOGRAPHIC", "ROAD", 5.6100, -0.2100, "Greater Accra", "Accra", "Lapaz-Mallam", "LINESTRING", "[[ -0.2500, 5.5900 ], [ -0.2325, 5.6088 ], [ -0.1772, 5.6225 ]]"),
+                    tuple("Spintex Road", "GEOGRAPHIC", "ROAD", 5.6300, -0.1300, "Greater Accra", "Ledzokuku", "Spintex", "LINESTRING", "[[ -0.1772, 5.6225 ], [ -0.1300, 5.6300 ], [ -0.0800, 5.6350 ]]")
+                )
+
+                val insertSql = """
+                    INSERT INTO ghana_map_features 
+                    (name, normalized_name, category, subcategory, latitude, longitude, region, district, locality, geometry_type, coordinates_json, source, verification_status, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OSM_GHANA_SEED', 'VERIFIED', TRUE)
+                    ON CONFLICT (normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4)) DO NOTHING
+                """.trimIndent()
+
+                val stmt = conn.prepareStatement(insertSql)
+                for (f in features) {
+                    stmt.setString(1, f.name)
+                    stmt.setString(2, f.name.lowercase().trim())
+                    stmt.setString(3, f.category)
+                    stmt.setString(4, f.subcategory)
+                    stmt.setDouble(5, f.latitude)
+                    stmt.setDouble(6, f.longitude)
+                    stmt.setString(7, f.region)
+                    stmt.setString(8, f.district)
+                    stmt.setString(9, f.locality)
+                    stmt.setString(10, f.geomType)
+                    stmt.setString(11, f.coordsJson)
+                    stmt.executeUpdate()
+                }
+                println("Seeded Ghana Map Features successfully.")
+            }
+        } catch (e: Exception) {
+            println("Error seeding Ghana Map Features: ${e.message}")
+        }
+    }
+
+    private data class FeatureSeedTuple(
+        val name: String,
+        val category: String,
+        val subcategory: String,
+        val latitude: Double,
+        val longitude: Double,
+        val region: String,
+        val district: String,
+        val locality: String,
+        val geomType: String = "POINT",
+        val coordsJson: String? = null
+    )
+
+    private fun tuple(name: String, cat: String, subcat: String, lat: Double, lng: Double, reg: String, dist: String, loc: String, geomType: String = "POINT", coordsJson: String? = null) =
+        FeatureSeedTuple(name, cat, subcat, lat, lng, reg, dist, loc, geomType, coordsJson)
 }

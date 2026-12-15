@@ -882,6 +882,27 @@ fun Application.configureRouting() {
                 call.respond(notifications)
             }
 
+            get("/map-features") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                val region = call.request.queryParameters["region"] ?: if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val category = call.request.queryParameters["category"]
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+
+                val features = DatabaseRepository.getAllMapFeatures(region, category, limit)
+                call.respond(features)
+            }
+
+            post("/map-features/update/{id}") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val p = call.receiveParameters()
+                val status = p["status"] ?: "VERIFIED"
+                val success = DatabaseRepository.updateMapFeatureStatus(id, status)
+                call.respond(mapOf("success" to success))
+            }
+
             post("/notifications/read/{id}") {
                 val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val success = DatabaseRepository.markAdminNotificationRead(id)
@@ -2331,6 +2352,18 @@ fun Application.configureRouting() {
                 } catch (e: Exception) {
                     call.respond(mapOf("success" to false, "error" to e.localizedMessage))
                 }
+            }
+
+            get("/map-features") {
+                val minLat = call.request.queryParameters["minLat"]?.toDoubleOrNull() ?: 4.5
+                val minLng = call.request.queryParameters["minLng"]?.toDoubleOrNull() ?: -3.3
+                val maxLat = call.request.queryParameters["maxLat"]?.toDoubleOrNull() ?: 11.5
+                val maxLng = call.request.queryParameters["maxLng"]?.toDoubleOrNull() ?: 1.3
+                val category = call.request.queryParameters["category"]
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
+
+                val featureCollection = DatabaseRepository.getMapFeaturesInBoundingBox(minLat, minLng, maxLat, maxLng, category, limit)
+                call.respond(featureCollection)
             }
         }
         }
