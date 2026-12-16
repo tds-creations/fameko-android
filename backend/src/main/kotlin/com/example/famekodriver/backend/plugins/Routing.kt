@@ -599,19 +599,21 @@ fun Application.configureRouting() {
                 }
 
                 get("/admins") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     call.respond(ThymeleafContent("admin_manage", mapOf("admins" to DatabaseRepository.getAllAdmins(), "activePage" to "admins", "admin" to principal)))
                 }
 
                 post("/admins/create") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respondRedirect("/admin/login")
+                    if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
                     val p = call.receiveParameters()
                     DatabaseRepository.createAdmin(p["username"]!!, p["email"]!!, p["password"]!!, p["role"]!!, p["region"])
                     call.respondRedirect("/admin/admins")
                 }
 
                 post("/admins/update/{id}") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
                     val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
                     val p = call.receiveParameters()
@@ -627,7 +629,7 @@ fun Application.configureRouting() {
                 }
 
                 post("/admins/toggle-status/{id}") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
                     val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
                     DatabaseRepository.toggleAdminActiveStatus(id)
@@ -635,7 +637,7 @@ fun Application.configureRouting() {
                 }
 
                 post("/admins/delete/{id}") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
                     val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
                     DatabaseRepository.deleteAdminAccount(id)

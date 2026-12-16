@@ -244,10 +244,10 @@
 
             <div style="display: flex; gap: 20px; align-items: center;">
                 <div class="user-profile">
-                    <div class="user-avatar" th:text="${admin != null and not #strings.isEmpty(admin.username) ? #strings.substring(admin.username, 0, 1) : 'A'}">A</div>
+                    <div class="user-avatar" th:text="${admin?.username != null and not #strings.isEmpty(admin?.username) ? admin.username.substring(0, 1) : 'A'}">A</div>
                     <div style="display:flex; flex-direction:column">
-                        <span class="user-name" th:text="${admin != null ? admin.username : 'Administrator'}">Administrator</span>
-                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" th:text="${admin != null ? (admin.role + (admin.region != null ? ' - ' + admin.region : '')) : 'SUPERADMIN'}">SUPERADMIN</span>
+                        <span class="user-name" th:text="${admin?.username != null ? admin.username : 'Administrator'}">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" th:text="${admin?.role != null ? (admin.role + (admin.region != null ? ' - ' + admin.region : '')) : 'SUPERADMIN'}">SUPERADMIN</span>
                     </div>
                 </div>
             </div>
