@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Pricing Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-tags text-primary me-2"></i>Pricing Management</h1>
+                <p class="text-muted small m-0">Set base fares, per-km rates & surging</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3">Service Rates</h5>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Base Fare (GHS)</th>
+                            <th>Rate / km (GHS)</th>
+                            <th>Rate / min (GHS)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pricing-tbody">
+                        <tr><td colspan="4" class="text-center text-muted">Loading pricing rates...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('pricing');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadPricing();
+        });
+
+        async function loadPricing() {
+            try {
+                const rates = await apiFetch('/api/admin/pricing');
+                const tbody = document.getElementById('pricing-tbody');
+                if (!rates || rates.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No pricing rates configured</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = rates.map(r => `
+                    <tr>
+                        <td class="fw-bold text-capitalize">${r.category || 'Standard'}</td>
+                        <td>GHS ${r.base_fare || '0.00'}</td>
+                        <td>GHS ${r.rate_per_km || '0.00'}</td>
+                        <td>GHS ${r.rate_per_min || '0.00'}</td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('Error loading pricing: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

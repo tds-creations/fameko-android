@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Live Tracking Map</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="/static/css/admin.css" rel="stylesheet">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { height: 100vh; overflow: hidden; }
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            padding: 0;
+            position: relative;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 24px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+            z-index: 10;
+        }
+        #live-map { flex: 1; width: 100%; z-index: 1; }
+        #sos-alert-container {
+            display: none;
+            position: absolute;
+            top: 80px;
+            right: 24px;
+            width: 360px;
+            background: var(--card-bg);
+            color: var(--dark-text);
+            padding: 0;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+            z-index: 1001;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        .sos-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            background: #DC3545;
+            color: white;
+            font-weight: 700;
+        }
+        .sos-item { padding: 12px 16px; border-bottom: 1px solid var(--border-color); }
+        .btn-sos-action {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border: none;
+            background: #0077D3;
+            color: white;
+            margin-right: 6px;
+        }
+        .btn-sos-resolve { background: #28A745; }
+    </style>
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header">
+            <div class="d-flex align-items-center gap-3">
+                <h1 class="h5 m-0 fw-bold">Live Tracking Map</h1>
+                <span class="badge badge-info"><span id="online-drivers-count">0</span> Active Drivers</span>
+            </div>
+
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="live-map"></div>
+
+        <div id="sos-alert-container">
+            <div class="sos-header">
+                <span><i class="fas fa-triangle-exclamation me-2"></i> EMERGENCY ALERTS (<span id="active-sos-count">0</span>)</span>
+            </div>
+            <div id="sos-list" style="max-height: 300px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('map');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+
+            const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+            const map = L.map('live-map', { center: [5.6037, -0.1870], zoom: 12, layers: [osm] });
+
+            const markers = {};
+            let activeSosDriverIds = new Set();
+
+            function getTopDownCarSvg(bearing, isEmergency) {
+                const mainColor = isEmergency ? '#DC3545' : '#0077D3';
+                const rot = bearing || 0;
+                return `<div style="transform: rotate(${rot}deg); width: 32px; height: 48px;">
+                    <svg width="32" height="48" viewBox="0 0 32 48" fill="none">
+                        <rect x="4" y="2" width="24" height="42" rx="7" fill="${mainColor}"/>
+                        <rect x="7.5" y="20" width="17" height="12" rx="2" fill="#00569E"/>
+                    </svg>
+                </div>`;
+            }
+
+            async function updateLiveLocations() {
+                try {
+                    const drivers = await apiFetch('/api/admin/live-locations');
+                    document.getElementById('online-drivers-count').innerText = (drivers || []).length;
+
+                    (drivers || []).forEach(driver => {
+                        if (!driver.lat || !driver.lng) return;
+                        const isEmergency = activeSosDriverIds.has(driver.id.toString());
+                        const iconHtml = getTopDownCarSvg(driver.bearing || 0, isEmergency);
+                        const customIcon = L.divIcon({ html: iconHtml, className: '', iconSize: [32, 48], iconAnchor: [16, 24] });
+
+                        if (markers[driver.id]) {
+                            markers[driver.id].setLatLng([driver.lat, driver.lng]);
+                            markers[driver.id].setIcon(customIcon);
+                        } else {
+                            markers[driver.id] = L.marker([driver.lat, driver.lng], {icon: customIcon})
+                                .addTo(map)
+                                .bindPopup(`<b>${driver.name}</b><br>${driver.vehicle || ''}`);
+                        }
+                    });
+                } catch (e) { console.error('Map location fetch error', e); }
+            }
+
+            async function updateSOSAlerts() {
+                try {
+                    const alerts = await apiFetch('/api/admin/active-sos');
+                    const container = document.getElementById('sos-alert-container');
+                    const list = document.getElementById('sos-list');
+                    document.getElementById('active-sos-count').innerText = (alerts || []).length;
+
+                    activeSosDriverIds = new Set((alerts || []).map(a => a.driverId.toString()));
+
+                    if (alerts && alerts.length > 0) {
+                        container.style.display = 'block';
+                        list.innerHTML = alerts.map(a => `
+                            <div class="sos-item">
+                                <div class="fw-bold text-danger">${a.type || 'SOS'} - ${a.driverName}</div>
+                                <div class="small text-muted">${a.driverPhone}</div>
+                                <div class="mt-2">
+                                    <button class="btn-sos-action" onclick="focusSOS(${a.lat}, ${a.lng})">Locate</button>
+                                    <button class="btn-sos-action btn-sos-resolve" onclick="resolveSOS('${a.id}')">Resolve</button>
+                                </div>
+                            </div>
+                        `).join('');
+                    } else {
+                        container.style.display = 'none';
+                    }
+                } catch (e) { console.error('SOS alert fetch error', e); }
+            }
+
+            window.focusSOS = (lat, lng) => map.setView([lat, lng], 17);
+            window.resolveSOS = async (id) => {
+                if (confirm("Mark this SOS as resolved?")) {
+                    await apiFetch('/admin/resolve-sos/' + id, { method: 'POST' });
+                    updateSOSAlerts();
+                }
+            };
+
+            updateLiveLocations();
+            updateSOSAlerts();
+            setInterval(updateLiveLocations, 5000);
+            setInterval(updateSOSAlerts, 3000);
+        });
+    </script>
+</body>
+</html>

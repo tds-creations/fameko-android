@@ -1,48 +1,14 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Support Chat | Fameko Admin</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
     <style>
-        :root {
-            --primary-color: #004E89;
-            --primary-light: #0077D3;
-            --secondary-color: #28A745;
-            --danger-color: #DC3545;
-            --warning-color: #FFC107;
-            --light-bg: #F8F9FA;
-            --dark-text: #2D333A;
-            --sidebar-width: 240px;
-            --card-border: 1px solid #E9ECEF;
-            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            --sidebar-bg: #FFFFFF;
-            --card-bg: #FFFFFF;
-            --header-text: #1A202C;
-            --border-color: #EDF2F7;
-            --muted-text: #718096;
-        }
-
-        [data-theme="dark"] {
-            --light-bg: #121826;
-            --dark-text: #E2E8F0;
-            --sidebar-bg: #1A202C;
-            --card-bg: #1F2937;
-            --header-text: #F7FAFC;
-            --border-color: #374151;
-            --muted-text: #9CA3AF;
-            --card-border: 1px solid #374151;
-        }
-
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            margin: 0;
-            display: flex;
-            background-color: var(--light-bg);
-            color: var(--dark-text);
-            line-height: 1.4;
-            transition: background-color 0.3s, color 0.3s;
             height: 100vh;
             overflow: hidden;
         }
@@ -65,64 +31,6 @@
             flex-shrink: 0;
         }
 
-        .header-left h1 {
-            font-size: 1.35rem;
-            font-weight: 700;
-            margin: 0;
-            color: var(--header-text);
-        }
-
-        .header-left p {
-            font-size: 0.82rem;
-            color: var(--muted-text);
-            margin: 3px 0 0 0;
-        }
-
-        .search-bar {
-            background: var(--card-bg);
-            padding: 6px 14px;
-            border-radius: 20px;
-            display: flex;
-            align-items: center;
-            border: 1px solid var(--border-color);
-            width: 260px;
-        }
-
-        .search-bar input {
-            border: none;
-            outline: none;
-            width: 100%;
-            margin-left: 8px;
-            font-size: 0.8rem;
-            background: transparent;
-            color: var(--dark-text);
-        }
-
-        .user-profile {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: var(--card-bg);
-            padding: 4px 12px 4px 4px;
-            border-radius: 20px;
-            border: 1px solid var(--border-color);
-        }
-
-        .user-avatar {
-            width: 32px;
-            height: 32px;
-            background: var(--primary-color);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            color: white;
-            font-size: 0.85rem;
-        }
-
-        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
-
         .chat-container {
             display: flex;
             flex: 1;
@@ -133,7 +41,6 @@
             min-height: 0;
         }
 
-        /* Contacts Sidebar */
         .chat-sidebar {
             width: 340px;
             border-right: 1px solid var(--border-color);
@@ -295,7 +202,6 @@
             text-align: center;
         }
 
-        /* Main Chat Workspace */
         .chat-main {
             flex: 1;
             display: flex;
@@ -320,45 +226,6 @@
             gap: 12px;
         }
 
-        .chat-header-details h3 {
-            margin: 0;
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: var(--header-text);
-        }
-
-        .chat-header-details p {
-            margin: 2px 0 0 0;
-            font-size: 0.75rem;
-            color: var(--muted-text);
-        }
-
-        .chat-header-actions {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .action-btn {
-            background: var(--light-bg);
-            border: 1px solid var(--border-color);
-            color: var(--dark-text);
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 0.78rem;
-            font-weight: 600;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            text-decoration: none;
-            transition: var(--transition);
-        }
-
-        .action-btn:hover {
-            background: var(--border-color);
-        }
-
         .messages-container {
             flex: 1;
             padding: 20px;
@@ -368,11 +235,7 @@
             gap: 10px;
         }
 
-        .message-row {
-            display: flex;
-            margin-bottom: 4px;
-        }
-
+        .message-row { display: flex; margin-bottom: 4px; }
         .message-row.received { justify-content: flex-start; }
         .message-row.sent { justify-content: flex-end; }
 
@@ -427,10 +290,8 @@
             color: var(--dark-text);
             outline: none;
             font-size: 0.88rem;
-            font-family: inherit;
             resize: none;
             max-height: 100px;
-            box-sizing: border-box;
         }
 
         .send-btn {
@@ -444,11 +305,8 @@
             justify-content: center;
             cursor: pointer;
             border: none;
-            transition: var(--transition);
             flex-shrink: 0;
         }
-
-        .send-btn:hover { background: var(--primary-light); transform: scale(1.05); }
 
         .empty-state {
             display: flex;
@@ -460,64 +318,30 @@
             padding: 20px;
             text-align: center;
         }
-
-        .empty-state i { font-size: 3rem; margin-bottom: 14px; opacity: 0.35; color: var(--primary-color); }
-        .empty-state h3 { font-size: 1.1rem; margin: 0 0 6px 0; color: var(--header-text); }
-        .empty-state p { font-size: 0.85rem; margin: 0; max-width: 320px; }
-
-        .mobile-back-btn {
-            display: none;
-            background: none;
-            border: none;
-            font-size: 1.1rem;
-            color: var(--dark-text);
-            cursor: pointer;
-            margin-right: 8px;
-        }
-
-        /* Responsive Mobile Behavior */
-        @media (max-width: 850px) {
-            .main-content { padding: 12px; }
-            .chat-sidebar { width: 100%; }
-            .chat-main { display: none; }
-            .chat-container.show-chat .chat-sidebar { display: none; }
-            .chat-container.show-chat .chat-main { display: flex; width: 100%; }
-            .mobile-back-btn { display: inline-block; }
-        }
     </style>
-    <script>
-        const savedTheme = localStorage.getItem('theme') || 'light';
-        document.documentElement.setAttribute('data-theme', savedTheme);
-    </script>
 </head>
 <body>
-    <div th:replace="~{admin_sidebar :: sidebar}"></div>
+    <div id="sidebar-container"></div>
 
     <main class="main-content">
         <div class="header">
-            <div class="header-left">
-                <h1>Support Chat</h1>
-                <p>Real-time driver & customer assistance portal</p>
+            <div>
+                <h1 style="font-size:1.35rem; font-weight:700; margin:0">Support Chat</h1>
+                <p style="font-size:0.82rem; color:var(--muted-text); margin:3px 0 0 0">Real-time driver & customer assistance portal</p>
             </div>
 
             <div style="display: flex; gap: 16px; align-items: center;">
-                <div class="search-bar">
-                    <i class="fas fa-search" style="color: #adb5bd"></i>
-                    <input type="text" id="globalSearchInput" placeholder="Search conversations..." oninput="handleSearch(this.value)">
-                </div>
-
                 <div class="user-profile">
-                    <div class="user-avatar" th:text="${not #strings.isEmpty(admin.username) ? #strings.substring(admin.username, 0, 1) : 'A'}">A</div>
+                    <div class="user-avatar" id="admin-avatar">A</div>
                     <div style="display:flex; flex-direction:column">
-                        <span class="user-name" th:text="${admin.username}">Administrator</span>
-                        <span style="font-size:0.68rem; color:#6c757d; font-weight:700" th:text="${admin.role + (admin.region != null ? ' - ' + admin.region : '')}">SUPERADMIN</span>
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
                     </div>
                 </div>
             </div>
         </div>
 
         <div class="chat-container" id="chatContainer">
-            <!-- Sidebar -->
             <div class="chat-sidebar">
                 <div class="sidebar-tabs">
                     <button class="tab-btn active" id="tabActive" onclick="switchTab('active')">Active</button>
@@ -532,44 +356,38 @@
                 </div>
             </div>
 
-            <!-- Main Chat Panel -->
             <div class="chat-main">
                 <div id="chatWindow" style="display: none; flex-direction: column; height: 100%;">
                     <div class="chat-header">
                         <div class="chat-header-user">
-                            <button class="mobile-back-btn" onclick="showSidebarMobile()"><i class="fas fa-arrow-left"></i></button>
                             <div class="contact-img-wrap">
                                 <img id="activeContactImg" src="" class="contact-img" alt="Avatar">
                                 <div class="online-dot" id="activeOnlineDot"></div>
                             </div>
-                            <div class="chat-header-details">
+                            <div>
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <h3 id="activeContactName">Select User</h3>
+                                    <h3 id="activeContactName" style="margin:0; font-size:0.95rem">Select User</h3>
                                     <span id="activeRoleBadge" class="contact-role-badge badge-driver">DRIVER</span>
                                 </div>
-                                <p id="activeContactDetails">Loading profile...</p>
+                                <p id="activeContactDetails" style="margin:2px 0 0 0; font-size:0.75rem; color:var(--muted-text)">Loading profile...</p>
                             </div>
                         </div>
-                        <div class="chat-header-actions">
-                            <a id="activePhoneBtn" href="#" class="action-btn"><i class="fas fa-phone"></i> Call</a>
-                            <button class="action-btn" onclick="markAsResolved()"><i class="fas fa-check-circle"></i> Resolved</button>
+                        <div>
+                            <a id="activePhoneBtn" href="#" class="btn btn-sm btn-outline-secondary me-2"><i class="fas fa-phone"></i> Call</a>
+                            <button class="btn btn-sm btn-success" onclick="markAsResolved()"><i class="fas fa-check-circle"></i> Resolved</button>
                         </div>
                     </div>
 
-                    <div class="messages-container" id="messagesContainer">
-                        <!-- Messages dynamically rendered here -->
-                    </div>
+                    <div class="messages-container" id="messagesContainer"></div>
 
                     <form class="chat-input-area" id="chatForm" onsubmit="handleSendSubmit(event)">
-                        <textarea id="messageInput" placeholder="Type response... (Press Enter to send, Shift+Enter for new line)" rows="1" onkeydown="handleKeyDown(event)"></textarea>
-                        <button type="submit" class="send-btn" id="sendBtn">
-                            <i class="fas fa-paper-plane"></i>
-                        </button>
+                        <textarea id="messageInput" placeholder="Type response... (Press Enter to send)" rows="1" onkeydown="handleKeyDown(event)"></textarea>
+                        <button type="submit" class="send-btn" id="sendBtn"><i class="fas fa-paper-plane"></i></button>
                     </form>
                 </div>
 
                 <div id="emptyState" class="empty-state">
-                    <i class="fas fa-headset"></i>
+                    <i class="fas fa-headset fa-3x mb-3 text-primary"></i>
                     <h3>Fameko Live Support Workspace</h3>
                     <p>Select an active support session from the list or search the directory to initiate assistance.</p>
                 </div>
@@ -577,17 +395,31 @@
         </div>
     </main>
 
-    <div th:replace="~{admin_sos_notifier :: sos_notifier}"></div>
-
-    <script th:inline="javascript">
-        const adminUsername = [[${admin.username}]];
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        let adminUsername = '';
         let activeConversationId = null;
         let activeUserObject = null;
         let currentTab = 'active';
         let searchQuery = '';
         let ws = null;
 
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('support');
+            const admin = await getAdminUser();
+            if (admin) {
+                adminUsername = admin.username;
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+                connectWebSocket();
+            }
+            loadConversations();
+        });
+
         function connectWebSocket() {
+            if (!adminUsername) return;
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             ws = new WebSocket(`${protocol}//${window.location.host}/ws/ADMIN_${adminUsername}`);
 
@@ -608,7 +440,6 @@
                 }
             };
             ws.onclose = () => {
-                console.log("WS Disconnected. Reconnecting in 5s...");
                 setTimeout(connectWebSocket, 5000);
             };
         }
@@ -620,67 +451,43 @@
             if (tab === 'all') document.getElementById('tabAll').classList.add('active');
             if (tab === 'directory') document.getElementById('tabDirectory').classList.add('active');
 
-            if (tab === 'directory') {
-                loadDirectory();
-            } else {
-                loadConversations();
-            }
+            if (tab === 'directory') loadDirectory(); else loadConversations();
         }
 
         function handleSearch(val) {
             searchQuery = val.trim();
             document.getElementById('sidebarSearch').value = searchQuery;
-            document.getElementById('globalSearchInput').value = searchQuery;
-
-            if (currentTab === 'directory') {
-                loadDirectory();
-            } else {
-                loadConversations();
-            }
+            if (currentTab === 'directory') loadDirectory(); else loadConversations();
         }
 
         async function loadConversations() {
             try {
-                const url = `/admin/support/conversations?status=${currentTab}&q=${encodeURIComponent(searchQuery)}`;
-                const response = await fetch(url);
-                const conversations = await response.json();
+                const conversations = await apiFetch(`/admin/support/conversations?status=${currentTab}&q=${encodeURIComponent(searchQuery)}`);
                 const list = document.getElementById('contactsList');
 
                 if (!conversations || conversations.length === 0) {
-                    list.innerHTML = `
-                        <div style="padding: 24px 16px; text-align: center; color: var(--muted-text);">
-                            <i class="fas fa-inbox" style="font-size: 1.8rem; opacity:0.4; margin-bottom: 8px;"></i>
-                            <p style="font-size:0.85rem; margin:0;">No ${currentTab} support chats found</p>
-                            <a onclick="switchTab('directory')" style="font-size:0.8rem; color:var(--primary-color); cursor:pointer; font-weight:600; text-decoration:underline; display:inline-block; margin-top:6px;">Browse User Directory</a>
-                        </div>
-                    `;
+                    list.innerHTML = `<div style="padding: 24px 16px; text-align: center; color: var(--muted-text);">No ${currentTab} support chats found</div>`;
                     return;
                 }
 
                 list.innerHTML = conversations.map(c => {
                     const isDriver = c.userType === 'DRIVER';
                     const roleBadgeClass = isDriver ? 'badge-driver' : 'badge-customer';
-                    const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=${isDriver ? '004E89' : '28A745'}&color=fff`;
-                    const avatar = c.profilePic || defaultAvatar;
-                    const timeStr = formatTimestamp(c.lastMessageTime);
+                    const avatar = c.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name || 'User')}&background=${isDriver ? '004E89' : '28A745'}&color=fff`;
 
                     return `
                         <div class="contact-item ${activeConversationId === c.conversationId ? 'active' : ''}"
-                             onclick="selectUser(${JSON.stringify(c).replace(/"/g, '&quot;')})">
+                             onclick='selectUser(${JSON.stringify(c)})'>
                             <div class="contact-img-wrap">
                                 <img src="${avatar}" class="contact-img" alt="">
                                 ${c.isOnline ? '<div class="online-dot"></div>' : ''}
                             </div>
                             <div class="contact-info">
                                 <div class="contact-top-row">
-                                    <div class="contact-name">
-                                        ${escapeHtml(c.name)}
-                                        <span class="contact-role-badge ${roleBadgeClass}">${c.userType}</span>
-                                    </div>
-                                    <span class="contact-time">${timeStr}</span>
+                                    <div class="contact-name">${c.name || 'User'} <span class="contact-role-badge ${roleBadgeClass}">${c.userType || ''}</span></div>
                                 </div>
                                 <div class="contact-bottom-row">
-                                    <div class="contact-last-msg">${escapeHtml(c.lastMessage || 'No messages yet')}</div>
+                                    <div class="contact-last-msg">${c.lastMessage || 'No messages yet'}</div>
                                     ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
                                 </div>
                             </div>
@@ -694,48 +501,22 @@
 
         async function loadDirectory() {
             try {
-                const url = `/admin/support/directory?q=${encodeURIComponent(searchQuery)}`;
-                const response = await fetch(url);
-                const users = await response.json();
+                const users = await apiFetch(`/admin/support/directory?q=${encodeURIComponent(searchQuery)}`);
                 const list = document.getElementById('contactsList');
 
                 if (!users || users.length === 0) {
-                    list.innerHTML = `
-                        <div style="padding: 24px; text-align: center; color: var(--muted-text);">
-                            <p style="font-size:0.85rem; margin:0;">No matching users found in directory</p>
-                        </div>
-                    `;
+                    list.innerHTML = `<div style="padding: 24px; text-align: center; color: var(--muted-text);">No matching users found</div>`;
                     return;
                 }
 
-                list.innerHTML = users.map(u => {
-                    const isDriver = u.userType === 'DRIVER';
-                    const roleBadgeClass = isDriver ? 'badge-driver' : 'badge-customer';
-                    const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=${isDriver ? '004E89' : '28A745'}&color=fff`;
-                    const avatar = u.profilePic || defaultAvatar;
-
-                    return `
-                        <div class="contact-item ${activeConversationId === u.conversationId ? 'active' : ''}"
-                             onclick="selectUser(${JSON.stringify(u).replace(/"/g, '&quot;')})">
-                            <div class="contact-img-wrap">
-                                <img src="${avatar}" class="contact-img" alt="">
-                                ${u.isOnline ? '<div class="online-dot"></div>' : ''}
-                            </div>
-                            <div class="contact-info">
-                                <div class="contact-top-row">
-                                    <div class="contact-name">
-                                        ${escapeHtml(u.name)}
-                                        <span class="contact-role-badge ${roleBadgeClass}">${u.userType}</span>
-                                    </div>
-                                </div>
-                                <div class="contact-bottom-row">
-                                    <div class="contact-last-msg">${escapeHtml(u.phone)} • ${isDriver ? escapeHtml(u.vehicleNumber || 'Driver') : 'Customer'}</div>
-                                    <span style="font-size:0.7rem; color:var(--primary-color); font-weight:600;"><i class="fas fa-comment-medical"></i> Chat</span>
-                                </div>
-                            </div>
+                list.innerHTML = users.map(u => `
+                    <div class="contact-item ${activeConversationId === u.conversationId ? 'active' : ''}" onclick='selectUser(${JSON.stringify(u)})'>
+                        <div class="contact-info">
+                            <div class="contact-name">${u.name || 'User'} <span class="contact-role-badge ${u.userType === 'DRIVER' ? 'badge-driver' : 'badge-customer'}">${u.userType || ''}</span></div>
+                            <div class="contact-last-msg">${u.phone || ''}</div>
                         </div>
-                    `;
-                }).join('');
+                    </div>
+                `).join('');
             } catch (e) {
                 console.error("Error loading directory", e);
             }
@@ -747,41 +528,22 @@
 
             document.getElementById('emptyState').style.display = 'none';
             document.getElementById('chatWindow').style.display = 'flex';
-            document.getElementById('chatContainer').classList.add('show-chat');
 
-            document.getElementById('activeContactName').innerText = u.name;
-            document.getElementById('activeRoleBadge').innerText = u.userType;
+            document.getElementById('activeContactName').innerText = u.name || 'User';
+            document.getElementById('activeRoleBadge').innerText = u.userType || '';
             document.getElementById('activeRoleBadge').className = `contact-role-badge ${u.userType === 'DRIVER' ? 'badge-driver' : 'badge-customer'}`;
+            document.getElementById('activeContactDetails').innerText = `${u.phone || ''} ${u.vehicleNumber ? ' • Plate: ' + u.vehicleNumber : ''}`;
 
-            const detailsText = `${u.phone || 'No phone'} ${u.vehicleNumber ? ' • Plate: ' + u.vehicleNumber : ''} ${u.email ? ' • ' + u.email : ''}`;
-            document.getElementById('activeContactDetails').innerText = detailsText;
-
-            const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=${u.userType === 'DRIVER' ? '004E89' : '28A745'}&color=fff`;
-            document.getElementById('activeContactImg').src = u.profilePic || defaultAvatar;
-
+            const avatar = u.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || 'User')}&background=${u.userType === 'DRIVER' ? '004E89' : '28A745'}&color=fff`;
+            document.getElementById('activeContactImg').src = avatar;
             document.getElementById('activePhoneBtn').href = u.phone ? `tel:${u.phone}` : '#';
 
-            // Mark conversation read on backend
-            fetch(`/chat/read/${activeConversationId}`, { method: 'POST' }).catch(_ => {});
+            fetch(`/chat/read/${activeConversationId}`, { method: 'POST' }).catch(() => {});
 
-            // Highlight item
-            if (currentTab === 'directory') loadDirectory(); else loadConversations();
-
-            // Fetch History
-            const response = await fetch(`/chat/history/${activeConversationId}`);
-            const messages = await response.json();
+            const messages = await apiFetch(`/chat/history/${activeConversationId}`);
             const container = document.getElementById('messagesContainer');
             container.innerHTML = '';
-
-            if (messages.length === 0) {
-                container.innerHTML = `
-                    <div style="text-align: center; color: var(--muted-text); margin-top: 40px;">
-                        <p style="font-size:0.85rem;">This is the start of support conversation with <b>${escapeHtml(u.name)}</b>.</p>
-                    </div>
-                `;
-            } else {
-                messages.forEach(appendMessage);
-            }
+            (messages || []).forEach(appendMessage);
             scrollToBottom();
         }
 
@@ -791,14 +553,11 @@
             const isMe = msg.senderType === 'admin' || msg.senderType === 'support';
             row.className = `message-row ${isMe ? 'sent' : 'received'}`;
 
-            const time = formatTimestamp(msg.createdAt);
-
             row.innerHTML = `
                 <div class="message ${isMe ? 'sent' : 'received'}">
-                    <div>${escapeHtml(msg.body)}</div>
+                    <div>${msg.body || ''}</div>
                     <div class="message-meta">
-                        <span>${time}</span>
-                        ${isMe ? '<i class="fas fa-check-double" style="font-size: 0.65rem;"></i>' : ''}
+                        <span>${msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}</span>
                     </div>
                 </div>
             `;
@@ -835,70 +594,29 @@
             input.value = '';
 
             try {
-                const response = await fetch('/chat/send', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(msg)
-                });
-
-                if (response.ok) {
-                    const savedMsg = await response.json();
-                    appendMessage(savedMsg);
-                    scrollToBottom();
-                    if (currentTab !== 'directory') loadConversations();
-                } else {
-                    alert("Failed to send message. Please check connection.");
-                }
+                const savedMsg = await apiFetch('/chat/send', { method: 'POST', body: msg });
+                appendMessage(savedMsg);
+                scrollToBottom();
             } catch (err) {
-                console.error("Failed to send message", err);
+                showToast('Failed to send message', 'error');
             }
         }
 
         async function markAsResolved() {
             if (!activeConversationId) return;
             if (confirm("Mark this support session as resolved?")) {
-                const msg = {
-                    conversationId: activeConversationId,
-                    senderType: 'admin',
-                    senderId: 1,
-                    body: "This support inquiry has been marked as resolved by Fameko Support Admin.",
-                    createdAt: new Date().toISOString(),
-                    read: false
-                };
-                await fetch('/chat/send', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(msg)
-                });
-                alert("Conversation resolved.");
-                loadConversations();
+                try {
+                    await apiFetch(`/admin/support/resolve/${activeConversationId}`, { method: 'POST' });
+                    showToast('Session marked as resolved', 'success');
+                    document.getElementById('chatWindow').style.display = 'none';
+                    document.getElementById('emptyState').style.display = 'flex';
+                    activeConversationId = null;
+                    loadConversations();
+                } catch (err) {
+                    showToast('Failed to resolve', 'error');
+                }
             }
         }
-
-        function showSidebarMobile() {
-            document.getElementById('chatContainer').classList.remove('show-chat');
-        }
-
-        function formatTimestamp(ts) {
-            if (!ts) return "Just now";
-            try {
-                const date = new Date(ts);
-                if (isNaN(date.getTime())) return "Just now";
-                return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            } catch (_) {
-                return "Just now";
-            }
-        }
-
-        function escapeHtml(text) {
-            if (!text) return "";
-            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-        }
-
-        window.onload = () => {
-            loadConversations();
-            connectWebSocket();
-        };
     </script>
 </body>
 </html>

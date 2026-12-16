@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Driver Details</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <a href="/admin/drivers" class="btn btn-sm btn-outline-secondary mb-2"><i class="fas fa-arrow-left me-1"></i>Back to Drivers</a>
+                <h1 class="h4 fw-bold m-0" id="driver-name-title">Driver Details</h1>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4" id="driver-card">
+            <div id="loading-spinner" class="text-center p-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i></div>
+            <div id="driver-details-content" style="display:none;">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <h6 class="fw-bold">Personal Info</h6>
+                        <p><strong>Email:</strong> <span id="d-email"></span></p>
+                        <p><strong>Phone:</strong> <span id="d-phone"></span></p>
+                        <p><strong>Region:</strong> <span id="d-region"></span></p>
+                        <p><strong>Status:</strong> <span id="d-status" class="status-badge"></span></p>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="fw-bold">Vehicle & Account Info</h6>
+                        <p><strong>Vehicle:</strong> <span id="d-vehicle"></span></p>
+                        <p><strong>Category:</strong> <span id="d-category"></span></p>
+                        <p><strong>Rating:</strong> <span id="d-rating"></span></p>
+                        <p><strong>Wallet Balance:</strong> <span id="d-balance"></span></p>
+                    </div>
+                </div>
+                <hr>
+                <div class="d-flex gap-2" id="action-buttons"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        const driverId = window.location.pathname.split('/').pop();
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('drivers');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadDriverDetails();
+        });
+
+        async function loadDriverDetails() {
+            try {
+                const d = await apiFetch('/api/admin/drivers/' + driverId);
+                document.getElementById('loading-spinner').style.display = 'none';
+                document.getElementById('driver-details-content').style.display = 'block';
+
+                document.getElementById('driver-name-title').innerText = d.name || 'Driver Details';
+                document.getElementById('d-email').innerText = d.email || 'N/A';
+                document.getElementById('d-phone').innerText = d.phone || 'N/A';
+                document.getElementById('d-region').innerText = d.region || 'N/A';
+                document.getElementById('d-status').innerText = d.status || 'PENDING';
+                document.getElementById('d-status').className = 'status-badge status-' + d.status;
+                document.getElementById('d-vehicle').innerText = d.vehicle || 'N/A';
+                document.getElementById('d-category').innerText = d.vehicle_category || 'Economy';
+                document.getElementById('d-rating').innerText = d.rating || '5.0';
+                document.getElementById('d-balance').innerText = 'GHS ' + (d.balance || '0.00');
+
+                renderActionButtons(d.status);
+            } catch (e) {
+                showToast('Error loading details: ' + e.message, 'error');
+            }
+        }
+
+        function renderActionButtons(status) {
+            const btnContainer = document.getElementById('action-buttons');
+            let html = '';
+            if (status === 'PENDING' || status === 'PENDING_DOCS') {
+                html += `<button class="btn btn-success" onclick="updateStatus('approve')"><i class="fas fa-check me-1"></i>Approve Driver</button>`;
+                html += `<button class="btn btn-danger" onclick="updateStatus('reject')"><i class="fas fa-xmark me-1"></i>Reject</button>`;
+            } else if (status === 'APPROVED') {
+                html += `<button class="btn btn-warning text-dark" onclick="updateStatus('suspend')"><i class="fas fa-ban me-1"></i>Suspend</button>`;
+            } else if (status === 'SUSPENDED') {
+                html += `<button class="btn btn-success" onclick="updateStatus('release')"><i class="fas fa-unlock me-1"></i>Unsuspend</button>`;
+            }
+            btnContainer.innerHTML = html;
+        }
+
+        async function updateStatus(action) {
+            try {
+                await apiFetch(`/api/admin/drivers/${driverId}/${action}`, { method: 'POST' });
+                showToast('Driver status updated', 'success');
+                loadDriverDetails();
+            } catch (e) {
+                showToast('Failed to update: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

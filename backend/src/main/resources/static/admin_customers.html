@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Customer Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-user-group text-primary me-2"></i>Customers</h1>
+                <p class="text-muted small m-0">Customer directory & status tracking</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Phone</th>
+                            <th>Email</th>
+                            <th>Rating</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customers-tbody">
+                        <tr><td colspan="4" class="text-center text-muted">Loading customers...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('customers');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadCustomers();
+        });
+
+        async function loadCustomers() {
+            try {
+                const customers = await apiFetch('/api/admin/customers');
+                const tbody = document.getElementById('customers-tbody');
+                if (!customers || customers.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No customers registered</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = customers.map(c => `
+                    <tr>
+                        <td class="fw-bold">${c.name || 'N/A'}</td>
+                        <td>${c.phone || ''}</td>
+                        <td>${c.email || ''}</td>
+                        <td><i class="fas fa-star text-warning me-1"></i>${c.rating || '5.0'}</td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('Error loading customers: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

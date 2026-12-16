@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Fleet Owner Details</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <a href="/admin/fleet-owners" class="btn btn-sm btn-outline-secondary mb-2"><i class="fas fa-arrow-left me-1"></i>Back to Fleet Owners</a>
+                <h1 class="h4 fw-bold m-0" id="owner-title">Fleet Owner Profile</h1>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4">
+            <div id="owner-content">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <h6 class="fw-bold">Company Details</h6>
+                        <p><strong>Name:</strong> <span id="o-name"></span></p>
+                        <p><strong>Phone:</strong> <span id="o-phone"></span></p>
+                        <p><strong>Email:</strong> <span id="o-email"></span></p>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="fw-bold">Status & Region</h6>
+                        <p><strong>Region:</strong> <span id="o-region"></span></p>
+                        <p><strong>Status:</strong> <span id="o-status" class="status-badge"></span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        const ownerId = window.location.pathname.split('/').pop();
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('fleet-owners');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadOwner();
+        });
+
+        async function loadOwner() {
+            try {
+                const o = await apiFetch('/api/admin/fleet-owners/' + ownerId);
+                document.getElementById('owner-title').innerText = o.name || 'Fleet Owner Profile';
+                document.getElementById('o-name').innerText = o.name || 'N/A';
+                document.getElementById('o-phone').innerText = o.phone || 'N/A';
+                document.getElementById('o-email').innerText = o.email || 'N/A';
+                document.getElementById('o-region').innerText = o.region || 'N/A';
+                document.getElementById('o-status').innerText = o.status || 'PENDING';
+                document.getElementById('o-status').className = 'status-badge status-' + o.status;
+            } catch (e) {
+                showToast('Error loading owner: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

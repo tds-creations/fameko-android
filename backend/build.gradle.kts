@@ -23,7 +23,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.auth)
-    implementation(libs.ktor.server.thymeleaf)
     implementation(libs.ktor.server.host.common)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.kotlinx.coroutines.core)

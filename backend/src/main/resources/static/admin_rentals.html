@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Rental Requests</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-car-side text-primary me-2"></i>Rental Requests</h1>
+                <p class="text-muted small m-0">Vehicle rentals management</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Vehicle</th>
+                            <th>Driver</th>
+                            <th>Rental Period</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rentals-tbody">
+                        <tr><td colspan="4" class="text-center text-muted">Loading rentals...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('rentals');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadRentals();
+        });
+
+        async function loadRentals() {
+            try {
+                const rentals = await apiFetch('/api/admin/rentals');
+                const tbody = document.getElementById('rentals-tbody');
+                if (!rentals || rentals.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No rental requests</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = rentals.map(r => `
+                    <tr>
+                        <td class="fw-bold">${r.vehicle_name || 'Vehicle'}</td>
+                        <td>${r.driver_name || 'N/A'}</td>
+                        <td>${r.start_date || ''} to ${r.end_date || ''}</td>
+                        <td><span class="status-badge status-${r.status}">${r.status || 'PENDING'}</span></td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('Error loading rentals: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

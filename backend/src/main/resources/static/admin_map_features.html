@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Map Features Verification</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-map-location-dot text-primary me-2"></i>Map Feature Verification</h1>
+                <p class="text-muted small m-0">Review driver submitted locations & landmarks</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Feature Name</th>
+                            <th>Category</th>
+                            <th>Coordinates</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="features-tbody">
+                        <tr><td colspan="4" class="text-center text-muted">Loading submitted map features...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('map');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadMapFeatures();
+        });
+
+        async function loadMapFeatures() {
+            try {
+                const features = await apiFetch('/api/admin/map-features');
+                const tbody = document.getElementById('features-tbody');
+                if (!features || features.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No pending map feature submissions</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = features.map(f => `
+                    <tr>
+                        <td class="fw-bold">${f.name || 'Location'}</td>
+                        <td><span class="badge badge-info">${f.category || 'Point of Interest'}</span></td>
+                        <td class="small text-muted">${f.lat}, ${f.lng}</td>
+                        <td>
+                            <button class="btn btn-sm btn-success" onclick="approveFeature('${f.id}')"><i class="fas fa-check me-1"></i>Approve</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('Error loading map features: ' + e.message, 'error');
+            }
+        }
+
+        async function approveFeature(id) {
+            try {
+                await apiFetch(`/api/admin/map-features/approve/${id}`, { method: 'POST' });
+                showToast('Feature approved', 'success');
+                loadMapFeatures();
+            } catch (e) {
+                showToast('Failed to approve feature', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

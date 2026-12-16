@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Driver Cross-Region Alerts</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-bell text-warning me-2"></i>Regional Alerts & Movement</h1>
+                <p class="text-muted small m-0">Real-time driver cross-region boundary detection</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="card p-3">
+                    <div class="text-muted small fw-bold">Active Cross-Region Drivers</div>
+                    <div class="h2 fw-bold text-primary m-0" id="active-count">0</div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card p-3">
+                    <div class="text-muted small fw-bold">System Status</div>
+                    <div class="h5 fw-bold text-success m-0"><i class="fas fa-satellite-dish me-2"></i>Monitoring Boundaries Active</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header fw-bold"><i class="fas fa-route me-2 text-primary"></i>Active Cross-Region Drivers</div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Driver</th>
+                            <th>Assigned Region</th>
+                            <th>Current Region</th>
+                            <th>Detected Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="active-drivers-body">
+                        <tr><td colspan="4" class="text-center text-muted">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header fw-bold"><i class="fas fa-history me-2 text-secondary"></i>Alert History</div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Type</th>
+                            <th>Message</th>
+                        </tr>
+                    </thead>
+                    <tbody id="notifications-body">
+                        <tr><td colspan="3" class="text-center text-muted">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('region_alerts');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadAlerts();
+        });
+
+        async function loadAlerts() {
+            try {
+                const data = await apiFetch('/api/admin/region-alerts');
+                document.getElementById('active-count').innerText = data.activeCount || 0;
+
+                const driversBody = document.getElementById('active-drivers-body');
+                if (!data.activeDrivers || data.activeDrivers.length === 0) {
+                    driversBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No drivers currently operating outside assigned region</td></tr>';
+                } else {
+                    driversBody.innerHTML = data.activeDrivers.map(d => `
+                        <tr>
+                            <td class="fw-bold">${d.driverName || d.driver_id}</td>
+                            <td><span class="badge badge-info">${d.assignedRegion || 'N/A'}</span></td>
+                            <td><span class="badge badge-warning">${d.currentRegion || 'N/A'}</span></td>
+                            <td class="small text-muted">${d.timestamp ? new Date(d.timestamp).toLocaleString() : ''}</td>
+                        </tr>
+                    `).join('');
+                }
+
+                const notifBody = document.getElementById('notifications-body');
+                if (!data.notifications || data.notifications.length === 0) {
+                    notifBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">No recent notifications</td></tr>';
+                } else {
+                    notifBody.innerHTML = data.notifications.map(n => `
+                        <tr>
+                            <td class="small text-muted">${n.created_at || n.timestamp || ''}</td>
+                            <td><span class="badge badge-danger">${n.type || 'ALERT'}</span></td>
+                            <td>${n.message || ''}</td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (e) {
+                showToast('Error loading alerts: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

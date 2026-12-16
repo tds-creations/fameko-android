@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Command Center</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            padding: 16px;
+            border-radius: 12px;
+            border: var(--card-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover {
+            border-color: #CBD5E0;
+            transform: translateY(-2px);
+        }
+
+        .stat-info { display: flex; flex-direction: column; }
+
+        .stat-card .label {
+            font-size: 0.7rem;
+            color: var(--muted-text);
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            margin-bottom: 4px;
+        }
+
+        .stat-card .value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--dark-text);
+        }
+
+        .stat-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+        .icon-blue { background: #EBF8FF; color: #3182CE; }
+        .icon-green { background: #F0FFF4; color: #38A169; }
+        .icon-orange { background: #FFFAF0; color: #DD6B20; }
+        .icon-red { background: #FEE2E2; color: #DC3545; }
+
+        .status-badge {
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+
+        .status-PENDING, .status-PENDING_DOCS { background: #FEF3C7; color: #92400E; }
+        .status-APPROVED { background: #D1FAE5; color: #065F46; }
+        .status-REJECTED { background: #FEE2E2; color: #991B1B; }
+        .status-IN_TRANSIT { background: #E0F2FE; color: #075985; }
+
+        .btn-approve { background-color: #38A169; color: white; border: none; }
+        .btn-reject { background-color: #EDF2F7; color: #E53E3E; border: none; }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+    </style>
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1>Command Center</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Loading...</span>
+                        <span style="font-size:0.7rem; color:#6c757d; font-weight:700" id="admin-role">ADMIN</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Total Drivers</span>
+                    <span class="value" id="stat-total-drivers">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-users"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Live Deliveries</span>
+                    <span class="value" id="stat-total-deliveries">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-truck-fast"></i></div>
+            </div>
+            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/drivers?status=PENDING'">
+                <div class="stat-info">
+                    <span class="label">Pending Approvals</span>
+                    <span class="value" id="stat-pending-count">0</span>
+                </div>
+                <div class="stat-icon icon-orange"><i class="fas fa-clock"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Active Online</span>
+                    <span class="value" id="stat-online-count">0</span>
+                </div>
+                <div class="stat-icon icon-green"><i class="fas fa-satellite-dish"></i></div>
+            </div>
+            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/rentals'">
+                <div class="stat-info">
+                    <span class="label">Pending Rentals</span>
+                    <span class="value" id="stat-pending-rentals">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-key"></i></div>
+            </div>
+            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/fleet-owners'">
+                <div class="stat-info">
+                    <span class="label">Fleet Owners</span>
+                    <span class="value" id="stat-total-fleet-owners">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-building"></i></div>
+            </div>
+            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/fleet-owners?status=PENDING'">
+                <div class="stat-info">
+                    <span class="label">Pending Owners</span>
+                    <span class="value" id="stat-pending-fleet-owners">0</span>
+                </div>
+                <div class="stat-icon icon-orange"><i class="fas fa-clock"></i></div>
+            </div>
+            <div class="stat-card" id="sos-card" style="cursor:pointer; display:none;" onclick="window.location='/admin/map'">
+                <div class="stat-info">
+                    <span class="label" style="color: var(--danger-color)">ACTIVE SOS</span>
+                    <span class="value" style="color: var(--danger-color)" id="stat-active-sos">0</span>
+                </div>
+                <div class="stat-icon icon-red"><i class="fas fa-triangle-exclamation"></i></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-user-clock" style="color: var(--warning-color)"></i>
+                    Driver Registrations
+                </div>
+                <a href="/admin/drivers" class="btn btn-sm btn-outline-primary">View All</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Driver Information</th>
+                            <th>Region</th>
+                            <th>Vehicle Type</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="drivers-table-body">
+                        <tr><td colspan="5" class="text-center">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-tower-broadcast" style="color: var(--danger-color)"></i>
+                    Live Delivery Monitor
+                </div>
+                <span class="status-badge status-APPROVED">System Online</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Route Details</th>
+                            <th>Progress</th>
+                            <th>Assigned Driver</th>
+                        </tr>
+                    </thead>
+                    <tbody id="deliveries-table-body">
+                        <tr><td colspan="4" class="text-center">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('dashboard');
+            loadDashboardStats();
+        });
+
+        async function loadDashboardStats() {
+            try {
+                const data = await apiFetch('/api/admin/dashboard-stats');
+
+                if (data.admin) {
+                    document.getElementById('admin-username').innerText = data.admin.username || 'Administrator';
+                    document.getElementById('admin-avatar').innerText = (data.admin.username || 'A').substring(0, 1).toUpperCase();
+                    document.getElementById('admin-role').innerText = data.admin.role + (data.admin.region ? ' - ' + data.admin.region : '');
+                }
+
+                document.getElementById('stat-total-drivers').innerText = data.totalDrivers || 0;
+                document.getElementById('stat-total-deliveries').innerText = data.totalDeliveries || 0;
+                document.getElementById('stat-pending-count').innerText = data.pendingCount || 0;
+                document.getElementById('stat-online-count').innerText = data.onlineCount || 0;
+                document.getElementById('stat-pending-rentals').innerText = data.pendingRentals || 0;
+                document.getElementById('stat-total-fleet-owners').innerText = data.totalFleetOwners || 0;
+                document.getElementById('stat-pending-fleet-owners').innerText = data.pendingFleetOwners || 0;
+
+                if (data.activeSOSCount > 0) {
+                    document.getElementById('sos-card').style.display = 'flex';
+                    document.getElementById('stat-active-sos').innerText = data.activeSOSCount;
+                } else {
+                    document.getElementById('sos-card').style.display = 'none';
+                }
+
+                renderDriversTable(data.drivers || []);
+                renderDeliveriesTable(data.deliveries || []);
+            } catch (err) {
+                showToast('Error loading dashboard: ' + err.message, 'error');
+            }
+        }
+
+        function renderDriversTable(drivers) {
+            const tbody = document.getElementById('drivers-table-body');
+            if (drivers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No recent driver registrations</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = drivers.map(d => `
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="user-avatar" style="width:32px; height:32px; background:#f0f2f5; color:#666">${(d.name || 'D').substring(0,1)}</div>
+                            <div>
+                                <div class="fw-bold">${d.name || 'N/A'}</div>
+                                <div class="text-muted small">${d.email || ''}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>${d.region || 'N/A'}</td>
+                    <td><span class="text-capitalize">${d.vehicle || 'N/A'}</span></td>
+                    <td><span class="status-badge status-${d.status}">${d.status || 'PENDING'}</span></td>
+                    <td>
+                        ${(d.status === 'PENDING' || d.status === 'PENDING_DOCS') ? `
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-approve btn-sm" onclick="approveDriver('${d.id}')"><i class="fas fa-check"></i> Approve</button>
+                                <button class="btn btn-reject btn-sm" onclick="rejectDriver('${d.id}')"><i class="fas fa-xmark"></i> Reject</button>
+                            </div>
+                        ` : `
+                            <a href="/admin/drivers/${d.id}" class="btn btn-sm btn-light text-primary"><i class="fas fa-eye"></i> View Profile</a>
+                        `}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderDeliveriesTable(deliveries) {
+            const tbody = document.getElementById('deliveries-table-body');
+            if (deliveries.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No active deliveries</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = deliveries.map(del => `
+                <tr>
+                    <td class="fw-bold text-primary">#${del.id}</td>
+                    <td>
+                        <div><i class="fas fa-location-dot text-success me-1"></i>${del.pickup || 'Pickup'}</div>
+                        <div><i class="fas fa-location-arrow text-danger me-1"></i>${del.dropoff || 'Destination'}</div>
+                    </td>
+                    <td><span class="status-badge status-IN_TRANSIT">${del.status || 'IN_TRANSIT'}</span></td>
+                    <td><i class="fas fa-user-circle text-secondary me-1"></i>${del.driver_name || 'Searching...'}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function approveDriver(id) {
+            try {
+                await apiFetch('/api/admin/drivers/' + id + '/approve', { method: 'POST' });
+                showToast('Driver approved successfully', 'success');
+                loadDashboardStats();
+            } catch (e) {
+                showToast(e.message, 'error');
+            }
+        }
+
+        async function rejectDriver(id) {
+            try {
+                await apiFetch('/api/admin/drivers/' + id + '/reject', { method: 'POST' });
+                showToast('Driver rejected', 'info');
+                loadDashboardStats();
+            } catch (e) {
+                showToast(e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

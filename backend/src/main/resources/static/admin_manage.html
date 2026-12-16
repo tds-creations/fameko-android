@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fameko Admin - Regional Admins</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/admin.css" rel="stylesheet">
+</head>
+<body>
+    <div id="sidebar-container"></div>
+
+    <div class="main-content">
+        <div class="header d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="h4 fw-bold m-0"><i class="fas fa-user-shield text-primary me-2"></i>Regional Admin Management</h1>
+                <p class="text-muted small m-0">Create and manage regional administrator accounts</p>
+            </div>
+            <div class="user-profile">
+                <div class="user-avatar" id="admin-avatar">A</div>
+                <div style="display:flex; flex-direction:column">
+                    <span class="user-name" id="admin-username">Administrator</span>
+                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4 mb-4">
+            <h5 class="fw-bold mb-3">Create New Regional Admin</h5>
+            <form id="createAdminForm" onsubmit="handleCreateAdmin(event)">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <input type="text" id="newUsername" class="form-control" placeholder="Username" required>
+                    </div>
+                    <div class="col-md-4">
+                        <input type="password" id="newPassword" class="form-control" placeholder="Password" required>
+                    </div>
+                    <div class="col-md-4">
+                        <select id="newRegion" class="form-select" required>
+                            <option value="">Select Region</option>
+                            <option value="Greater Accra">Greater Accra</option>
+                            <option value="Ashanti">Ashanti</option>
+                            <option value="Western">Western</option>
+                            <option value="Central">Central</option>
+                            <option value="Eastern">Eastern</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-3"><i class="fas fa-user-plus me-1"></i>Create Admin Account</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Role</th>
+                            <th>Assigned Region</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admins-tbody">
+                        <tr><td colspan="4" class="text-center text-muted">Loading administrators...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/sidebar.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('admins');
+            const admin = await getAdminUser();
+            if (admin) {
+                document.getElementById('admin-username').innerText = admin.username;
+                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+            }
+            loadAdmins();
+        });
+
+        async function loadAdmins() {
+            try {
+                const admins = await apiFetch('/api/admin/admins');
+                const tbody = document.getElementById('admins-tbody');
+                if (!admins || admins.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No regional admins found</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = admins.map(a => `
+                    <tr>
+                        <td class="fw-bold">${a.username || 'N/A'}</td>
+                        <td><span class="badge badge-info">${a.role || 'REGIONAL_ADMIN'}</span></td>
+                        <td>${a.region || 'All Regions'}</td>
+                        <td><span class="status-badge status-APPROVED">ACTIVE</span></td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('Error loading admins: ' + e.message, 'error');
+            }
+        }
+
+        async function handleCreateAdmin(e) {
+            e.preventDefault();
+            const username = document.getElementById('newUsername').value;
+            const password = document.getElementById('newPassword').value;
+            const region = document.getElementById('newRegion').value;
+
+            try {
+                await apiFetch('/api/admin/admins/create', {
+                    method: 'POST',
+                    body: { username, password, region, role: 'REGIONAL_ADMIN' }
+                });
+                showToast('Admin created successfully', 'success');
+                document.getElementById('createAdminForm').reset();
+                loadAdmins();
+            } catch (err) {
+                showToast('Failed to create admin: ' + err.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

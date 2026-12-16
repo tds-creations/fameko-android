@@ -6,7 +6,6 @@ import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.server.thymeleaf.*
 import io.ktor.server.sessions.*
 import io.ktor.server.http.content.*
 import io.ktor.http.content.*
@@ -81,6 +80,15 @@ fun ApplicationCall.extractAuthenticatedCaller(): AuthenticatedCaller? {
     )
 }
 
+private suspend fun ApplicationCall.respondStaticHtml(htmlFileName: String) {
+    val stream = ApplicationCall::class.java.classLoader.getResourceAsStream("static/$htmlFileName")
+    if (stream == null) {
+        respondText("Page not found: $htmlFileName", ContentType.Text.Plain, HttpStatusCode.NotFound)
+    } else {
+        respondBytes(stream.readBytes(), ContentType.Text.Html)
+    }
+}
+
 fun Application.configureRouting() {
     install(io.ktor.server.plugins.statuspages.StatusPages) {
         exception<Throwable> { call, cause ->
@@ -94,7 +102,7 @@ fun Application.configureRouting() {
 
         get("/") { call.respondRedirect("/admin/dashboard") }
 
-        get("/admin/login") { call.respond(ThymeleafContent("login", emptyMap())) }
+        get("/admin/login") { call.respondStaticHtml("login.html") }
 
         post("/admin/api-login") {
             try {
@@ -146,97 +154,104 @@ fun Application.configureRouting() {
 
         // --- ADMIN PANEL ---
         authenticate("admin-auth") {
+            get("/api/admin/me") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not authenticated"))
+                } else {
+                    call.respond(mapOf(
+                        "username" to principal.username,
+                        "role" to principal.role,
+                        "region" to principal.region,
+                        "canViewAnalytics" to principal.canViewAnalytics
+                    ))
+                }
+            }
+
+            get("/api/admin/dashboard-stats") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val drivers = DatabaseRepository.getAllDrivers(region)
+                val fleetOwners = DatabaseRepository.getAllFleetOwners(region)
+                val stats = DatabaseRepository.getPlatformStats()
+                val rentals = DatabaseRepository.getAllRentals(region)
+                val liveDeliveries = DatabaseRepository.getActiveDeliveries()
+                val sosCount = RedisManager.getActiveSOSCount()
+
+                call.respond(mapOf<String, Any>(
+                    "drivers" to drivers.take(10),
+                    "totalDrivers" to drivers.size,
+                    "totalFleetOwners" to fleetOwners.size,
+                    "pendingCount" to drivers.count { it["status"] == "PENDING" || it["status"] == "PENDING_DOCS" },
+                    "pendingFleetOwners" to fleetOwners.count { it["status"] == "PENDING" },
+                    "onlineCount" to drivers.count { it["is_online"] == true },
+                    "totalRevenue" to (stats["totalRevenue"] ?: 0),
+                    "totalDebt" to (stats["totalDebt"] ?: 0),
+                    "totalDeliveries" to liveDeliveries.size,
+                    "pendingRentals" to rentals.count { it["status"] == "PENDING" },
+                    "activeSOSCount" to sosCount,
+                    "deliveries" to liveDeliveries.take(10),
+                    "admin" to mapOf(
+                        "username" to principal.username,
+                        "role" to principal.role,
+                        "region" to (principal.region ?: "All Regions")
+                    )
+                ))
+            }
+
+            post("/api/admin/drivers/{id}/approve") {
+                val idStr = call.parameters["id"]
+                val driverId = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid or missing ID"))
+                DatabaseRepository.updateDriverStatus(driverId, "APPROVED")
+                call.respond(mapOf("success" to true))
+            }
+
+            post("/api/admin/drivers/{id}/reject") {
+                val idStr = call.parameters["id"]
+                val driverId = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid or missing ID"))
+                DatabaseRepository.updateDriverStatus(driverId, "REJECTED")
+                call.respond(mapOf("success" to true))
+            }
+
+            get("/api/admin/region-alerts") {
+                val notifications = DatabaseRepository.getAdminNotifications(50)
+                val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
+                val activeCount = DatabaseRepository.getActiveCrossRegionDriverCount()
+                call.respond(mapOf(
+                    "notifications" to notifications,
+                    "activeDrivers" to activeDrivers,
+                    "activeCount" to activeCount
+                ))
+            }
+
             route("/admin") {
                 get("/dashboard") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
-                    
-                    val drivers = DatabaseRepository.getAllDrivers(region)
-                    val fleetOwners = DatabaseRepository.getAllFleetOwners(region)
-                    val stats = DatabaseRepository.getPlatformStats()
-                    val rentals = DatabaseRepository.getAllRentals(region)
-                    val liveDeliveries = DatabaseRepository.getActiveDeliveries()
-                    val sosCount = RedisManager.getActiveSOSCount()
-
-                    call.respond(ThymeleafContent("admin_dashboard", mapOf<String, Any>(
-                        "drivers" to drivers.take(10),
-                        "totalDrivers" to drivers.size,
-                        "totalFleetOwners" to fleetOwners.size,
-                        "pendingCount" to drivers.count { it["status"] == "PENDING" || it["status"] == "PENDING_DOCS" },
-                        "pendingFleetOwners" to fleetOwners.count { it["status"] == "PENDING" },
-                        "onlineCount" to drivers.count { it["is_online"] == true },
-                        "totalRevenue" to (stats["totalRevenue"] ?: 0),
-                        "totalDebt" to (stats["totalDebt"] ?: 0),
-                        "totalDeliveries" to liveDeliveries.size,
-                        "pendingRentals" to rentals.count { it["status"] == "PENDING" },
-                        "activeSOSCount" to sosCount,
-                        "deliveries" to liveDeliveries.take(10),
-                        "activePage" to "dashboard",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_dashboard.html")
                 }
 
                 get("/region-alerts") {
-                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
-                    val notifications = DatabaseRepository.getAdminNotifications(50)
-                    val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
-                    val activeCount = DatabaseRepository.getActiveCrossRegionDriverCount()
-                    call.respond(ThymeleafContent("admin_region_alerts", mapOf(
-                        "notifications" to notifications,
-                        "activeDrivers" to activeDrivers,
-                        "activeCount" to activeCount,
-                        "activePage" to "region_alerts",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_region_alerts.html")
                 }
 
                 get("/location-verification") {
-                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
-                    val pendingSuggestions = DatabaseRepository.getPendingDriverSuggestions(50)
-                    call.respond(ThymeleafContent("admin_map_features", mapOf(
-                        "pendingSuggestions" to pendingSuggestions,
-                        "activePage" to "location_verification",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_map_features.html")
+                }
+
+                get("/map-features") {
+                    call.respondStaticHtml("admin_map_features.html")
                 }
 
                 get("/drivers") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val statusFilter = call.parameters["status"]
-                    val regionFilter = call.parameters["region"]
-                    val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
-                    
-                    val allDrivers = DatabaseRepository.getAllDrivers(principalRegion)
-                    val filteredDrivers = allDrivers.filter { driver ->
-                        val drvStatus = driver["status"]?.toString() ?: ""
-                        val matchesStatus = when {
-                            statusFilter.isNullOrBlank() -> true
-                            statusFilter.equals("PENDING", ignoreCase = true) || statusFilter.equals("PENDING_DOCS", ignoreCase = true) -> {
-                                drvStatus.startsWith("PENDING", ignoreCase = true)
-                            }
-                            else -> drvStatus.equals(statusFilter, ignoreCase = true)
-                        }
-                        val matchesRegion = regionFilter.isNullOrBlank() || driver["region"]?.toString().equals(regionFilter, ignoreCase = true)
-                        matchesStatus && matchesRegion
-                    }
+                    call.respondStaticHtml("admin_drivers.html")
+                }
 
-                    // Group by region for better arrangement if requested
-                    val groupedDrivers = filteredDrivers.groupBy { it["region"].toString() }
-
-                    call.respond(ThymeleafContent("admin_drivers", mapOf(
-                        "drivers" to filteredDrivers,
-                        "groupedDrivers" to groupedDrivers,
-                        "activePage" to "drivers",
-                        "admin" to principal,
-                        "selectedStatus" to (statusFilter ?: ""),
-                        "selectedRegion" to (regionFilter ?: "")
-                    )))
+                get("/drivers/{id}") {
+                    call.respondStaticHtml("admin_driver_details.html")
                 }
 
                 get("/driver/{id}") {
-                    val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-                    val driver = DatabaseRepository.getDriverDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound)
-                    call.respond(ThymeleafContent("admin_driver_details", mapOf("driver" to driver, "activePage" to "drivers", "admin" to call.principal<AdminPrincipal>()!!)))
+                    call.respondStaticHtml("admin_driver_details.html")
                 }
 
                 post("/driver/approve/{id}") {
@@ -280,45 +295,15 @@ fun Application.configureRouting() {
 
                 // --- FLEET OWNERS ---
                 get("/fleet-owners") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val statusFilter = call.parameters["status"]
-                    val regionFilter = call.parameters["region"]
-                    val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                    call.respondStaticHtml("admin_fleet_owners.html")
+                }
 
-                    val allOwners = DatabaseRepository.getAllFleetOwners(principalRegion)
-                    val filteredOwners = allOwners.filter { owner ->
-                        val oStatus = owner["status"]?.toString() ?: ""
-                        val matchesStatus = when {
-                            statusFilter.isNullOrBlank() -> true
-                            statusFilter.equals("PENDING", ignoreCase = true) || statusFilter.equals("PENDING_DOCS", ignoreCase = true) -> {
-                                oStatus.startsWith("PENDING", ignoreCase = true)
-                            }
-                            else -> oStatus.equals(statusFilter, ignoreCase = true)
-                        }
-                        val matchesRegion = regionFilter.isNullOrBlank() || owner["region"]?.toString().equals(regionFilter, ignoreCase = true)
-                        matchesStatus && matchesRegion
-                    }
-
-                    val groupedOwners = filteredOwners.groupBy { it["region"].toString() }
-
-                    call.respond(ThymeleafContent("admin_fleet_owners", mapOf(
-                        "owners" to filteredOwners,
-                        "groupedOwners" to groupedOwners,
-                        "activePage" to "fleet-owners",
-                        "admin" to principal,
-                        "selectedStatus" to (statusFilter ?: ""),
-                        "selectedRegion" to (regionFilter ?: "")
-                    )))
+                get("/fleet-owners/{id}") {
+                    call.respondStaticHtml("admin_fleet_owner_details.html")
                 }
 
                 get("/fleet-owner/{id}") {
-                    val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-                    val owner = DatabaseRepository.getFleetOwnerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound)
-                    call.respond(ThymeleafContent("admin_fleet_owner_details", mapOf(
-                        "owner" to owner,
-                        "activePage" to "fleet-owners",
-                        "admin" to call.principal<AdminPrincipal>()!!
-                    )))
+                    call.respondStaticHtml("admin_fleet_owner_details.html")
                 }
 
                 post("/fleet-owner/approve/{id}") {
@@ -353,8 +338,7 @@ fun Application.configureRouting() {
 
 
                 get("/map") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    call.respond(ThymeleafContent("admin_map", mapOf("activePage" to "map", "admin" to principal)))
+                    call.respondStaticHtml("admin_map.html")
                 }
 
                 get("/live-locations") {
@@ -372,42 +356,15 @@ fun Application.configureRouting() {
                 }
 
                 get("/customers") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    call.respond(ThymeleafContent("admin_customers", mapOf(
-                        "customers" to DatabaseRepository.getAllCustomers(),
-                        "activePage" to "customers",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_customers.html")
                 }
 
                 get("/deliveries") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val filterType = call.parameters["type"] ?: "RIDE_HAILING"
-                    
-                    val allDeliveries = DatabaseRepository.getActiveDeliveries()
-                    val filtered = allDeliveries.filter { 
-                        if (filterType == "PACKAGE_DELIVERY") {
-                            it["service_type"] == "PACKAGE_DELIVERY"
-                        } else {
-                            it["service_type"] == "RIDE_HAILING" || it["service_type"] == "BOTH" || it["service_type"] == "car"
-                        }
-                    }
-
-                    call.respond(ThymeleafContent("admin_deliveries", mapOf(
-                        "deliveries" to filtered,
-                        "activePage" to "deliveries",
-                        "admin" to principal,
-                        "selectedType" to filterType
-                    )))
+                    call.respondStaticHtml("admin_deliveries.html")
                 }
 
                 get("/daily-payments") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    call.respond(ThymeleafContent("admin_daily_payments", mapOf(
-                        "payments" to DatabaseRepository.getPendingPayments(),
-                        "activePage" to "daily-payments",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_daily_payments.html")
                 }
 
                 post("/daily-payments/approve") {
@@ -425,13 +382,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/rentals") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
-                    call.respond(ThymeleafContent("admin_rentals", mapOf(
-                        "rentals" to DatabaseRepository.getAllRentals(region),
-                        "activePage" to "rentals",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_rentals.html")
                 }
 
                 post("/rentals/approve/{id}") {
@@ -451,21 +402,7 @@ fun Application.configureRouting() {
                 get("/pricing") {
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
-                    val config = DatabaseRepository.getPricingConfig()
-                    val errorMessage = when (call.parameters["error"]) {
-                        "invalid_everyday_discount" -> "Everyday Customer Discount must be between 10% and 15%."
-                        else -> null
-                    }
-                    val model = mutableMapOf<String, Any>(
-                        "pricing" to config,
-                        "rentalRates" to DatabaseRepository.getRentalRates(),
-                        "rideCategories" to DatabaseRepository.getRideCategories(),
-                        "activePage" to "pricing",
-                        "admin" to principal,
-                        "showSuccess" to (call.parameters["success"] == "true")
-                    )
-                    if (errorMessage != null) model["errorMessage"] = errorMessage
-                    call.respond(ThymeleafContent("admin_pricing", model))
+                    call.respondStaticHtml("admin_pricing.html")
                 }
 
                 post("/pricing/update") {
@@ -535,35 +472,13 @@ fun Application.configureRouting() {
                 }
 
                 get("/financials") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val month = call.parameters["month"]
-                    val date = call.parameters["date"]
-                    
-                    val stats = DatabaseRepository.getFinancialStats(month, date)
-
-                    call.respond(ThymeleafContent("admin_financials", mapOf(
-                        "activePage" to "financials",
-                        "admin" to principal,
-                        "selectedMonth" to (month ?: ""),
-                        "selectedDate" to (date ?: ""),
-                        "stats" to stats
-                    )))
+                    call.respondStaticHtml("admin_financials.html")
                 }
 
                 get("/settings") {
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
-                    val settings = DatabaseRepository.getSystemSettings()
-                    val accountSuccess = call.parameters["account_success"] == "true"
-                    val accountError = call.parameters["account_error"] ?: ""
-                    call.respond(ThymeleafContent("admin_settings", mapOf<String, Any>(
-                        "activePage" to "settings",
-                        "admin" to principal,
-                        "settings" to settings,
-                        "showSuccess" to (call.parameters["success"] == "true"),
-                        "accountSuccess" to accountSuccess,
-                        "accountError" to accountError
-                    )))
+                    call.respondStaticHtml("admin_settings.html")
                 }
 
                 post("/settings/update") {
@@ -604,15 +519,8 @@ fun Application.configureRouting() {
 
                 get("/admins") {
                     val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
-                    val accountSuccess = call.parameters["account_success"] == "true"
-                    val accountError = call.parameters["account_error"] ?: ""
-                    call.respond(ThymeleafContent("admin_manage", mapOf<String, Any>(
-                        "admins" to DatabaseRepository.getAllAdmins(),
-                        "activePage" to "admins",
-                        "admin" to principal,
-                        "accountSuccess" to accountSuccess,
-                        "accountError" to accountError
-                    )))
+                    if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
+                    call.respondStaticHtml("admin_manage.html")
                 }
 
                 post("/admins/create") {
@@ -656,14 +564,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/fleet") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    val vehicles = DatabaseRepository.getAllFleetVehicles()
-                    call.respond(ThymeleafContent("admin_fleet", mapOf(
-                        "vehicles" to vehicles,
-                        "activePage" to "fleet",
-                        "admin" to principal,
-                        "showSuccess" to (call.parameters["success"] == "true")
-                    )))
+                    call.respondStaticHtml("admin_fleet.html")
                 }
 
                 post("/fleet/update") {
@@ -696,13 +597,7 @@ fun Application.configureRouting() {
                 get("/intelligence") {
                     val principal = call.principal<AdminPrincipal>()!!
                     if (!principal.canViewAnalytics) return@get call.respondRedirect("/admin/dashboard")
-                    
-                    val report = IntelligenceService.getAnalyticsReport()
-                    call.respond(ThymeleafContent("admin_intelligence", mapOf(
-                        "activePage" to "intelligence",
-                        "admin" to principal,
-                        "report" to report
-                    )))
+                    call.respondStaticHtml("admin_intelligence.html")
                 }
 
                 post("/intelligence/simulate") {
@@ -741,39 +636,15 @@ fun Application.configureRouting() {
                 }
 
                 get("/database") {
-                    if (IS_PRODUCTION) return@get call.respond(HttpStatusCode.Forbidden, "Database Explorer disabled in production")
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
-                    
-                    val tables = DatabaseRepository.getAllTables()
-                    call.respond(ThymeleafContent("admin_db_explorer", mapOf<String, Any>(
-                        "activePage" to "database",
-                        "admin" to principal,
-                        "tables" to tables,
-                        "selectedTable" to ""
-                    )))
+                    call.respondStaticHtml("admin_db_explorer.html")
                 }
 
                 get("/database/{tableName}") {
-                    if (IS_PRODUCTION) return@get call.respond(HttpStatusCode.Forbidden, "Database Explorer disabled in production")
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
-                    
-                    val tableName = call.parameters["tableName"] ?: return@get call.respondRedirect("/admin/database")
-                    val tables = DatabaseRepository.getAllTables()
-                    
-                    if (tableName !in tables) return@get call.respondRedirect("/admin/database")
-                    
-                    val (columns, rows) = DatabaseRepository.getTableData(tableName)
-                    
-                    call.respond(ThymeleafContent("admin_db_explorer", mapOf<String, Any>(
-                        "activePage" to "database",
-                        "admin" to principal,
-                        "tables" to tables,
-                        "selectedTable" to tableName,
-                        "columns" to columns,
-                        "rows" to rows
-                    )))
+                    call.respondStaticHtml("admin_db_explorer.html")
                 }
 
                 get("/api/database/{tableName}") {
@@ -832,11 +703,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/support") {
-                    val principal = call.principal<AdminPrincipal>()!!
-                    call.respond(ThymeleafContent("admin_chat", mapOf(
-                        "activePage" to "support",
-                        "admin" to principal
-                    )))
+                    call.respondStaticHtml("admin_support.html")
                 }
             }
         }
@@ -844,6 +711,53 @@ fun Application.configureRouting() {
         // --- API ROUTES ---
 
         route("/api/admin") {
+            get("/drivers") {
+                val principal = call.principal<AdminPrincipal>()
+                val statusFilter = call.parameters["status"]
+                val regionFilter = call.parameters["region"]
+                val principalRegion = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
+
+                val allDrivers = DatabaseRepository.getAllDrivers(principalRegion)
+                val filtered = allDrivers.filter { driver ->
+                    val drvStatus = driver["status"]?.toString() ?: ""
+                    val matchesStatus = when {
+                        statusFilter.isNullOrBlank() -> true
+                        statusFilter.equals("PENDING", ignoreCase = true) || statusFilter.equals("PENDING_DOCS", ignoreCase = true) -> {
+                            drvStatus.startsWith("PENDING", ignoreCase = true)
+                        }
+                        else -> drvStatus.equals(statusFilter, ignoreCase = true)
+                    }
+                    val matchesRegion = regionFilter.isNullOrBlank() || driver["region"]?.toString().equals(regionFilter, ignoreCase = true)
+                    matchesStatus && matchesRegion
+                }
+                call.respond(filtered)
+            }
+
+            get("/drivers/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val driver = DatabaseRepository.getDriverDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Driver not found"))
+                call.respond(driver)
+            }
+
+            post("/drivers/{id}/{action}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val action = call.parameters["action"]?.lowercase() ?: ""
+                when (action) {
+                    "approve" -> DatabaseRepository.approveDriver(id, "Economy")
+                    "reject" -> DatabaseRepository.updateDriverStatus(id, "REJECTED")
+                    "suspend" -> DatabaseRepository.updateDriverStatus(id, "SUSPENDED")
+                    "release" -> DatabaseRepository.updateDriverStatus(id, "APPROVED")
+                    "terminate" -> DatabaseRepository.terminateDriverAccount(id)
+                    else -> return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid action"))
+                }
+                call.respond(mapOf("success" to true))
+            }
+
+            get("/intelligence/report") {
+                val report = IntelligenceService.getAnalyticsReport()
+                call.respond(report)
+            }
+
             get("/live-locations") {
                 call.respond(DatabaseRepository.getLiveLocations())
             }
@@ -858,6 +772,25 @@ fun Application.configureRouting() {
                     st.startsWith("PENDING", ignoreCase = true)
                 }
                 call.respond(drivers)
+            }
+
+            get("/admins") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal?.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Superadmin required"))
+                call.respond(DatabaseRepository.getAllAdmins())
+            }
+
+            post("/admins/create") {
+                val principal = call.principal<AdminPrincipal>()
+                if (principal?.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Superadmin required"))
+                val req = call.receive<Map<String, String>>()
+                val username = req["username"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing username"))
+                val password = req["password"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing password"))
+                val email = req["email"] ?: "$username@fameko.com"
+                val role = req["role"] ?: "REGIONAL_ADMIN"
+                val region = req["region"]
+                DatabaseRepository.createAdmin(username, email, password, role, region)
+                call.respond(mapOf("success" to true))
             }
 
             get("/stats") {
@@ -878,6 +811,39 @@ fun Application.configureRouting() {
 
             get("/daily-payments") {
                 call.respond(DatabaseRepository.getPendingPayments())
+            }
+
+            post("/daily-payments/approve/{id}") {
+                val idStr = call.parameters["id"]
+                val id = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                DatabaseRepository.approvePayment(id)
+                call.respond(mapOf("success" to true))
+            }
+
+            get("/fleet-owners") {
+                val principal = call.principal<AdminPrincipal>()
+                val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
+                call.respond(DatabaseRepository.getAllFleetOwners(region))
+            }
+
+            get("/fleet-owners/{id}") {
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val owner = DatabaseRepository.getFleetOwnerDetails(id)
+                if (owner != null) call.respond(owner) else call.respond(HttpStatusCode.NotFound, mapOf("error" to "Fleet owner not found"))
+            }
+
+            get("/rentals") {
+                val principal = call.principal<AdminPrincipal>()
+                val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
+                call.respond(DatabaseRepository.getAllRentals(region))
+            }
+
+            get("/pricing") {
+                call.respond(DatabaseRepository.getRideCategories())
+            }
+
+            get("/map-features") {
+                call.respond(DatabaseRepository.getPendingDriverSuggestions(50))
             }
 
             get("/customers") {
@@ -2495,31 +2461,18 @@ fun Application.configureRouting() {
         }
 
         get("/track/{token}") {
-            val token = call.parameters["token"] ?: ""
-            val tokenHash = DatabaseRepository.hashToken(token)
-            val isValid = DatabaseRepository.validatePublicTrackingToken(tokenHash) != null
-            
-            call.respond(ThymeleafContent("track", mapOf(
-                "token" to token,
-                "isValid" to isValid
-            )))
+            call.respondStaticHtml("track.html")
         }
 
         get("/track/{driverId}/{deliveryId}") {
-            val driverIdStr = call.parameters["driverId"] ?: "0"
-            val deliveryIdStr = call.parameters["deliveryId"] ?: "0"
-            val deliveryId = deliveryIdStr.toDoubleOrNull()?.toInt() ?: 0
+            call.respondStaticHtml("track.html")
+        }
 
-            // Backward compatibility for legacy numeric paths
-            val rawToken = DatabaseRepository.generateSecureToken()
-            val tokenHash = DatabaseRepository.hashToken(rawToken)
-            val expiresAtMs = System.currentTimeMillis() + 7200000
-            RedisManager.cacheTrackingToken(tokenHash, deliveryId, "DELIVERY", 1, expiresAtMs)
-
-            call.respond(ThymeleafContent("track", mapOf(
-                "token" to rawToken,
-                "isValid" to true
-            )))
+        get("/api/track/{token}") {
+            val token = call.parameters["token"] ?: ""
+            val tokenHash = DatabaseRepository.hashToken(token)
+            val trackingData = DatabaseRepository.getPublicTrackingDataByToken(tokenHash)
+            call.respond(trackingData)
         }
 
         get("/public-track/{token}") {
