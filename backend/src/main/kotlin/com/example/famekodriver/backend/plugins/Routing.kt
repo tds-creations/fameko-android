@@ -554,11 +554,15 @@ fun Application.configureRouting() {
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     val settings = DatabaseRepository.getSystemSettings()
-                    call.respond(ThymeleafContent("admin_settings", mapOf(
+                    val accountSuccess = call.parameters["account_success"] == "true"
+                    val accountError = call.parameters["account_error"] ?: ""
+                    call.respond(ThymeleafContent("admin_settings", mapOf<String, Any>(
                         "activePage" to "settings",
                         "admin" to principal,
                         "settings" to settings,
-                        "showSuccess" to (call.parameters["success"] == "true")
+                        "showSuccess" to (call.parameters["success"] == "true"),
+                        "accountSuccess" to accountSuccess,
+                        "accountError" to accountError
                     )))
                 }
 
@@ -592,16 +596,23 @@ fun Application.configureRouting() {
                     val result = DatabaseRepository.updateAdminOwnCredentials(adminId, newUsername, newEmail, oldPassword, newPassword)
                     if (result.first) {
                         call.sessions.set(AdminSession(newUsername, principal.role, principal.region, principal.canViewAnalytics))
-                        call.respondRedirect("/admin/settings?account_success=true")
+                        call.respondRedirect("/admin/admins?account_success=true")
                     } else {
-                        call.respondRedirect("/admin/settings?account_error=" + java.net.URLEncoder.encode(result.second, "UTF-8"))
+                        call.respondRedirect("/admin/admins?account_error=" + java.net.URLEncoder.encode(result.second, "UTF-8"))
                     }
                 }
 
                 get("/admins") {
                     val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
-                    if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
-                    call.respond(ThymeleafContent("admin_manage", mapOf("admins" to DatabaseRepository.getAllAdmins(), "activePage" to "admins", "admin" to principal)))
+                    val accountSuccess = call.parameters["account_success"] == "true"
+                    val accountError = call.parameters["account_error"] ?: ""
+                    call.respond(ThymeleafContent("admin_manage", mapOf<String, Any>(
+                        "admins" to DatabaseRepository.getAllAdmins(),
+                        "activePage" to "admins",
+                        "admin" to principal,
+                        "accountSuccess" to accountSuccess,
+                        "accountError" to accountError
+                    )))
                 }
 
                 post("/admins/create") {

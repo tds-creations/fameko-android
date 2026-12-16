@@ -253,11 +253,11 @@
             </div>
         </div>
 
-        <div th:if="${param.account_success}" class="success-msg" style="margin-bottom: 20px; background: #ECFDF5; color: #059669; padding: 12px 16px; border-radius: 8px; font-weight: 600;">
+        <div th:if="${accountSuccess == true}" class="success-msg" style="margin-bottom: 20px; background: #ECFDF5; color: #059669; padding: 12px 16px; border-radius: 8px; font-weight: 600;">
             <i class="fas fa-check-circle"></i> Your account profile and login credentials have been updated successfully!
         </div>
-        <div th:if="${param.account_error}" class="error-msg" style="margin-bottom: 20px; background: #FEE2E2; color: #DC2626; padding: 12px 16px; border-radius: 8px; font-weight: 600;">
-            <i class="fas fa-exclamation-circle"></i> <span th:text="${param.account_error}">Error updating credentials</span>
+        <div th:if="${accountError != null and not #strings.isEmpty(accountError)}" class="error-msg" style="margin-bottom: 20px; background: #FEE2E2; color: #DC2626; padding: 12px 16px; border-radius: 8px; font-weight: 600;">
+            <i class="fas fa-exclamation-circle"></i> <span th:text="${accountError}">Error updating credentials</span>
         </div>
 
         <!-- My Account & Credentials Update Card (Available for ALL Admins) -->
