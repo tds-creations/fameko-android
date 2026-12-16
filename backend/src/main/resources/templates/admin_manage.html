@@ -390,11 +390,11 @@
                                             th:onclick="'openEditAdminModal(' + ${a['id']} + ', \'' + ${a['username']} + '\', \'' + ${a['email']} + '\', \'' + ${a['role']} + '\', \'' + ${a['region'] != null ? a['region'] : ''} + '\', ' + ${a['is_active']} + ')'">
                                         <i class="fas fa-pen"></i> Edit
                                     </button>
-                                    <form th:action="${'/admin/admins/toggle-status/' + a['id']}" method="post" style="display: inline;">
+                                    <form th:attr="action=${'/admin/admins/toggle-status/' + a['id']}" method="post" style="display: inline;">
                                         <button type="submit" class="btn" th:style="${a['is_active'] == true ? 'background: #FEF2F2; color: #DC2626; border: 1px solid #FCA5A5; font-size: 0.75rem; padding: 6px 12px;' : 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; font-size: 0.75rem; padding: 6px 12px;'}"
                                                 th:text="${a['is_active'] == true ? 'Disable' : 'Enable'}">Disable</button>
                                     </form>
-                                    <form th:action="${'/admin/admins/delete/' + a['id']}" method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to permanently delete this administrator account?');">
+                                    <form th:attr="action=${'/admin/admins/delete/' + a['id']}" method="post" style="display: inline;" onsubmit="return confirm('Are you sure you want to permanently delete this administrator account?');">
                                         <button type="submit" class="btn" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FCA5A5; font-size: 0.75rem; padding: 6px 12px;"><i class="fas fa-trash"></i></button>
                                     </form>
                                 </div>

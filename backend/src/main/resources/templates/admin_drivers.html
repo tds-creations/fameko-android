@@ -294,12 +294,12 @@
                                     <div th:with="s=${driver['status'] != null ? driver['status'].toString().toUpperCase() : 'UNKNOWN'}"
                                          style="display:flex; gap:8px">
                                         <th:block th:if="${s == 'PENDING' or s == 'PENDING_DOCS'}">
-                                            <form th:action="${'/admin/driver/approve/' + driver['id']}" method="post">
+                                            <form th:attr="action=${'/admin/driver/approve/' + driver['id']}" method="post">
                                                 <button type="submit" class="btn btn-approve">
                                                     <i class="fas fa-check"></i> Approve
                                                 </button>
                                             </form>
-                                            <form th:action="${'/admin/driver/reject/' + driver['id']}" method="post">
+                                            <form th:attr="action=${'/admin/driver/reject/' + driver['id']}" method="post">
                                                 <button type="submit" class="btn btn-reject">
                                                     <i class="fas fa-xmark"></i> Reject
                                                 </button>
@@ -307,7 +307,7 @@
                                         </th:block>
 
                                         <th:block th:if="${s == 'APPROVED'}">
-                                            <form th:action="${'/admin/driver/suspend/' + driver['id']}" method="post">
+                                            <form th:attr="action=${'/admin/driver/suspend/' + driver['id']}" method="post">
                                                 <button type="submit" class="btn btn-reject" style="background: rgba(220, 53, 69, 0.1);">
                                                     <i class="fas fa-ban"></i> Suspend
                                                 </button>
