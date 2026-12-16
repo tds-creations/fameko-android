@@ -236,7 +236,7 @@
     </script>
 </head>
 <body>
-    <div th:replace="~{admin_sidebar :: sidebar}"></div>
+    <div th:replace="admin_sidebar :: sidebar"></div>
 
     <div class="main-content" id="main-content">
         <div class="header">
@@ -488,6 +488,6 @@
             document.getElementById('editAdminModal').style.display = 'none';
         }
     </script>
-    <div th:replace="~{admin_sos_notifier :: sos_notifier}"></div>
+    <div th:replace="admin_sos_notifier :: sos_notifier"></div>
 </body>
 </html>
