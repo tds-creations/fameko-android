@@ -580,6 +580,24 @@ fun Application.configureRouting() {
                     call.respondRedirect("/admin/settings?success=true")
                 }
 
+                post("/account/update") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respondRedirect("/admin/login")
+                    val adminId = DatabaseRepository.getAdminIdByUsername(principal.username) ?: return@post call.respondRedirect("/admin/settings?error=admin_not_found")
+                    val p = call.receiveParameters()
+                    val newUsername = p["username"] ?: principal.username
+                    val newEmail = p["email"] ?: ""
+                    val oldPassword = p["oldPassword"]
+                    val newPassword = p["newPassword"]
+
+                    val result = DatabaseRepository.updateAdminOwnCredentials(adminId, newUsername, newEmail, oldPassword, newPassword)
+                    if (result.first) {
+                        call.sessions.set(AdminSession(newUsername, principal.role, principal.region, principal.canViewAnalytics))
+                        call.respondRedirect("/admin/settings?account_success=true")
+                    } else {
+                        call.respondRedirect("/admin/settings?account_error=" + java.net.URLEncoder.encode(result.second, "UTF-8"))
+                    }
+                }
+
                 get("/admins") {
                     val principal = call.principal<AdminPrincipal>()!!
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
@@ -589,6 +607,38 @@ fun Application.configureRouting() {
                 post("/admins/create") {
                     val p = call.receiveParameters()
                     DatabaseRepository.createAdmin(p["username"]!!, p["email"]!!, p["password"]!!, p["role"]!!, p["region"])
+                    call.respondRedirect("/admin/admins")
+                }
+
+                post("/admins/update/{id}") {
+                    val principal = call.principal<AdminPrincipal>()!!
+                    if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
+                    val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    val p = call.receiveParameters()
+                    val username = p["username"] ?: ""
+                    val email = p["email"] ?: ""
+                    val role = p["role"] ?: "REGIONAL_ADMIN"
+                    val region = p["region"]
+                    val isActive = p["is_active"] == "true" || p["isActive"] == "true"
+                    val newPassword = p["password"]
+
+                    DatabaseRepository.updateAdminBySuperAdmin(id, username, email, role, region, isActive, newPassword)
+                    call.respondRedirect("/admin/admins")
+                }
+
+                post("/admins/toggle-status/{id}") {
+                    val principal = call.principal<AdminPrincipal>()!!
+                    if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
+                    val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    DatabaseRepository.toggleAdminActiveStatus(id)
+                    call.respondRedirect("/admin/admins")
+                }
+
+                post("/admins/delete/{id}") {
+                    val principal = call.principal<AdminPrincipal>()!!
+                    if (principal.role != "SUPERADMIN") return@post call.respondRedirect("/admin/dashboard")
+                    val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    DatabaseRepository.deleteAdminAccount(id)
                     call.respondRedirect("/admin/admins")
                 }
 

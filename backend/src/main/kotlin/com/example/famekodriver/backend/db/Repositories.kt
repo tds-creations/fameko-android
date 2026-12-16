@@ -3667,6 +3667,192 @@ object DatabaseRepository {
         }
     }
 
+    fun updateAdminOwnCredentials(
+        adminId: Int,
+        newUsername: String,
+        newEmail: String,
+        oldPassword: String? = null,
+        newPassword: String? = null
+    ): Pair<Boolean, String> {
+        val cleanUser = newUsername.trim()
+        val cleanEmail = newEmail.trim()
+        if (cleanUser.length < 3) return Pair(false, "Username must be at least 3 characters")
+        if (cleanEmail.length < 5 || !cleanEmail.contains("@")) return Pair(false, "Please enter a valid email address")
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlCheck = "SELECT id FROM admins WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND id != ?"
+                val stmtCheck = conn.prepareStatement(sqlCheck)
+                stmtCheck.setString(1, cleanUser)
+                stmtCheck.setString(2, cleanEmail)
+                stmtCheck.setInt(3, adminId)
+                if (stmtCheck.executeQuery().next()) {
+                    return Pair(false, "Username or Email is already in use by another admin account.")
+                }
+
+                if (!newPassword.isNullOrBlank()) {
+                    if (oldPassword.isNullOrBlank()) {
+                        return Pair(false, "Current password is required to set a new password.")
+                    }
+                    val sqlPass = "SELECT password FROM admins WHERE id = ?"
+                    val stmtPass = conn.prepareStatement(sqlPass)
+                    stmtPass.setInt(1, adminId)
+                    val rsPass = stmtPass.executeQuery()
+                    if (!rsPass.next()) return Pair(false, "Admin account not found")
+                    val dbPass = rsPass.getString("password")
+
+                    var isMatch = false
+                    try {
+                        isMatch = BCrypt.checkpw(oldPassword, dbPass)
+                    } catch (_: Throwable) {
+                        isMatch = (oldPassword == dbPass)
+                    }
+
+                    if (!isMatch) {
+                        return Pair(false, "Incorrect current password.")
+                    }
+
+                    val hashedNew = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt())
+                    val sqlUpdatePass = "UPDATE admins SET username = ?, email = ?, password = ? WHERE id = ?"
+                    val stmtUpPass = conn.prepareStatement(sqlUpdatePass)
+                    stmtUpPass.setString(1, cleanUser)
+                    stmtUpPass.setString(2, cleanEmail)
+                    stmtUpPass.setString(3, hashedNew)
+                    stmtUpPass.setInt(4, adminId)
+                    stmtUpPass.executeUpdate()
+                } else {
+                    val sqlUpdate = "UPDATE admins SET username = ?, email = ? WHERE id = ?"
+                    val stmtUp = conn.prepareStatement(sqlUpdate)
+                    stmtUp.setString(1, cleanUser)
+                    stmtUp.setString(2, cleanEmail)
+                    stmtUp.setInt(3, adminId)
+                    stmtUp.executeUpdate()
+                }
+
+                return Pair(true, "Profile and credentials updated successfully!")
+            }
+        } catch (e: Exception) {
+            println("Error updating own admin credentials: ${e.message}")
+            return Pair(false, "Database error updating account details")
+        }
+    }
+
+    fun updateAdminBySuperAdmin(
+        adminId: Int,
+        username: String,
+        email: String,
+        role: String,
+        region: String?,
+        isActive: Boolean,
+        newPassword: String? = null
+    ): Pair<Boolean, String> {
+        val cleanUser = username.trim()
+        val cleanEmail = email.trim()
+        if (cleanUser.length < 3) return Pair(false, "Username must be at least 3 characters")
+        if (cleanEmail.length < 5 || !cleanEmail.contains("@")) return Pair(false, "Please enter a valid email address")
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlCheck = "SELECT id FROM admins WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND id != ?"
+                val stmtCheck = conn.prepareStatement(sqlCheck)
+                stmtCheck.setString(1, cleanUser)
+                stmtCheck.setString(2, cleanEmail)
+                stmtCheck.setInt(3, adminId)
+                if (stmtCheck.executeQuery().next()) {
+                    return Pair(false, "Username or Email is already taken by another admin.")
+                }
+
+                val cleanRegion = region?.trim()?.ifEmpty { null }
+
+                if (!newPassword.isNullOrBlank()) {
+                    val hashed = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt())
+                    val sql = "UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ?, password = ? WHERE id = ?"
+                    val stmt = conn.prepareStatement(sql)
+                    stmt.setString(1, cleanUser)
+                    stmt.setString(2, cleanEmail)
+                    stmt.setString(3, role)
+                    stmt.setString(4, cleanRegion)
+                    stmt.setBoolean(5, isActive)
+                    stmt.setString(6, hashed)
+                    stmt.setInt(7, adminId)
+                    stmt.executeUpdate()
+                } else {
+                    val sql = "UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ? WHERE id = ?"
+                    val stmt = conn.prepareStatement(sql)
+                    stmt.setString(1, cleanUser)
+                    stmt.setString(2, cleanEmail)
+                    stmt.setString(3, role)
+                    stmt.setString(4, cleanRegion)
+                    stmt.setBoolean(5, isActive)
+                    stmt.setInt(6, adminId)
+                    stmt.executeUpdate()
+                }
+
+                return Pair(true, "Administrator account updated successfully!")
+            }
+        } catch (e: Exception) {
+            println("Error updating admin account by SuperAdmin: ${e.message}")
+            return Pair(false, "Database error updating administrator account")
+        }
+    }
+
+    fun toggleAdminActiveStatus(adminId: Int): Boolean {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "UPDATE admins SET is_active = NOT is_active WHERE id = ?"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setInt(1, adminId)
+                return stmt.executeUpdate() > 0
+            }
+        } catch (e: Exception) {
+            println("Error toggling admin active status: ${e.message}")
+        }
+        return false
+    }
+
+    fun deleteAdminAccount(adminId: Int): Pair<Boolean, String> {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlCount = "SELECT COUNT(*) FROM admins WHERE role = 'SUPERADMIN' AND is_active = true"
+                val rsCount = conn.createStatement().executeQuery(sqlCount)
+                if (rsCount.next()) {
+                    val superCount = rsCount.getInt(1)
+                    val sqlCheck = "SELECT role FROM admins WHERE id = ?"
+                    val stmtCheck = conn.prepareStatement(sqlCheck)
+                    stmtCheck.setInt(1, adminId)
+                    val rsCheck = stmtCheck.executeQuery()
+                    if (rsCheck.next() && rsCheck.getString("role") == "SUPERADMIN" && superCount <= 1) {
+                        return Pair(false, "Cannot delete the last active Super Administrator account.")
+                    }
+                }
+
+                val sqlDelete = "DELETE FROM admins WHERE id = ?"
+                val stmtDelete = conn.prepareStatement(sqlDelete)
+                stmtDelete.setInt(1, adminId)
+                val deleted = stmtDelete.executeUpdate() > 0
+                return Pair(deleted, if (deleted) "Administrator deleted" else "Account not found")
+            }
+        } catch (e: Exception) {
+            println("Error deleting admin account: ${e.message}")
+            return Pair(false, "Database error deleting administrator")
+        }
+    }
+
+    fun getAdminIdByUsername(username: String): Int? {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT id, email FROM admins WHERE LOWER(username) = LOWER(?)"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, username)
+                val rs = stmt.executeQuery()
+                if (rs.next()) return rs.getInt("id")
+            }
+        } catch (e: Exception) {
+            println("Error in getAdminIdByUsername: ${e.message}")
+        }
+        return null
+    }
+
     fun loginAdmin(userOrEmail: String, pass: String): Map<String, Any>? {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val sql = "SELECT id, username, role, password FROM admins WHERE (LOWER(username) = ? OR LOWER(email) = ?)"
