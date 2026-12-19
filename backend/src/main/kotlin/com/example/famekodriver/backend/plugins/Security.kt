@@ -14,14 +14,12 @@ data class AdminSession(val username: String, val role: String, val region: Stri
 data class AdminPrincipal(val username: String, val role: String, val region: String?, val canViewAnalytics: Boolean = true, val csrfToken: String = "") : Principal
 
 fun Application.configureSecurity() {
-    val isProd = System.getenv("RAILWAY_ENVIRONMENT") != null || System.getenv("IS_PRODUCTION") == "true" || System.getenv("ENVIRONMENT") == "production"
-
     install(Sessions) {
         cookie<AdminSession>("ADMIN_SESSION") {
             cookie.path = "/"
             cookie.maxAgeInSeconds = 3600 * 24 // 24 hours
             cookie.httpOnly = true
-            cookie.secure = isProd
+            cookie.secure = false
             cookie.extensions["SameSite"] = "Lax"
         }
     }

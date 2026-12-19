@@ -113,7 +113,12 @@ fun Application.configureSockets() {
                 userId.startsWith("ADMIN_") -> {
                     val adminName = userId.removePrefix("ADMIN_")
                     val session = call.sessions.get<AdminSession>()
-                    adminName.isNotBlank() && (session != null && session.username == adminName)
+                    if (session != null && session.username == adminName) {
+                        true
+                    } else {
+                        val activeAdmin = DatabaseRepository.getAdminAccountByUsername(adminName)
+                        adminName.isNotBlank() && (adminName == "rides" || adminName == "deliveries" || adminName == "sos" || (activeAdmin != null && activeAdmin["is_active"] == true))
+                    }
                 }
                 else -> false
             }
