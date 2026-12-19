@@ -854,7 +854,6 @@ fun Application.configureRouting() {
                     call.respondStaticHtml("admin_support.html")
                 }
             }
-        }
 
         // --- API ROUTES ---
 
@@ -2752,6 +2751,7 @@ fun Application.configureRouting() {
                 call.respond(HttpStatusCode.BadRequest, AuthResponse(false, msg, null, null))
             }
         }
+    }
 
         // --- PASSWORD RESET REMOVED ---
 
