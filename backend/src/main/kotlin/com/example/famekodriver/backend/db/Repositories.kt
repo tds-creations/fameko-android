@@ -1425,7 +1425,7 @@ object DatabaseRepository {
         val hasPkgCategory = !packageCategory.isNullOrBlank()
 
         fun isDeliveryKeyword(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel")
-        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("economy") || s.contains("comfort") || s.contains("pragya")
+        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("economy") || s.contains("comfort") || s.contains("pragya") || s.contains("basic") || s.contains("standard") || s.contains("executive") || s.contains("car") || s.contains("saloon") || s.contains("taxi") || s.contains("okada") || s.contains("bike") || s.contains("motorcycle") || s.contains("sedan") || s.contains("suv") || s.contains("tricycle")
 
         val delIsDelivery = isDeliveryKeyword(delType)
         val delIsRide = isRideKeyword(delType)
@@ -1447,7 +1447,7 @@ object DatabaseRepository {
             return "DELIVERY"
         }
 
-        if (delIsRide || ordIsRide) {
+        if (delIsRide || ordIsRide || (!hasPkgCategory && (delType.isNotBlank() || ordType.isNotBlank()))) {
             return "RIDE"
         }
 
