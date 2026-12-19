@@ -1419,35 +1419,34 @@ object DatabaseRepository {
         return stats
     }
 
-    fun classifyServiceType(delServiceType: String?, orderType: String?, packageCategory: String?): String {
+    fun classifyServiceType(
+        delServiceType: String?,
+        orderType: String?,
+        packageCategory: String?,
+        recipientName: String? = null,
+        recipientPhone: String? = null
+    ): String {
         val delType = (delServiceType ?: "").trim().lowercase()
         val ordType = (orderType ?: "").trim().lowercase()
         val hasPkgCategory = !packageCategory.isNullOrBlank()
+        val hasRecipient = !recipientName.isNullOrBlank() || !recipientPhone.isNullOrBlank()
 
-        fun isDeliveryKeyword(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel")
-        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("economy") || s.contains("comfort") || s.contains("pragya") || s.contains("basic") || s.contains("standard") || s.contains("executive") || s.contains("car") || s.contains("saloon") || s.contains("taxi") || s.contains("okada") || s.contains("bike") || s.contains("motorcycle") || s.contains("sedan") || s.contains("suv") || s.contains("tricycle")
+        fun isDeliveryKeyword(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel") || s.contains("cargo") || s.contains("dispatch") || s.contains("freight") || s.contains("express")
+        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("hailing")
 
         val delIsDelivery = isDeliveryKeyword(delType)
-        val delIsRide = isRideKeyword(delType)
-
         val ordIsDelivery = isDeliveryKeyword(ordType)
+
+        val delIsRide = isRideKeyword(delType)
         val ordIsRide = isRideKeyword(ordType)
 
-        // Conflict check between delivery_service_type and order_type
-        if ((delIsDelivery && ordIsRide) || (delIsRide && ordIsDelivery)) {
-            return "UNKNOWN"
-        }
-
-        // Unknown check: all fields missing/blank
-        if (delType.isBlank() && ordType.isBlank() && !hasPkgCategory) {
-            return "UNKNOWN"
-        }
-
-        if (delIsDelivery || ordIsDelivery || (delType.isBlank() && ordType.isBlank() && hasPkgCategory)) {
+        // 1. Explicit Delivery Indicators (package category, recipient info, or delivery keywords)
+        if (hasPkgCategory || hasRecipient || delIsDelivery || ordIsDelivery) {
             return "DELIVERY"
         }
 
-        if (delIsRide || ordIsRide || (!hasPkgCategory && (delType.isNotBlank() || ordType.isNotBlank()))) {
+        // 2. Explicit Ride Indicators (ride/passenger keywords or no recipient & no package category)
+        if (delIsRide || ordIsRide || (!hasPkgCategory && !hasRecipient)) {
             return "RIDE"
         }
 
@@ -1495,7 +1494,9 @@ object DatabaseRepository {
                     val delServiceType = rs.getString("delivery_service_type")
                     val orderType = rs.getString("order_type")
                     val pkgCategory = rs.getString("package_category")
-                    val resolvedServiceType = classifyServiceType(delServiceType, orderType, pkgCategory)
+                    val recName = rs.getString("recipient_name")
+                    val recPhone = rs.getString("recipient_phone")
+                    val resolvedServiceType = classifyServiceType(delServiceType, orderType, pkgCategory, recName, recPhone)
 
                     val custReg = rs.getString("customer_region") ?: ""
                     val drvReg = rs.getString("driver_region") ?: ""

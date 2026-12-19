@@ -431,8 +431,8 @@ object DatabaseInitializer {
             "CREATE INDEX IF NOT EXISTS idx_map_feature_audit_feature ON map_feature_audit_logs(feature_id);",
             "CREATE INDEX IF NOT EXISTS idx_deliveries_order_id ON deliveries(order_id);",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT;",
-            "UPDATE orders SET order_type = 'PACKAGE_DELIVERY' WHERE (package_category IS NOT NULL AND package_category != '') AND (order_type IS NULL OR order_type = '');",
-            "UPDATE orders SET order_type = 'RIDE_HAILING' WHERE (package_category IS NULL OR package_category = '') AND (order_type IS NULL OR order_type = '');"
+            "UPDATE orders SET order_type = 'PACKAGE_DELIVERY' WHERE ((package_category IS NOT NULL AND package_category != '') OR (recipient_name IS NOT NULL AND recipient_name != '') OR (recipient_phone IS NOT NULL AND recipient_phone != ''));",
+            "UPDATE orders SET order_type = 'RIDE_HAILING' WHERE (package_category IS NULL OR package_category = '') AND (recipient_name IS NULL OR recipient_name = '') AND (recipient_phone IS NULL OR recipient_phone = '');"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { sql ->
