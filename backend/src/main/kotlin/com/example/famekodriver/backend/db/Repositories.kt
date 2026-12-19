@@ -103,23 +103,80 @@ object DatabaseRepository {
         everydayDiscountPercent: Int? = null,
         rentalCommission: Double? = null
     ): PricingConfig {
-        DatabaseInitializer.getDataSource().connection.use { conn ->
-            val calcRentalComm = if (rentalCommission != null) rentalCommission else {
-                if (rentalOwnerComm != null || rentalGuestFee != null) {
-                    val current = getPricingConfig()
-                    val oComm = rentalOwnerComm ?: current.rentalOwnerCommissionPercent
-                    val gFee = rentalGuestFee ?: current.rentalCustomerServiceFeePercent
-                    oComm + gFee
-                } else null
+        fun validateRate(valDouble: Double?, name: String): Double? {
+            if (valDouble == null) return null
+            if (valDouble.isNaN() || valDouble.isInfinite() || valDouble < 0.0) {
+                throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
             }
-            val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent), rental_commission_percent=COALESCE(?, rental_commission_percent), version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP"
-            conn.prepareStatement(sql).apply {
-                setObject(1, baseFare); setObject(2, perKmRate); setObject(3, perMinuteRate); setObject(4, minFare)
-                setObject(5, milestoneInterval); setObject(6, milestoneDiscount); setObject(7, driverCommission); setObject(8, peakMultiplier); setObject(9, dailyServiceFee)
-                setObject(10, rentalOwnerComm); setObject(11, rentalGuestFee)
-                setObject(12, everydayDiscountEnabled); setObject(13, everydayDiscountPercent)
-                setObject(14, calcRentalComm)
-                executeUpdate()
+            return valDouble
+        }
+
+        fun validateCommission(comm: Double?, name: String): Double? {
+            if (comm == null) return null
+            if (comm.isNaN() || comm.isInfinite() || comm < 0.0 || comm > 100.0) {
+                throw IllegalArgumentException("Invalid $name: must be between 0.0 and 100.0")
+            }
+            return comm
+        }
+
+        val cleanBaseFare = validateRate(baseFare, "baseFare")
+        val cleanPerKm = validateRate(perKmRate, "perKmRate")
+        val cleanPerMin = validateRate(perMinuteRate, "perMinuteRate")
+        val cleanMinFare = validateRate(minFare, "minFare")
+        val cleanDailyFee = validateRate(dailyServiceFee, "dailyServiceFee")
+        val cleanDriverComm = validateCommission(driverCommission, "driverCommission")
+        val cleanRentalOwnerComm = validateCommission(rentalOwnerComm, "rentalOwnerCommission")
+        val cleanRentalGuestFee = validateCommission(rentalGuestFee, "rentalCustomerFee")
+        val cleanPeak = if (peakMultiplier != null) {
+            if (peakMultiplier.isNaN() || peakMultiplier.isInfinite() || peakMultiplier < 1.0) {
+                throw IllegalArgumentException("Invalid peakMultiplier: must be >= 1.0")
+            }
+            peakMultiplier
+        } else null
+
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                val calcRentalComm = if (rentalCommission != null) rentalCommission else {
+                    if (cleanRentalOwnerComm != null || cleanRentalGuestFee != null) {
+                        var dbOwnerComm = 10.0
+                        var dbGuestFee = 5.0
+                        conn.prepareStatement("SELECT rental_owner_commission_percent, rental_customer_service_fee_percent FROM pricing_config LIMIT 1").use { cStmt ->
+                            cStmt.executeQuery().use { cRs ->
+                                if (cRs.next()) {
+                                    dbOwnerComm = cRs.getDouble("rental_owner_commission_percent")
+                                    dbGuestFee = cRs.getDouble("rental_customer_service_fee_percent")
+                                }
+                            }
+                        }
+                        val oComm = cleanRentalOwnerComm ?: dbOwnerComm
+                        val gFee = cleanRentalGuestFee ?: dbGuestFee
+                        oComm + gFee
+                    } else null
+                }
+                val sql = "UPDATE pricing_config SET base_fare=COALESCE(?, base_fare), per_km_rate=COALESCE(?, per_km_rate), per_minute_rate=COALESCE(?, per_minute_rate), min_fare=COALESCE(?, min_fare), milestone_interval=COALESCE(?, milestone_interval), milestone_discount_percent=COALESCE(?, milestone_discount_percent), driver_commission_percent=COALESCE(?, driver_commission_percent), peak_multiplier=COALESCE(?, peak_multiplier), daily_service_fee=COALESCE(?, daily_service_fee), rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), everyday_discount_enabled=COALESCE(?, everyday_discount_enabled), everyday_discount_percent=COALESCE(?, everyday_discount_percent), rental_commission_percent=COALESCE(?, rental_commission_percent), version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setObject(1, cleanBaseFare); stmt.setObject(2, cleanPerKm); stmt.setObject(3, cleanPerMin); stmt.setObject(4, cleanMinFare)
+                stmt.setObject(5, milestoneInterval); stmt.setObject(6, milestoneDiscount); stmt.setObject(7, cleanDriverComm); stmt.setObject(8, cleanPeak); stmt.setObject(9, cleanDailyFee)
+                stmt.setObject(10, cleanRentalOwnerComm); stmt.setObject(11, cleanRentalGuestFee)
+                stmt.setObject(12, everydayDiscountEnabled); stmt.setObject(13, everydayDiscountPercent)
+                stmt.setObject(14, calcRentalComm)
+                val rows = stmt.executeUpdate()
+                stmt.close()
+
+                if (rows != 1) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    throw IllegalStateException("Failed to update pricing_config: affected $rows rows (expected 1)")
+                }
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                throw e
             }
         }
         RedisManager.delete("config:pricing")
@@ -280,14 +337,150 @@ object DatabaseRepository {
         }
     }
 
-    fun updateRentalRate(type: String, rate: Double) {
+    fun updateRentalRate(type: String, rate: Double): Boolean {
+        if (rate.isNaN() || rate.isInfinite() || rate < 0.0) {
+            throw IllegalArgumentException("Invalid daily rate: value cannot be negative, NaN, or infinite")
+        }
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            conn.prepareStatement("UPDATE rental_rates SET daily_rate = ?, updated_at = CURRENT_TIMESTAMP WHERE vehicle_type = ?").apply {
-                setDouble(1, rate)
-                setString(2, type)
-                executeUpdate()
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                val stmt = conn.prepareStatement("UPDATE rental_rates SET daily_rate = ?, updated_at = CURRENT_TIMESTAMP WHERE vehicle_type = ?")
+                stmt.setDouble(1, rate)
+                stmt.setString(2, type)
+                val rows = stmt.executeUpdate()
+                stmt.close()
+
+                if (rows == 0) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    return false
+                }
+
+                val configStmt = conn.createStatement()
+                configStmt.executeUpdate("UPDATE pricing_config SET version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP")
+                configStmt.close()
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+                return true
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                throw e
             }
         }
+    }
+
+    fun updateRentalRatesBulk(
+        rentalOwnerComm: Double?, 
+        rentalGuestFee: Double?, 
+        ratesMap: Map<String, Double>
+    ): PricingConfig {
+        fun validateCommission(comm: Double?, name: String): Double? {
+            if (comm == null) return null
+            if (comm.isNaN() || comm.isInfinite() || comm < 0.0 || comm > 100.0) {
+                throw IllegalArgumentException("Invalid $name: must be between 0.0 and 100.0")
+            }
+            return comm
+        }
+
+        fun validateRate(rate: Double, type: String): Double {
+            if (rate.isNaN() || rate.isInfinite() || rate < 0.0) {
+                throw IllegalArgumentException("Invalid daily rate for vehicle type '$type': value cannot be negative, NaN, or infinite")
+            }
+            return rate
+        }
+
+        val cleanOwnerComm = validateCommission(rentalOwnerComm, "rentalOwnerCommission")
+        val cleanGuestFee = validateCommission(rentalGuestFee, "rentalCustomerFee")
+
+        val validatedRates = ratesMap.mapValues { (type, rate) ->
+            validateRate(rate, type)
+        }
+
+        if (cleanOwnerComm == null && cleanGuestFee == null && validatedRates.isEmpty()) {
+            throw IllegalArgumentException("No rental pricing parameters provided for update")
+        }
+
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+
+                var configUpdated = false
+                val calcRentalComm = if (cleanOwnerComm != null || cleanGuestFee != null) {
+                    var dbOwnerComm = 10.0
+                    var dbGuestFee = 5.0
+                    conn.prepareStatement("SELECT rental_owner_commission_percent, rental_customer_service_fee_percent FROM pricing_config LIMIT 1").use { cStmt ->
+                        cStmt.executeQuery().use { cRs ->
+                            if (cRs.next()) {
+                                dbOwnerComm = cRs.getDouble("rental_owner_commission_percent")
+                                dbGuestFee = cRs.getDouble("rental_customer_service_fee_percent")
+                            }
+                        }
+                    }
+                    val oComm = cleanOwnerComm ?: dbOwnerComm
+                    val gFee = cleanGuestFee ?: dbGuestFee
+                    oComm + gFee
+                } else null
+
+                if (cleanOwnerComm != null || cleanGuestFee != null) {
+                    val sqlConfig = "UPDATE pricing_config SET rental_owner_commission_percent=COALESCE(?, rental_owner_commission_percent), rental_customer_service_fee_percent=COALESCE(?, rental_customer_service_fee_percent), rental_commission_percent=COALESCE(?, rental_commission_percent), version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP"
+                    val stmtConfig = conn.prepareStatement(sqlConfig)
+                    stmtConfig.setObject(1, cleanOwnerComm)
+                    stmtConfig.setObject(2, cleanGuestFee)
+                    stmtConfig.setObject(3, calcRentalComm)
+                    val rowsConfig = stmtConfig.executeUpdate()
+                    stmtConfig.close()
+
+                    if (rowsConfig != 1) {
+                        conn.rollback()
+                        conn.autoCommit = initialAutoCommit
+                        throw IllegalStateException("Failed to update pricing_config: 0 rows affected")
+                    }
+                    configUpdated = true
+                }
+
+                if (validatedRates.isNotEmpty()) {
+                    val stmtRate = conn.prepareStatement("UPDATE rental_rates SET daily_rate = ?, updated_at = CURRENT_TIMESTAMP WHERE vehicle_type = ?")
+                    for ((type, rate) in validatedRates) {
+                        stmtRate.setDouble(1, rate)
+                        stmtRate.setString(2, type)
+                        val rowsRate = stmtRate.executeUpdate()
+                        if (rowsRate != 1) {
+                            stmtRate.close()
+                            conn.rollback()
+                            conn.autoCommit = initialAutoCommit
+                            throw NoSuchElementException("Rental vehicle type '$type' not found")
+                        }
+                    }
+                    stmtRate.close()
+
+                    if (!configUpdated) {
+                        val configStmt = conn.createStatement()
+                        val configRows = configStmt.executeUpdate("UPDATE pricing_config SET version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP")
+                        configStmt.close()
+
+                        if (configRows != 1) {
+                            conn.rollback()
+                            conn.autoCommit = initialAutoCommit
+                            throw IllegalStateException("Failed to update pricing_config version: affected $configRows rows (expected 1)")
+                        }
+                    }
+                }
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                throw e
+            }
+        }
+
+        RedisManager.delete("config:pricing")
+        return getPricingConfig()
     }
 
     fun getRideCategories(): List<RideCategory> {
@@ -323,26 +516,135 @@ object DatabaseRepository {
         minFare: Double, 
         commission: Double
     ): PricingConfig {
-        DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = """
-                UPDATE ride_categories SET 
-                base_fare = ?, per_km_rate = ?, per_minute_rate = ?, 
-                min_fare = ?, driver_commission_percent = ?, updated_at = CURRENT_TIMESTAMP 
-                WHERE service_id = ?
-            """.trimIndent()
-            conn.prepareStatement(sql).apply {
-                setDouble(1, baseFare)
-                setDouble(2, perKmRate)
-                setDouble(3, perMinuteRate)
-                setDouble(4, minFare)
-                setDouble(5, commission)
-                setString(6, serviceId)
-                executeUpdate()
+        fun validateRate(valDouble: Double, name: String): Double {
+            if (valDouble.isNaN() || valDouble.isInfinite() || valDouble < 0.0) {
+                throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
             }
-            conn.createStatement().executeUpdate("UPDATE pricing_config SET version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP")
+            return valDouble
+        }
+
+        val cleanBaseFare = validateRate(baseFare, "baseFare")
+        val cleanPerKm = validateRate(perKmRate, "perKmRate")
+        val cleanPerMin = validateRate(perMinuteRate, "perMinuteRate")
+        val cleanMinFare = validateRate(minFare, "minFare")
+        val cleanCommission = if (commission.isNaN() || commission.isInfinite() || commission < 0.0 || commission > 100.0) {
+            throw IllegalArgumentException("Invalid driverCommission: must be between 0.0 and 100.0")
+        } else commission
+
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                val sql = """
+                    UPDATE ride_categories SET 
+                    base_fare = ?, per_km_rate = ?, per_minute_rate = ?, 
+                    min_fare = ?, driver_commission_percent = ?, updated_at = CURRENT_TIMESTAMP 
+                    WHERE service_id = ?
+                """.trimIndent()
+                val stmt = conn.prepareStatement(sql)
+                stmt.setDouble(1, cleanBaseFare)
+                stmt.setDouble(2, cleanPerKm)
+                stmt.setDouble(3, cleanPerMin)
+                stmt.setDouble(4, cleanMinFare)
+                stmt.setDouble(5, cleanCommission)
+                stmt.setString(6, serviceId)
+                val rows = stmt.executeUpdate()
+                stmt.close()
+
+                if (rows == 1) {
+                    val configStmt = conn.createStatement()
+                    val configRows = configStmt.executeUpdate("UPDATE pricing_config SET version = COALESCE(version, 0) + 1, updated_at = CURRENT_TIMESTAMP")
+                    configStmt.close()
+
+                    if (configRows != 1) {
+                        conn.rollback()
+                        conn.autoCommit = initialAutoCommit
+                        throw IllegalStateException("Failed to update pricing_config version: affected $configRows rows (expected 1)")
+                    }
+                } else {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    throw NoSuchElementException("Ride category with service_id '$serviceId' not found")
+                }
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                throw e
+            }
         }
         RedisManager.delete("config:pricing")
         return getPricingConfig()
+    }
+
+    private val APPROVED_EXPLORER_TABLES = setOf(
+        "drivers", "customers", "orders", "deliveries", "rentals", "rental_vehicles",
+        "rental_rates", "pricing_config", "payments", "wallet_topups", "driver_wallets",
+        "fleet_owners", "notifications", "admin_notifications", "active_cross_region_drivers",
+        "popular_destinations", "ghana_map_features", "map_feature_audit_logs",
+        "customer_milestones", "milestone_rewards"
+    )
+
+    private fun evictConnectionSafely(conn: java.sql.Connection, primaryException: Throwable? = null) {
+        val ds = DatabaseInitializer.getDataSource()
+        if (ds is com.zaxxer.hikari.HikariDataSource) {
+            try {
+                ds.evictConnection(conn)
+            } catch (e: Exception) {
+                println("ERROR: Failed to evict connection from HikariDataSource: ${e.message}")
+                if (primaryException != null) {
+                    try { primaryException.addSuppressed(e) } catch (_: Exception) {}
+                } else {
+                    throw IllegalStateException("Failed to evict connection from HikariDataSource", e)
+                }
+            }
+        } else {
+            val err = IllegalStateException("Cannot evict connection: DataSource is not a HikariDataSource instance")
+            if (primaryException != null) {
+                try { primaryException.addSuppressed(err) } catch (_: Exception) {}
+            } else {
+                throw err
+            }
+        }
+    }
+
+    fun isSensitiveColumn(columnName: String): Boolean {
+        val lower = columnName.lowercase()
+
+        // Exact sensitive document references
+        if (lower in setOf(
+            "id_front_image", "id_back_image", "insurance_cert", "roadworthy_cert", 
+            "roadworthy_certificate", "business_certificate", "profile_picture", 
+            "profile_image", "document_path", "private_document_path", "document_url", 
+            "customer_licence_ref", "license_image", "licence_image", "driver_license_url", 
+            "customer_id_document"
+        )) {
+            return true
+        }
+
+        // Precise credential & secret keywords
+        if (lower.contains("password") ||
+            lower.contains("secret") ||
+            lower.contains("hash") ||
+            lower.contains("fcm_token") ||
+            lower.contains("access_token") ||
+            lower.contains("refresh_token") ||
+            lower.contains("reset_token") ||
+            lower.contains("salt") ||
+            lower.contains("private_key") ||
+            lower.contains("api_key") ||
+            lower.contains("encryption_key") ||
+            lower.contains("otp_code") ||
+            lower.contains("verification_pin") ||
+            lower.contains("verification_code") ||
+            lower.contains("reset_code")
+        ) {
+            return true
+        }
+
+        return false
     }
 
     fun getAllTables(): List<String> {
@@ -352,31 +654,127 @@ object DatabaseRepository {
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name"
             )
             while (rs.next()) {
-                tables.add(rs.getString(1))
+                val tName = rs.getString(1)
+                if (tName.lowercase() in APPROVED_EXPLORER_TABLES) {
+                    tables.add(tName)
+                }
             }
         }
         return tables
     }
 
     fun getTableData(tableName: String, limit: Int = 100): Pair<List<String>, List<List<Any?>>> {
+        val validTables = getAllTables()
+        val sanitized = tableName.trim().lowercase()
+        val matchedTable = validTables.find { it.lowercase() == sanitized }
+        if (matchedTable == null) return Pair(emptyList(), emptyList())
+
         val columns = mutableListOf<String>()
         val rows = mutableListOf<List<Any?>>()
-        
-        DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "SELECT * FROM \"$tableName\" LIMIT ?"
-            val stmt = conn.prepareStatement(sql)
-            stmt.setInt(1, limit)
-            val rs = stmt.executeQuery()
-            val meta = rs.metaData
-            for (i in 1..meta.columnCount) {
-                columns.add(meta.getColumnName(i))
+        val boundedLimit = limit.coerceIn(1, 200)
+
+        val conn = DatabaseInitializer.getDataSource().connection
+        var needsEviction = false
+        var initialAutoCommit = true
+        var initialReadOnly = false
+        var primaryException: Throwable? = null
+
+        try {
+            initialAutoCommit = conn.autoCommit
+            initialReadOnly = conn.isReadOnly
+        } catch (e: Exception) {
+            needsEviction = true
+            primaryException = e
+        }
+
+        try {
+            if (needsEviction) {
+                throw IllegalStateException("Failed to capture initial connection state", primaryException)
             }
-            while (rs.next()) {
-                val row = mutableListOf<Any?>()
-                for (i in 1..meta.columnCount) {
-                    row.add(rs.getObject(i))
+
+            conn.autoCommit = false
+            conn.createStatement().use { s -> s.execute("SET TRANSACTION READ ONLY") }
+
+            val sql = "SELECT * FROM \"$matchedTable\" LIMIT ?"
+            conn.prepareStatement(sql).use { stmt ->
+                stmt.setInt(1, boundedLimit)
+                stmt.executeQuery().use { rs ->
+                    val meta = rs.metaData
+                    for (i in 1..meta.columnCount) {
+                        columns.add(meta.getColumnName(i))
+                    }
+                    while (rs.next()) {
+                        val row = mutableListOf<Any?>()
+                        for (i in 1..meta.columnCount) {
+                            val colName = meta.getColumnName(i)
+                            val valObj = rs.getObject(i)
+                            if (isSensitiveColumn(colName)) {
+                                row.add("[PROTECTED_SECRET]")
+                            } else {
+                                row.add(valObj)
+                            }
+                        }
+                        rows.add(row)
+                    }
                 }
-                rows.add(row)
+            }
+
+            conn.commit()
+        } catch (e: Exception) {
+            needsEviction = true
+            if (primaryException == null) {
+                primaryException = e
+            } else if (primaryException !== e) {
+                try { primaryException.addSuppressed(e) } catch (_: Exception) {}
+            }
+            try {
+                conn.rollback()
+            } catch (rbErr: Exception) {
+                if (primaryException != null && primaryException !== rbErr) {
+                    try { primaryException.addSuppressed(rbErr) } catch (_: Exception) {}
+                }
+            }
+            throw primaryException ?: e
+        } finally {
+            if (needsEviction) {
+                evictConnectionSafely(conn, primaryException)
+                if (primaryException != null) {
+                    throw primaryException!!
+                }
+            } else {
+                var restorationFailed = false
+                try {
+                    conn.autoCommit = initialAutoCommit
+                    conn.isReadOnly = initialReadOnly
+                } catch (e: Exception) {
+                    restorationFailed = true
+                    if (primaryException != null) {
+                        try { primaryException.addSuppressed(e) } catch (_: Exception) {}
+                    } else {
+                        primaryException = e
+                    }
+                }
+
+                if (restorationFailed) {
+                    evictConnectionSafely(conn, primaryException)
+                    if (primaryException != null) {
+                        throw primaryException!!
+                    }
+                } else {
+                    try {
+                        conn.close()
+                    } catch (cErr: Exception) {
+                        evictConnectionSafely(conn, primaryException ?: cErr)
+                        if (primaryException != null) {
+                            if (primaryException !== cErr) {
+                                try { primaryException.addSuppressed(cErr) } catch (_: Exception) {}
+                            }
+                            throw primaryException!!
+                        } else {
+                            throw cErr
+                        }
+                    }
+                }
             }
         }
         return Pair(columns, rows)
@@ -384,27 +782,111 @@ object DatabaseRepository {
 
     fun getTableDataAsMaps(tableName: String, limit: Int = 200): List<Map<String, Any?>> {
         val list = mutableListOf<Map<String, Any?>>()
-        try {
-            val validTables = getAllTables()
-            val sanitized = tableName.trim().lowercase()
-            if (validTables.none { it.lowercase() == sanitized }) return emptyList()
+        val validTables = getAllTables()
+        val sanitized = tableName.trim().lowercase()
+        val matchedTable = validTables.find { it.lowercase() == sanitized } ?: return emptyList()
+        val boundedLimit = limit.coerceIn(1, 200)
 
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sql = "SELECT * FROM \"$sanitized\" ORDER BY 1 DESC LIMIT ?"
-                val stmt = conn.prepareStatement(sql)
-                stmt.setInt(1, limit)
-                val rs = stmt.executeQuery()
-                val meta = rs.metaData
-                while (rs.next()) {
-                    val map = mutableMapOf<String, Any?>()
-                    for (i in 1..meta.columnCount) {
-                        map[meta.getColumnName(i)] = rs.getObject(i)
+        val conn = DatabaseInitializer.getDataSource().connection
+        var needsEviction = false
+        var initialAutoCommit = true
+        var initialReadOnly = false
+        var primaryException: Throwable? = null
+
+        try {
+            initialAutoCommit = conn.autoCommit
+            initialReadOnly = conn.isReadOnly
+        } catch (e: Exception) {
+            needsEviction = true
+            primaryException = e
+        }
+
+        try {
+            if (needsEviction) {
+                throw IllegalStateException("Failed to capture initial connection state", primaryException)
+            }
+
+            conn.autoCommit = false
+            conn.createStatement().use { s -> s.execute("SET TRANSACTION READ ONLY") }
+
+            val sql = "SELECT * FROM \"$matchedTable\" ORDER BY 1 DESC LIMIT ?"
+            conn.prepareStatement(sql).use { stmt ->
+                stmt.setInt(1, boundedLimit)
+                stmt.executeQuery().use { rs ->
+                    val meta = rs.metaData
+                    while (rs.next()) {
+                        val map = mutableMapOf<String, Any?>()
+                        for (i in 1..meta.columnCount) {
+                            val colName = meta.getColumnName(i)
+                            val valObj = rs.getObject(i)
+                            if (isSensitiveColumn(colName)) {
+                                map[colName] = "[PROTECTED_SECRET]"
+                            } else {
+                                map[colName] = valObj
+                            }
+                        }
+                        list.add(map)
                     }
-                    list.add(map)
                 }
             }
+
+            conn.commit()
         } catch (e: Exception) {
-            e.printStackTrace()
+            needsEviction = true
+            if (primaryException == null) {
+                primaryException = e
+            } else if (primaryException !== e) {
+                try { primaryException.addSuppressed(e) } catch (_: Exception) {}
+            }
+            try {
+                conn.rollback()
+            } catch (rbErr: Exception) {
+                if (primaryException != null && primaryException !== rbErr) {
+                    try { primaryException.addSuppressed(rbErr) } catch (_: Exception) {}
+                }
+            }
+            throw primaryException ?: e
+        } finally {
+            if (needsEviction) {
+                evictConnectionSafely(conn, primaryException)
+                if (primaryException != null) {
+                    throw primaryException!!
+                }
+            } else {
+                var restorationFailed = false
+                try {
+                    conn.autoCommit = initialAutoCommit
+                    conn.isReadOnly = initialReadOnly
+                } catch (e: Exception) {
+                    restorationFailed = true
+                    if (primaryException != null) {
+                        try { primaryException.addSuppressed(e) } catch (_: Exception) {}
+                    } else {
+                        primaryException = e
+                    }
+                }
+
+                if (restorationFailed) {
+                    evictConnectionSafely(conn, primaryException)
+                    if (primaryException != null) {
+                        throw primaryException!!
+                    }
+                } else {
+                    try {
+                        conn.close()
+                    } catch (cErr: Exception) {
+                        evictConnectionSafely(conn, primaryException ?: cErr)
+                        if (primaryException != null) {
+                            if (primaryException !== cErr) {
+                                try { primaryException.addSuppressed(cErr) } catch (_: Exception) {}
+                            }
+                            throw primaryException!!
+                        } else {
+                            throw cErr
+                        }
+                    }
+                }
+            }
         }
         return list
     }
@@ -685,16 +1167,23 @@ object DatabaseRepository {
         return list
     }
 
-    fun getAllCustomers(): List<Map<String, Any>> {
+    fun getAllCustomers(regionFilter: String? = null): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val rs = conn.createStatement().executeQuery("SELECT * FROM customers ORDER BY id DESC")
+            val sql = if (regionFilter.isNullOrBlank()) {
+                "SELECT * FROM customers ORDER BY id DESC"
+            } else {
+                "SELECT * FROM customers WHERE region = ? ORDER BY id DESC"
+            }
+            val stmt = conn.prepareStatement(sql)
+            if (!regionFilter.isNullOrBlank()) stmt.setString(1, regionFilter)
+            val rs = stmt.executeQuery()
             while (rs.next()) {
                 list.add(mapOf(
                     "id" to rs.getInt("id"), 
-                    "name" to rs.getString("name"), 
-                    "email" to rs.getString("email"), 
-                    "phone" to rs.getString("phone"), 
+                    "name" to (rs.getString("name") ?: "Customer"), 
+                    "email" to (rs.getString("email") ?: ""), 
+                    "phone" to (rs.getString("phone") ?: ""), 
                     "region" to (rs.getString("region") ?: "N/A"),
                     "profile_pic" to (rs.getString("profile_picture") ?: ""),
                     "is_active" to rs.getBoolean("is_active"),
@@ -703,6 +1192,35 @@ object DatabaseRepository {
             }
         }
         return list
+    }
+
+    fun getCustomerDetails(id: Int): Map<String, Any>? {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val rs = conn.prepareStatement("SELECT * FROM customers WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+            if (rs.next()) {
+                return mapOf(
+                    "id" to rs.getInt("id"),
+                    "name" to (rs.getString("name") ?: "Customer"),
+                    "email" to (rs.getString("email") ?: ""),
+                    "phone" to (rs.getString("phone") ?: ""),
+                    "region" to (rs.getString("region") ?: "N/A"),
+                    "profile_pic" to (rs.getString("profile_picture") ?: ""),
+                    "is_active" to rs.getBoolean("is_active"),
+                    "date_joined" to (rs.getString("date_joined") ?: "")
+                )
+            }
+        }
+        return null
+    }
+
+    fun updateCustomerStatus(id: Int, isActive: Boolean) {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            conn.prepareStatement("UPDATE customers SET is_active = ? WHERE id = ?").apply {
+                setBoolean(1, isActive)
+                setInt(2, id)
+                executeUpdate()
+            }
+        }
     }
 
     fun getPlatformStats(): Map<String, Any> {
@@ -724,27 +1242,264 @@ object DatabaseRepository {
         return mapOf("totalRevenue" to rev.toInt(), "totalDebt" to debt.toInt())
     }
 
-    fun getActiveDeliveries(): List<Map<String, Any>> {
-        return getAllOrders()
+    fun getActiveDeliveries(regionFilter: String? = null): List<Map<String, Any>> {
+        return getAllDeliveries(regionFilter).filter {
+            val st = (it["status"] as? String) ?: "PENDING"
+            !setOf("COMPLETED", "DELIVERED", "CANCELLED", "REJECTED").contains(st.uppercase())
+        }
     }
 
-    fun getAllOrders(): List<Map<String, Any>> {
+    fun getActiveRides(regionFilter: String? = null): List<Map<String, Any>> {
+        return getAllRides(regionFilter).filter {
+            val st = (it["status"] as? String) ?: "PENDING"
+            !setOf("COMPLETED", "DELIVERED", "CANCELLED", "REJECTED").contains(st.uppercase())
+        }
+    }
+
+    fun getAllRides(regionFilter: String? = null): List<Map<String, Any>> {
+        return getAllOrders(regionFilter).filter { it["service_type"] == "RIDE" }
+    }
+
+    fun getAllDeliveries(regionFilter: String? = null): List<Map<String, Any>> {
+        return getAllOrders(regionFilter).filter { it["service_type"] == "DELIVERY" }
+    }
+
+    fun mapRideOperationalStage(status: String, details: Map<String, Any>? = null): String {
+        val st = status.trim().uppercase()
+        return when (st) {
+            "PENDING", "SCHEDULED" -> "AWAITING_DRIVER"
+            "ASSIGNED", "ACCEPTED" -> {
+                val isApproaching = (details?.get("is_approaching") as? Boolean) == true
+                if (isApproaching) "DRIVER_APPROACHING_PICKUP" else "DRIVER_ASSIGNED"
+            }
+            "ARRIVED" -> "DRIVER_ARRIVED_AT_PICKUP"
+            "IN_PROGRESS" -> "PASSENGER_ONBOARD"
+            "IN_TRANSIT", "STARTED", "ONGOING" -> "IN_TRANSIT"
+            "COMPLETED", "DELIVERED" -> "COMPLETED"
+            "CANCELLED" -> "CANCELLED"
+            "REJECTED" -> "REJECTED"
+            else -> "UNKNOWN"
+        }
+    }
+
+    fun mapDeliveryOperationalStage(status: String, details: Map<String, Any>? = null): String {
+        val st = status.trim().uppercase()
+        return when (st) {
+            "PENDING", "SCHEDULED" -> "AWAITING_DRIVER"
+            "ASSIGNED", "ACCEPTED" -> {
+                val isApproaching = (details?.get("is_approaching") as? Boolean) == true
+                if (isApproaching) "DRIVER_APPROACHING_PICKUP" else "DRIVER_ASSIGNED"
+            }
+            "ARRIVED" -> "DRIVER_ARRIVED_AT_PICKUP"
+            "IN_PROGRESS" -> "PACKAGE_COLLECTED"
+            "IN_TRANSIT", "STARTED", "ONGOING" -> "IN_TRANSIT"
+            "DELIVERED", "COMPLETED" -> "DELIVERED"
+            "CANCELLED" -> "CANCELLED"
+            "REJECTED" -> "REJECTED"
+            else -> "UNKNOWN"
+        }
+    }
+
+    fun getRideStageLabel(stage: String): String {
+        return when (stage) {
+            "AWAITING_DRIVER" -> "Awaiting Driver"
+            "DRIVER_ASSIGNED" -> "Driver Assigned"
+            "DRIVER_APPROACHING_PICKUP" -> "Approaching Pickup"
+            "DRIVER_ARRIVED_AT_PICKUP" -> "Arrived at Pickup"
+            "PASSENGER_ONBOARD" -> "Passenger Onboard"
+            "IN_TRANSIT" -> "In Transit"
+            "COMPLETED" -> "Completed"
+            "CANCELLED" -> "Cancelled"
+            "REJECTED" -> "Rejected"
+            else -> "Unknown Stage"
+        }
+    }
+
+    fun getDeliveryStageLabel(stage: String): String {
+        return when (stage) {
+            "AWAITING_DRIVER" -> "Awaiting Driver"
+            "DRIVER_ASSIGNED" -> "Driver Assigned"
+            "DRIVER_APPROACHING_PICKUP" -> "Approaching Pickup"
+            "DRIVER_ARRIVED_AT_PICKUP" -> "Arrived at Pickup"
+            "PACKAGE_COLLECTED" -> "Package Collected"
+            "IN_TRANSIT" -> "In Transit"
+            "DELIVERED" -> "Delivered"
+            "CANCELLED" -> "Cancelled"
+            "REJECTED" -> "Rejected"
+            else -> "Unknown Stage"
+        }
+    }
+
+    fun getOperationalStats(regionFilter: String? = null): Map<String, Any> {
+        val stats = mutableMapOf<String, Any>()
+        val allOrders = getAllOrders(regionFilter)
+
+        var totalRides = 0; var activeRides = 0; var completedRides = 0; var cancelledRides = 0
+        var totalDeliveries = 0; var activeDeliveries = 0; var completedDeliveries = 0; var cancelledDeliveries = 0
+        var unknownOrders = 0
+
+        var ridesAwaitingDriver = 0; var ridesAssigned = 0; var ridesArrived = 0; var ridesInTransit = 0
+        var deliveriesAwaitingDriver = 0; var deliveriesAssigned = 0; var deliveriesArrived = 0; var deliveriesInTransit = 0
+
+        for (order in allOrders) {
+            val serviceType = (order["service_type"] as? String) ?: "UNKNOWN"
+            val status = ((order["status"] as? String) ?: "PENDING").uppercase()
+            val stage = (order["operational_stage"] as? String) ?: ""
+
+            when (serviceType) {
+                "DELIVERY" -> {
+                    totalDeliveries++
+                    when (status) {
+                        "COMPLETED", "DELIVERED" -> completedDeliveries++
+                        "CANCELLED", "REJECTED" -> cancelledDeliveries++
+                        else -> {
+                            activeDeliveries++
+                            when (stage) {
+                                "AWAITING_DRIVER" -> deliveriesAwaitingDriver++
+                                "DRIVER_ASSIGNED", "DRIVER_APPROACHING_PICKUP" -> deliveriesAssigned++
+                                "DRIVER_ARRIVED_AT_PICKUP" -> deliveriesArrived++
+                                "PACKAGE_COLLECTED", "IN_TRANSIT" -> deliveriesInTransit++
+                                else -> {
+                                    if (status == "PENDING") deliveriesAwaitingDriver++
+                                    else if (status == "ASSIGNED" || status == "ACCEPTED") deliveriesAssigned++
+                                    else if (status == "ARRIVED") deliveriesArrived++
+                                    else deliveriesInTransit++
+                                }
+                            }
+                        }
+                    }
+                }
+                "RIDE" -> {
+                    totalRides++
+                    when (status) {
+                        "COMPLETED", "DELIVERED" -> completedRides++
+                        "CANCELLED", "REJECTED" -> cancelledRides++
+                        else -> {
+                            activeRides++
+                            when (stage) {
+                                "AWAITING_DRIVER" -> ridesAwaitingDriver++
+                                "DRIVER_ASSIGNED", "DRIVER_APPROACHING_PICKUP" -> ridesAssigned++
+                                "DRIVER_ARRIVED_AT_PICKUP" -> ridesArrived++
+                                "PASSENGER_ONBOARD", "IN_TRANSIT" -> ridesInTransit++
+                                else -> {
+                                    if (status == "PENDING") ridesAwaitingDriver++
+                                    else if (status == "ASSIGNED" || status == "ACCEPTED") ridesAssigned++
+                                    else if (status == "ARRIVED") ridesArrived++
+                                    else ridesInTransit++
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    unknownOrders++
+                }
+            }
+        }
+
+        stats["totalRides"] = totalRides
+        stats["activeRides"] = activeRides
+        stats["completedRides"] = completedRides
+        stats["cancelledRides"] = cancelledRides
+        stats["totalDeliveries"] = totalDeliveries
+        stats["activeDeliveries"] = activeDeliveries
+        stats["completedDeliveries"] = completedDeliveries
+        stats["cancelledDeliveries"] = cancelledDeliveries
+        stats["unknownOrders"] = unknownOrders
+
+        stats["ridesAwaitingDriver"] = ridesAwaitingDriver
+        stats["ridesAssigned"] = ridesAssigned
+        stats["ridesArrived"] = ridesArrived
+        stats["ridesInTransit"] = ridesInTransit
+        stats["deliveriesAwaitingDriver"] = deliveriesAwaitingDriver
+        stats["deliveriesAssigned"] = deliveriesAssigned
+        stats["deliveriesArrived"] = deliveriesArrived
+        stats["deliveriesInTransit"] = deliveriesInTransit
+
+        return stats
+    }
+
+    fun classifyServiceType(delServiceType: String?, orderType: String?, packageCategory: String?): String {
+        val delType = (delServiceType ?: "").trim().lowercase()
+        val ordType = (orderType ?: "").trim().lowercase()
+        val hasPkgCategory = !packageCategory.isNullOrBlank()
+
+        fun isDeliveryKeyword(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel")
+        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("economy") || s.contains("comfort") || s.contains("pragya")
+
+        val delIsDelivery = isDeliveryKeyword(delType)
+        val delIsRide = isRideKeyword(delType)
+
+        val ordIsDelivery = isDeliveryKeyword(ordType)
+        val ordIsRide = isRideKeyword(ordType)
+
+        // Conflict check between delivery_service_type and order_type
+        if ((delIsDelivery && ordIsRide) || (delIsRide && ordIsDelivery)) {
+            return "UNKNOWN"
+        }
+
+        // Unknown check: all fields missing/blank
+        if (delType.isBlank() && ordType.isBlank() && !hasPkgCategory) {
+            return "UNKNOWN"
+        }
+
+        if (delIsDelivery || ordIsDelivery || (delType.isBlank() && ordType.isBlank() && hasPkgCategory)) {
+            return "DELIVERY"
+        }
+
+        if (delIsRide || ordIsRide) {
+            return "RIDE"
+        }
+
+        return "UNKNOWN"
+    }
+
+    fun getAllOrders(regionFilter: String? = null): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sql = """
-                    SELECT o.id as order_id, o.status, o.total_amount, o.pickup_location, o.dropoff_location, o.created_at,
-                           c.name as customer_name, c.phone as customer_phone,
-                           d.id as delivery_id, d.driver_id, dr.full_name as driver_name, dr.phone_number as driver_phone, dr.vehicle_type as driver_vtype
+                val sql = if (!regionFilter.isNullOrBlank()) {
+                    """
+                    SELECT o.id as order_id, o.status, o.total_amount, o.pickup_location, o.dropoff_location, o.created_at, o.order_type,
+                           o.package_category, o.recipient_name, o.recipient_phone,
+                           c.name as customer_name, c.phone as customer_phone, c.region as customer_region,
+                           d.id as delivery_id, d.driver_id, d.service_type as delivery_service_type, dr.full_name as driver_name, dr.phone as driver_phone, dr.vehicle_type as driver_vtype, dr.region as driver_region
                     FROM orders o
                     LEFT JOIN customers c ON o.customer_id = c.id
-                    LEFT JOIN deliveries d ON o.id = d.order_id
+                    LEFT JOIN deliveries d ON d.id = (SELECT d2.id FROM deliveries d2 WHERE d2.order_id = o.id ORDER BY d2.id DESC LIMIT 1)
+                    LEFT JOIN drivers dr ON d.driver_id = dr.id
+                    WHERE (c.region = ? OR dr.region = ?)
+                    ORDER BY o.id DESC
+                    """.trimIndent()
+                } else {
+                    """
+                    SELECT o.id as order_id, o.status, o.total_amount, o.pickup_location, o.dropoff_location, o.created_at, o.order_type,
+                           o.package_category, o.recipient_name, o.recipient_phone,
+                           c.name as customer_name, c.phone as customer_phone, c.region as customer_region,
+                           d.id as delivery_id, d.driver_id, d.service_type as delivery_service_type, dr.full_name as driver_name, dr.phone as driver_phone, dr.vehicle_type as driver_vtype, dr.region as driver_region
+                    FROM orders o
+                    LEFT JOIN customers c ON o.customer_id = c.id
+                    LEFT JOIN deliveries d ON d.id = (SELECT d2.id FROM deliveries d2 WHERE d2.order_id = o.id ORDER BY d2.id DESC LIMIT 1)
                     LEFT JOIN drivers dr ON d.driver_id = dr.id
                     ORDER BY o.id DESC
-                """.trimIndent()
-                val rs = conn.createStatement().executeQuery(sql)
+                    """.trimIndent()
+                }
+                val stmt = conn.prepareStatement(sql)
+                if (!regionFilter.isNullOrBlank()) {
+                    stmt.setString(1, regionFilter)
+                    stmt.setString(2, regionFilter)
+                }
+                val rs = stmt.executeQuery()
                 while (rs.next()) {
                     val map = mutableMapOf<String, Any>()
+                    val delServiceType = rs.getString("delivery_service_type")
+                    val orderType = rs.getString("order_type")
+                    val pkgCategory = rs.getString("package_category")
+                    val resolvedServiceType = classifyServiceType(delServiceType, orderType, pkgCategory)
+
+                    val custReg = rs.getString("customer_region") ?: ""
+                    val drvReg = rs.getString("driver_region") ?: ""
+
                     map["id"] = rs.getInt("order_id")
                     map["status"] = (rs.getString("status") ?: "PENDING").uppercase()
                     map["amount"] = rs.getDouble("total_amount")
@@ -753,9 +1508,30 @@ object DatabaseRepository {
                     map["created_at"] = rs.getString("created_at") ?: ""
                     map["customer_name"] = rs.getString("customer_name") ?: "Customer"
                     map["customer_phone"] = rs.getString("customer_phone") ?: ""
+                    map["customer_region"] = custReg
+                    map["recipient_name"] = rs.getString("recipient_name") ?: ""
+                    map["recipient_phone"] = rs.getString("recipient_phone") ?: ""
+                    map["package_category"] = pkgCategory ?: ""
                     map["driver_name"] = rs.getString("driver_name") ?: "Searching for Driver..."
                     map["driver_phone"] = rs.getString("driver_phone") ?: ""
-                    map["vehicle_type"] = rs.getString("driver_vtype") ?: "Ride"
+                    map["driver_region"] = drvReg
+                    map["vehicle_type"] = rs.getString("driver_vtype") ?: (if (resolvedServiceType == "DELIVERY") "Delivery" else "Ride")
+                    map["service_type"] = resolvedServiceType
+                    map["region"] = if (custReg.isNotBlank()) custReg else (if (drvReg.isNotBlank()) drvReg else "Accra")
+
+                    if (resolvedServiceType == "DELIVERY") {
+                        val stage = mapDeliveryOperationalStage(map["status"]?.toString() ?: "PENDING", map)
+                        map["operational_stage"] = stage
+                        map["stage_label"] = getDeliveryStageLabel(stage)
+                    } else if (resolvedServiceType == "RIDE") {
+                        val stage = mapRideOperationalStage(map["status"]?.toString() ?: "PENDING", map)
+                        map["operational_stage"] = stage
+                        map["stage_label"] = getRideStageLabel(stage)
+                    } else {
+                        map["operational_stage"] = "UNKNOWN"
+                        map["stage_label"] = "Unknown Stage"
+                    }
+
                     list.add(map)
                 }
             }
@@ -770,9 +1546,14 @@ object DatabaseRepository {
                 DatabaseInitializer.getDataSource().connection.use { conn ->
                     val rs = conn.createStatement().executeQuery("SELECT * FROM orders ORDER BY id DESC")
                     while (rs.next()) {
-                        list.add(mapOf(
+                        val orderType = rs.getString("order_type")
+                        val pkgCategory = rs.getString("package_category")
+                        val resolvedServiceType = classifyServiceType(null, orderType, pkgCategory)
+                        val statusStr = (rs.getString("status") ?: "PENDING").uppercase()
+
+                        val item = mutableMapOf<String, Any>(
                             "id" to rs.getInt("id"),
-                            "status" to (rs.getString("status") ?: "PENDING").uppercase(),
+                            "status" to statusStr,
                             "amount" to rs.getDouble("total_amount"),
                             "pickup" to (rs.getString("pickup_location") ?: "Pickup Spot"),
                             "dropoff" to (rs.getString("dropoff_location") ?: "Dropoff Spot"),
@@ -781,8 +1562,24 @@ object DatabaseRepository {
                             "customer_phone" to "",
                             "driver_name" to "Unassigned",
                             "driver_phone" to "",
-                            "vehicle_type" to "Ride"
-                        ))
+                            "vehicle_type" to (if (resolvedServiceType == "DELIVERY") "Delivery" else "Ride"),
+                            "service_type" to resolvedServiceType
+                        )
+
+                        if (resolvedServiceType == "DELIVERY") {
+                            val stage = mapDeliveryOperationalStage(statusStr, item)
+                            item["operational_stage"] = stage
+                            item["stage_label"] = getDeliveryStageLabel(stage)
+                        } else if (resolvedServiceType == "RIDE") {
+                            val stage = mapRideOperationalStage(statusStr, item)
+                            item["operational_stage"] = stage
+                            item["stage_label"] = getRideStageLabel(stage)
+                        } else {
+                            item["operational_stage"] = "UNKNOWN"
+                            item["stage_label"] = "Unknown Stage"
+                        }
+
+                        list.add(item)
                     }
                 }
             } catch (e: Exception) {
@@ -792,6 +1589,10 @@ object DatabaseRepository {
         return list
     }
 
+    fun getOrderById(orderId: Int): Map<String, Any>? {
+        return getAllOrders(null).find { (it["id"] as? Int) == orderId }
+    }
+
     fun getAllFleetOwners(region: String?): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
@@ -799,8 +1600,14 @@ object DatabaseRepository {
             val stmt = conn.prepareStatement(sql); if (region != null) stmt.setString(1, region)
             val rs = stmt.executeQuery()
             while (rs.next()) {
+                val ownerId = rs.getInt("id")
+                val vStmt = conn.prepareStatement("SELECT COUNT(*) FROM rental_vehicles WHERE owner_id = ?")
+                vStmt.setInt(1, ownerId)
+                val vRs = vStmt.executeQuery()
+                val vehicleCount = if (vRs.next()) vRs.getInt(1) else 0
+
                 list.add(mapOf(
-                    "id" to rs.getInt("id"),
+                    "id" to ownerId,
                     "name" to rs.getString("full_name"),
                     "email" to rs.getString("email"),
                     "phone" to rs.getString("phone"),
@@ -808,7 +1615,8 @@ object DatabaseRepository {
                     "registration_number" to (rs.getString("registration_number") ?: "N/A"),
                     "status" to rs.getString("status"),
                     "region" to (rs.getString("region") ?: "Unknown"),
-                    "date_joined" to rs.getTimestamp("date_joined").toString()
+                    "vehicle_count" to vehicleCount,
+                    "date_joined" to (rs.getTimestamp("date_joined")?.toString() ?: "")
                 ))
             }
         }
@@ -820,9 +1628,9 @@ object DatabaseRepository {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val sql = if (region == null) {
                 """
-                SELECT r.*, c.name as customer_name, c.phone as customer_phone, 
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.region as customer_region,
                        v.name as vehicle_name, v.vehicle_number as plate_number, v.owner_id as vehicle_owner_id,
-                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email
+                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email, fo.region as owner_region
                 FROM rentals r 
                 JOIN customers c ON r.customer_id = c.id 
                 JOIN rental_vehicles v ON r.vehicle_id = v.id 
@@ -831,29 +1639,35 @@ object DatabaseRepository {
                 """.trimIndent()
             } else {
                 """
-                SELECT r.*, c.name as customer_name, c.phone as customer_phone, 
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.region as customer_region,
                        v.name as vehicle_name, v.vehicle_number as plate_number, v.owner_id as vehicle_owner_id,
-                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email
+                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email, fo.region as owner_region
                 FROM rentals r 
                 JOIN customers c ON r.customer_id = c.id 
                 JOIN rental_vehicles v ON r.vehicle_id = v.id 
                 LEFT JOIN fleet_owners fo ON v.owner_id = fo.id
-                WHERE c.region = ? 
+                WHERE (c.region = ? OR fo.region = ?)
                 ORDER BY r.id DESC
                 """.trimIndent()
             }
             val stmt = conn.prepareStatement(sql)
-            if (region != null) stmt.setString(1, region)
+            if (region != null) {
+                stmt.setString(1, region)
+                stmt.setString(2, region)
+            }
             val rs = stmt.executeQuery()
             while (rs.next()) {
                 val dbOwnerCompany = rs.getString("owner_company_name")
                 val ownerName = rs.getString("owner_name") ?: ""
                 val ownerCompany = if (!dbOwnerCompany.isNullOrBlank()) dbOwnerCompany else if (ownerName.isNotBlank()) "$ownerName's Fleet" else ""
+                val custReg = rs.getString("customer_region") ?: ""
+                val ownReg = rs.getString("owner_region") ?: ""
 
                 list.add(mapOf(
                     "id" to rs.getInt("id"), 
                     "customer_name" to (rs.getString("customer_name") ?: "Customer"), 
                     "customer_phone" to (rs.getString("customer_phone") ?: ""),
+                    "customer_region" to custReg,
                     "vehicle_name" to (rs.getString("vehicle_name") ?: "Vehicle"), 
                     "plate_number" to (rs.getString("plate_number") ?: ""),
                     "owner_id" to rs.getInt("vehicle_owner_id"),
@@ -861,6 +1675,8 @@ object DatabaseRepository {
                     "owner_phone" to (rs.getString("owner_phone") ?: ""),
                     "owner_company" to ownerCompany,
                     "owner_email" to (rs.getString("owner_email") ?: ""),
+                    "owner_region" to ownReg,
+                    "region" to (if (custReg.isNotBlank()) custReg else (if (ownReg.isNotBlank()) ownReg else "Accra")),
                     "status" to rs.getString("status"), 
                     "total_price" to rs.getDouble("total_price"),
                     "booking_code" to (rs.getString("booking_code") ?: ""),
@@ -872,6 +1688,55 @@ object DatabaseRepository {
             }
         }
         return list
+    }
+
+    fun getRentalDetails(id: Int): Map<String, Any>? {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val sql = """
+                SELECT r.*, c.name as customer_name, c.phone as customer_phone, c.region as customer_region,
+                       v.name as vehicle_name, v.vehicle_number as plate_number, v.owner_id as vehicle_owner_id,
+                       fo.full_name as owner_name, fo.phone as owner_phone, fo.company_name as owner_company_name, fo.email as owner_email, fo.region as owner_region
+                FROM rentals r 
+                JOIN customers c ON r.customer_id = c.id 
+                JOIN rental_vehicles v ON r.vehicle_id = v.id 
+                LEFT JOIN fleet_owners fo ON v.owner_id = fo.id
+                WHERE r.id = ?
+            """.trimIndent()
+            val stmt = conn.prepareStatement(sql)
+            stmt.setInt(1, id)
+            val rs = stmt.executeQuery()
+            if (rs.next()) {
+                val dbOwnerCompany = rs.getString("owner_company_name")
+                val ownerName = rs.getString("owner_name") ?: ""
+                val ownerCompany = if (!dbOwnerCompany.isNullOrBlank()) dbOwnerCompany else if (ownerName.isNotBlank()) "$ownerName's Fleet" else ""
+                val custReg = rs.getString("customer_region") ?: ""
+                val ownReg = rs.getString("owner_region") ?: ""
+
+                return mapOf(
+                    "id" to rs.getInt("id"), 
+                    "customer_name" to (rs.getString("customer_name") ?: "Customer"), 
+                    "customer_phone" to (rs.getString("customer_phone") ?: ""),
+                    "customer_region" to custReg,
+                    "vehicle_name" to (rs.getString("vehicle_name") ?: "Vehicle"), 
+                    "plate_number" to (rs.getString("plate_number") ?: ""),
+                    "owner_id" to rs.getInt("vehicle_owner_id"),
+                    "owner_name" to ownerName,
+                    "owner_phone" to (rs.getString("owner_phone") ?: ""),
+                    "owner_company" to ownerCompany,
+                    "owner_email" to (rs.getString("owner_email") ?: ""),
+                    "owner_region" to ownReg,
+                    "region" to (if (custReg.isNotBlank()) custReg else (if (ownReg.isNotBlank()) ownReg else "Accra")),
+                    "status" to rs.getString("status"), 
+                    "total_price" to rs.getDouble("total_price"),
+                    "booking_code" to (rs.getString("booking_code") ?: ""),
+                    "trip_notes" to (rs.getString("trip_notes") ?: ""),
+                    "start_time" to (rs.getString("start_time") ?: ""),
+                    "created_at" to (rs.getString("created_at") ?: ""),
+                    "payment_method" to (rs.getString("payment_method") ?: "ELECTRONIC")
+                )
+            }
+        }
+        return null
     }
 
     fun getDriverDetails(id: Int): Map<String, Any>? {
@@ -895,26 +1760,108 @@ object DatabaseRepository {
         DatabaseInitializer.getDataSource().connection.use { it.prepareStatement("UPDATE drivers SET status = ? WHERE id = ?").apply { setString(1, status); setInt(2, id); executeUpdate() } }
     }
 
-    fun approveDriver(id: Int, category: String) {
+    fun approveDriver(id: Int, category: String? = null): Boolean {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            conn.prepareStatement("UPDATE drivers SET status = 'APPROVED', vehicle_category = ? WHERE id = ?").apply {
-                setString(1, category)
-                setInt(2, id)
-                executeUpdate()
+            val rs = conn.prepareStatement("SELECT status, vehicle_category, vehicle_type, license_image, insurance_cert, id_front_image FROM drivers WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+            if (rs.next()) {
+                val status = rs.getString("status") ?: "PENDING"
+                val license = rs.getString("license_image")
+                val insurance = rs.getString("insurance_cert")
+                val idFront = rs.getString("id_front_image")
+
+                fun isDocMissing(doc: String?): Boolean {
+                    if (doc.isNullOrBlank()) return true
+                    val clean = doc.trim().lowercase()
+                    return clean == "null" || clean == "undefined" || clean.contains("placeholder") || clean.length < 5
+                }
+
+                val hasMissingDocs = isDocMissing(license) || isDocMissing(insurance) || isDocMissing(idFront)
+
+                if (status.equals("PENDING_DOCS", ignoreCase = true) && hasMissingDocs) {
+                    println("Approval rejected: Driver $id has mandatory missing documents")
+                    return false
+                }
+
+                val cat = rs.getString("vehicle_category")
+                val type = rs.getString("vehicle_type")
+                val effectiveCategory = if (!category.isNullOrBlank()) {
+                    category
+                } else {
+                    if (!cat.isNullOrBlank()) cat else (if (!type.isNullOrBlank()) type else "Economy")
+                }
+
+                conn.prepareStatement("UPDATE drivers SET status = 'APPROVED', vehicle_category = ? WHERE id = ?").apply {
+                    setString(1, effectiveCategory)
+                    setInt(2, id)
+                    executeUpdate()
+                }
+                return true
             }
         }
+        return false
     }
 
     fun getFleetOwnerDetails(id: Int): Map<String, Any>? {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val rs = conn.prepareStatement("SELECT * FROM fleet_owners WHERE id = ?").apply { setInt(1, id) }.executeQuery()
-            if (rs.next()) return mapOf(
-                "id" to rs.getInt("id"), "full_name" to rs.getString("full_name"), "email" to rs.getString("email"), "phone" to rs.getString("phone"),
-                "status" to rs.getString("status"), "region" to rs.getString("region"), "company_name" to rs.getString("company_name"),
-                "registration_number" to rs.getString("registration_number"),
-                "profile_picture" to rs.getString("profile_picture"), "id_front_image" to rs.getString("id_front_image"),
-                "id_back_image" to rs.getString("id_back_image"), "business_certificate" to rs.getString("business_certificate")
-            )
+            if (rs.next()) {
+                val vehicles = mutableListOf<Map<String, Any>>()
+                val vStmt = conn.prepareStatement("SELECT * FROM rental_vehicles WHERE owner_id = ? ORDER BY id DESC")
+                vStmt.setInt(1, id)
+                val vRs = vStmt.executeQuery()
+                while (vRs.next()) {
+                    vehicles.add(mapOf(
+                        "id" to vRs.getInt("id"),
+                        "name" to (vRs.getString("name") ?: "Vehicle"),
+                        "vehicle_number" to (vRs.getString("vehicle_number") ?: "N/A"),
+                        "vehicle_type" to (vRs.getString("vehicle_type") ?: "Car"),
+                        "daily_rate" to vRs.getDouble("daily_rate"),
+                        "is_available" to vRs.getBoolean("is_available"),
+                        "image_url" to (vRs.getString("image_url") ?: "")
+                    ))
+                }
+
+                return mapOf(
+                    "id" to rs.getInt("id"),
+                    "full_name" to (rs.getString("full_name") ?: ""),
+                    "email" to (rs.getString("email") ?: ""),
+                    "phone" to (rs.getString("phone") ?: ""),
+                    "status" to (rs.getString("status") ?: "PENDING"),
+                    "region" to (rs.getString("region") ?: "Unknown"),
+                    "company_name" to (rs.getString("company_name") ?: ""),
+                    "registration_number" to (rs.getString("registration_number") ?: "N/A"),
+                    "profile_picture" to (rs.getString("profile_picture") ?: ""),
+                    "id_front_image" to (rs.getString("id_front_image") ?: ""),
+                    "id_back_image" to (rs.getString("id_back_image") ?: ""),
+                    "business_certificate" to (rs.getString("business_certificate") ?: ""),
+                    "vehicles" to vehicles,
+                    "vehicle_count" to vehicles.size
+                )
+            }
+        }
+        return null
+    }
+
+    fun getPrivateStorageDir(): java.io.File {
+        val dir = java.io.File(System.getProperty("user.dir"), "private_documents")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    fun resolvePrivateDocumentFile(rawPath: String): java.io.File? {
+        if (rawPath.isBlank()) return null
+        val clean = rawPath.trim()
+        val filename = java.io.File(clean).name
+        val privateFile = java.io.File(getPrivateStorageDir(), filename)
+        if (privateFile.exists() && privateFile.isFile) {
+            return privateFile
+        }
+        val staticDir = java.io.File(System.getProperty("user.dir"), "backend/src/main/resources/static/uploads")
+        val staticFile = java.io.File(staticDir, filename)
+        if (staticFile.exists() && staticFile.isFile) {
+            return staticFile
         }
         return null
     }
@@ -923,53 +1870,190 @@ object DatabaseRepository {
         DatabaseInitializer.getDataSource().connection.use { it.prepareStatement("UPDATE fleet_owners SET status = ? WHERE id = ?").apply { setString(1, status); setInt(2, id); executeUpdate() } }
     }
 
-    fun getPendingPayments(): List<Map<String, Any>> {
+    fun approveFleetOwner(id: Int): Boolean {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val rs = conn.prepareStatement("SELECT status, id_front_image, business_certificate FROM fleet_owners WHERE id = ?").apply { setInt(1, id) }.executeQuery()
+            if (rs.next()) {
+                val status = rs.getString("status") ?: "PENDING"
+                val idFront = rs.getString("id_front_image")
+                val cert = rs.getString("business_certificate")
+
+                fun isDocMissing(doc: String?): Boolean {
+                    if (doc.isNullOrBlank()) return true
+                    val clean = doc.trim().lowercase()
+                    return clean == "null" || clean == "undefined" || clean.contains("placeholder") || clean.length < 5
+                }
+
+                val hasMissingDocs = isDocMissing(idFront) || isDocMissing(cert)
+                if (status.equals("PENDING_DOCS", ignoreCase = true) && hasMissingDocs) {
+                    println("Fleet Owner Approval rejected: Owner $id has mandatory missing documents")
+                    return false
+                }
+
+                conn.prepareStatement("UPDATE fleet_owners SET status = 'APPROVED' WHERE id = ?").apply {
+                    setInt(1, id)
+                    executeUpdate()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    fun getPendingPayments(regionFilter: String? = null): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val rs = conn.createStatement().executeQuery("SELECT t.*, d.full_name, d.phone FROM wallet_topups t JOIN drivers d ON t.driver_id = d.id WHERE t.status = 'PENDING' ORDER BY t.created_at DESC")
+            val sql = if (!regionFilter.isNullOrBlank()) {
+                "SELECT t.*, d.full_name, d.phone, d.region FROM wallet_topups t JOIN drivers d ON t.driver_id = d.id WHERE t.status = 'PENDING' AND d.region = ? ORDER BY t.created_at DESC"
+            } else {
+                "SELECT t.*, d.full_name, d.phone, d.region FROM wallet_topups t JOIN drivers d ON t.driver_id = d.id WHERE t.status = 'PENDING' ORDER BY t.created_at DESC"
+            }
+            val stmt = conn.prepareStatement(sql)
+            if (!regionFilter.isNullOrBlank()) stmt.setString(1, regionFilter)
+            val rs = stmt.executeQuery()
             while (rs.next()) {
                 list.add(mapOf(
                     "id" to rs.getInt("id"), 
-                    "driver_name" to rs.getString("full_name"), 
-                    "driver_phone" to rs.getString("phone"),
+                    "driver_name" to (rs.getString("full_name") ?: "Driver"), 
+                    "driver_phone" to (rs.getString("phone") ?: ""),
                     "amount" to rs.getDouble("amount"), 
                     "payment_type" to (rs.getString("payment_type") ?: "TOPUP"),
-                    "reference" to rs.getString("reference_code"),
-                    "created_at" to rs.getString("created_at")
+                    "reference" to (rs.getString("reference_code") ?: ""),
+                    "created_at" to (rs.getString("created_at") ?: ""),
+                    "region" to (rs.getString("region") ?: "Accra")
                 ))
             }
         }
         return list
     }
 
-    fun approvePayment(id: Int) {
+    fun approvePayment(id: Int): Boolean {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val rs = conn.prepareStatement("SELECT driver_id, amount, payment_type, reference_code FROM wallet_topups WHERE id = ?").apply { setInt(1, id) }.executeQuery()
-            if (rs.next()) {
-                val dId = rs.getInt(1)
-                val amt = rs.getDouble(2)
-                val type = rs.getString(3) ?: "TOPUP"
-                val ref = rs.getString(4)
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
 
-                if (type == "DAILY_FEE") {
-                    conn.prepareStatement("UPDATE drivers SET daily_fee_paid_at = CURRENT_DATE, daily_fee_expires_at = CURRENT_TIMESTAMP + interval '24 hours' WHERE id = ?").apply { setInt(1, dId); executeUpdate() }
-                    recordPayment(dId, "DRIVER", amt, "DAILY_FEE", ref)
-                } else {
-                    conn.prepareStatement("UPDATE driver_stats SET total_earnings = total_earnings + ? WHERE driver_id = ?").apply { setDouble(1, amt); setInt(2, dId); executeUpdate() }
-                    recordPayment(dId, "DRIVER", amt, "TOPUP", ref)
+                // 1. Atomic claim: transition status from PENDING to APPROVED using conditional SQL update
+                val claimStmt = conn.prepareStatement("UPDATE wallet_topups SET status = 'APPROVED' WHERE id = ? AND status = 'PENDING'")
+                claimStmt.setInt(1, id)
+                val rowsUpdated = claimStmt.executeUpdate()
+                claimStmt.close()
+
+                if (rowsUpdated == 0) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval failed: payment $id is not pending or already claimed")
+                    return false
                 }
 
-                conn.prepareStatement("UPDATE wallet_topups SET status = 'APPROVED' WHERE id = ?").apply { setInt(1, id); executeUpdate() }
+                // 2. Read authoritative payment details from the claimed row
+                val selectStmt = conn.prepareStatement("SELECT driver_id, amount, payment_type, reference_code FROM wallet_topups WHERE id = ?")
+                selectStmt.setInt(1, id)
+                val rs = selectStmt.executeQuery()
+
+                if (!rs.next()) {
+                    selectStmt.close()
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    return false
+                }
+
+                val dId = rs.getInt(1)
+                val amt = rs.getDouble(2)
+                val rawType = rs.getString(3)
+                val ref = rs.getString(4) ?: ""
+                selectStmt.close()
+
+                // 3. Reject null, blank or unknown payment types
+                if (rawType.isNullOrBlank()) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval rejected: Payment type is null or blank for payment $id")
+                    return false
+                }
+
+                val type = rawType.trim().uppercase()
+                if (type != "DAILY_FEE" && type != "TOPUP") {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval rejected: Unknown payment type '$type' for payment $id")
+                    return false
+                }
+
+                // 4. Execute financial update and verify exact row count == 1
+                val updatedFinancialRows = if (type == "DAILY_FEE") {
+                    val feeStmt = conn.prepareStatement("UPDATE drivers SET daily_fee_paid_at = CURRENT_DATE, daily_fee_expires_at = CURRENT_TIMESTAMP + interval '24 hours' WHERE id = ?")
+                    feeStmt.setInt(1, dId)
+                    val count = feeStmt.executeUpdate()
+                    feeStmt.close()
+                    count
+                } else {
+                    val topupStmt = conn.prepareStatement("UPDATE driver_stats SET total_earnings = total_earnings + ? WHERE driver_id = ?")
+                    topupStmt.setDouble(1, amt)
+                    topupStmt.setInt(2, dId)
+                    val count = topupStmt.executeUpdate()
+                    topupStmt.close()
+                    count
+                }
+
+                if (updatedFinancialRows != 1) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval failed: Financial update affected $updatedFinancialRows rows (expected 1)")
+                    return false
+                }
+
+                // 5. Generate stable reference if blank, and verify strict reference uniqueness
+                val effectiveRef = if (ref.isNotBlank()) ref.trim() else "REF-WT-$id"
+
+                val checkRefStmt = conn.prepareStatement("SELECT 1 FROM payments WHERE reference = ?")
+                checkRefStmt.setString(1, effectiveRef)
+                val refRs = checkRefStmt.executeQuery()
+                val isDuplicateRef = refRs.next()
+                checkRefStmt.close()
+
+                if (isDuplicateRef) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval failed: Reference '$effectiveRef' already exists in payment history")
+                    return false
+                }
+
+                // Insert new payment history record; fails transaction if UNIQUE constraint fails
+                val paySql = "INSERT INTO payments (user_id, user_type, amount, payment_type, reference, status) VALUES (?, 'DRIVER', ?, ?, ?, 'SUCCESS')"
+                val payStmt = conn.prepareStatement(paySql)
+                payStmt.setInt(1, dId)
+                payStmt.setDouble(2, amt)
+                payStmt.setString(3, type)
+                payStmt.setString(4, effectiveRef)
+                val inserted = payStmt.executeUpdate()
+                payStmt.close()
+
+                if (inserted != 1) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    println("Payment approval failed: Failed to insert payment history record")
+                    return false
+                }
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+                return true
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                println("ERROR in approvePayment transaction: ${e.message}")
+                throw e
             }
         }
     }
 
-    fun rejectPayment(id: Int) {
+    fun rejectPayment(id: Int): Boolean {
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            conn.prepareStatement("UPDATE wallet_topups SET status = 'REJECTED' WHERE id = ?").apply {
-                setInt(1, id)
-                executeUpdate()
-            }
+            val stmt = conn.prepareStatement("UPDATE wallet_topups SET status = 'REJECTED' WHERE id = ? AND status = 'PENDING'")
+            stmt.setInt(1, id)
+            val rowsUpdated = stmt.executeUpdate()
+            return rowsUpdated > 0
         }
     }
 
@@ -1586,7 +2670,7 @@ object DatabaseRepository {
         )
     }
 
-    fun getFinancialStats(month: String?, date: String?): Map<String, Any> {
+    fun getFinancialStats(month: String?, date: String?, region: String? = null): Map<String, Any> {
         val stats = mutableMapOf<String, Any>(
             "totalRevenue" to 0.0,
             "ridesRevenue" to 0.0,
@@ -1603,29 +2687,77 @@ object DatabaseRepository {
             DatabaseInitializer.getDataSource().connection.use { conn ->
                 var filter = ""
                 var rentalsFilter = ""
+                var paymentsFilter = ""
+                val params = mutableListOf<Any>()
+                val rentalsParams = mutableListOf<Any>()
+                val paymentsParams = mutableListOf<Any>()
+
                 if (!date.isNullOrBlank()) {
-                    filter = " AND DATE(o.created_at) = '$date'"
-                    rentalsFilter = " AND DATE(created_at) = '$date'"
+                    filter += " AND DATE(o.created_at) = ?"
+                    rentalsFilter += " AND DATE(r.created_at) = ?"
+                    paymentsFilter += " AND DATE(p.created_at) = ?"
+                    params.add(date)
+                    rentalsParams.add(date)
+                    paymentsParams.add(date)
                 } else if (!month.isNullOrBlank()) {
-                    filter = " AND TO_CHAR(o.created_at, 'YYYY-MM') = '$month'"
-                    rentalsFilter = " AND TO_CHAR(created_at, 'YYYY-MM') = '$month'"
+                    filter += " AND TO_CHAR(o.created_at, 'YYYY-MM') = ?"
+                    rentalsFilter += " AND TO_CHAR(r.created_at, 'YYYY-MM') = ?"
+                    paymentsFilter += " AND TO_CHAR(p.created_at, 'YYYY-MM') = ?"
+                    params.add(month)
+                    rentalsParams.add(month)
+                    paymentsParams.add(month)
                 }
 
-                val rsFees = conn.createStatement().executeQuery("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE payment_type = 'DAILY_FEE' ${rentalsFilter}")
+                if (!region.isNullOrBlank()) {
+                    paymentsFilter += " AND (dr.region = ? OR c.region = ?)"
+                    paymentsParams.add(region)
+                    paymentsParams.add(region)
+
+                    rentalsFilter += " AND (c.region = ? OR fo.region = ?)"
+                    rentalsParams.add(region)
+                    rentalsParams.add(region)
+
+                    filter += " AND (c.region = ? OR dr.region = ?)"
+                    params.add(region)
+                    params.add(region)
+                }
+
+                // Daily Fees
+                val feesSql = "SELECT COALESCE(SUM(p.amount), 0) FROM payments p LEFT JOIN drivers dr ON (p.user_id = dr.id AND p.user_type = 'DRIVER') LEFT JOIN customers c ON (p.user_id = c.id AND p.user_type = 'CUSTOMER') WHERE p.payment_type = 'DAILY_FEE' AND p.status = 'SUCCESS' $paymentsFilter"
+                val stmtFees = conn.prepareStatement(feesSql)
+                paymentsParams.forEachIndexed { i, pVal -> stmtFees.setObject(i + 1, pVal) }
+                val rsFees = stmtFees.executeQuery()
                 if (rsFees.next()) stats["dailyFees"] = rsFees.getDouble(1)
 
-                val rsRentals = conn.createStatement().executeQuery("SELECT COALESCE(SUM(customer_service_fee), 0) FROM rentals WHERE status = 'COMPLETED' $rentalsFilter")
+                // Rental Income
+                val rentalsSql = "SELECT COALESCE(SUM(r.customer_service_fee), 0) FROM rentals r JOIN customers c ON r.customer_id = c.id JOIN rental_vehicles v ON r.vehicle_id = v.id LEFT JOIN fleet_owners fo ON v.owner_id = fo.id WHERE r.status = 'COMPLETED' $rentalsFilter"
+                val stmtRentals = conn.prepareStatement(rentalsSql)
+                rentalsParams.forEachIndexed { i, pVal -> stmtRentals.setObject(i + 1, pVal) }
+                val rsRentals = stmtRentals.executeQuery()
                 if (rsRentals.next()) stats["rentalIncome"] = rsRentals.getDouble(1)
 
-                val rsDetailedRides = conn.createStatement().executeQuery("""
+                // Rides & Delivery Revenue
+                val detailedRidesSql = """
                     SELECT 
-                        COALESCE(SUM(CASE WHEN d.service_type = 'RIDE_HAILING' THEN o.total_amount ELSE 0 END), 0) as rides,
-                        COALESCE(SUM(CASE WHEN d.service_type = 'PACKAGE_DELIVERY' THEN o.total_amount ELSE 0 END), 0) as delivery,
+                        COALESCE(SUM(CASE WHEN LOWER(COALESCE(
+                            (SELECT d.service_type FROM deliveries d WHERE d.order_id = o.id AND d.service_type IS NOT NULL ORDER BY d.id DESC LIMIT 1),
+                            o.order_type,
+                            'RIDE_HAILING'
+                        )) IN ('package_delivery', 'package') THEN 0 ELSE o.total_amount END), 0) as rides,
+                        COALESCE(SUM(CASE WHEN LOWER(COALESCE(
+                            (SELECT d.service_type FROM deliveries d WHERE d.order_id = o.id AND d.service_type IS NOT NULL ORDER BY d.id DESC LIMIT 1),
+                            o.order_type,
+                            'RIDE_HAILING'
+                        )) IN ('package_delivery', 'package') THEN o.total_amount ELSE 0 END), 0) as delivery,
                         COALESCE(SUM(o.total_amount), 0) as total
                     FROM orders o
-                    JOIN deliveries d ON o.id = d.order_id
+                    LEFT JOIN customers c ON o.customer_id = c.id
+                    LEFT JOIN drivers dr ON dr.id = (SELECT d.driver_id FROM deliveries d WHERE d.order_id = o.id ORDER BY d.id DESC LIMIT 1)
                     WHERE o.status = 'DELIVERED' $filter
-                """.trimIndent())
+                """.trimIndent()
+                val stmtRides = conn.prepareStatement(detailedRidesSql)
+                params.forEachIndexed { i, pVal -> stmtRides.setObject(i + 1, pVal) }
+                val rsDetailedRides = stmtRides.executeQuery()
                 
                 if (rsDetailedRides.next()) {
                     stats["ridesRevenue"] = rsDetailedRides.getDouble("rides")
@@ -1633,27 +2765,62 @@ object DatabaseRepository {
                     stats["totalRevenue"] = (rsDetailedRides.getDouble("total")) + (stats["rentalIncome"] as Double) + (stats["dailyFees"] as Double)
                 }
 
-                val rsDebt = conn.createStatement().executeQuery("SELECT COALESCE(SUM(amount), 0) FROM wallet_topups WHERE status = 'PENDING'")
+                // Pending Approvals Value
+                val pendingSql = if (!region.isNullOrBlank()) {
+                    "SELECT COALESCE(SUM(t.amount), 0) FROM wallet_topups t JOIN drivers d ON t.driver_id = d.id WHERE t.status = 'PENDING' AND d.region = ?"
+                } else {
+                    "SELECT COALESCE(SUM(amount), 0) FROM wallet_topups WHERE status = 'PENDING'"
+                }
+                val stmtPending = conn.prepareStatement(pendingSql)
+                if (!region.isNullOrBlank()) stmtPending.setString(1, region)
+                val rsDebt = stmtPending.executeQuery()
                 if (rsDebt.next()) stats["pendingPaymentsValue"] = rsDebt.getDouble(1)
                 
-                val rsActualDebt = conn.createStatement().executeQuery("SELECT COALESCE(ABS(SUM(balance)), 0) FROM driver_wallets WHERE balance < 0")
+                // Actual Total Debt
+                val debtSql = if (!region.isNullOrBlank()) {
+                    "SELECT COALESCE(ABS(SUM(w.balance)), 0) FROM driver_wallets w JOIN drivers d ON w.driver_id = d.id WHERE w.balance < 0 AND d.region = ?"
+                } else {
+                    "SELECT COALESCE(ABS(SUM(balance)), 0) FROM driver_wallets WHERE balance < 0"
+                }
+                val stmtActualDebt = conn.prepareStatement(debtSql)
+                if (!region.isNullOrBlank()) stmtActualDebt.setString(1, region)
+                val rsActualDebt = stmtActualDebt.executeQuery()
                 if (rsActualDebt.next()) stats["totalDebt"] = rsActualDebt.getDouble(1)
 
+                // Recent Transactions
                 val transactions = mutableListOf<Map<String, Any>>()
-                val rsTrans = conn.createStatement().executeQuery("SELECT p.*, d.full_name as driver_name, c.name as customer_name FROM payments p LEFT JOIN drivers d ON (p.user_id = d.id AND p.user_type = 'DRIVER') LEFT JOIN customers c ON (p.user_id = c.id AND p.user_type = 'CUSTOMER') ORDER BY p.created_at DESC LIMIT 15")
+                val transSql = if (!region.isNullOrBlank()) {
+                    "SELECT p.*, d.full_name as driver_name, c.name as customer_name FROM payments p LEFT JOIN drivers d ON (p.user_id = d.id AND p.user_type = 'DRIVER') LEFT JOIN customers c ON (p.user_id = c.id AND p.user_type = 'CUSTOMER') WHERE (d.region = ? OR c.region = ?) ORDER BY p.created_at DESC LIMIT 15"
+                } else {
+                    "SELECT p.*, d.full_name as driver_name, c.name as customer_name FROM payments p LEFT JOIN drivers d ON (p.user_id = d.id AND p.user_type = 'DRIVER') LEFT JOIN customers c ON (p.user_id = c.id AND p.user_type = 'CUSTOMER') ORDER BY p.created_at DESC LIMIT 15"
+                }
+                val stmtTrans = conn.prepareStatement(transSql)
+                if (!region.isNullOrBlank()) {
+                    stmtTrans.setString(1, region)
+                    stmtTrans.setString(2, region)
+                }
+                val rsTrans = stmtTrans.executeQuery()
                 while (rsTrans.next()) {
                     transactions.add(mapOf(
                         "driver" to (rsTrans.getString("driver_name") ?: rsTrans.getString("customer_name") ?: "System"),
                         "type" to "CREDIT",
                         "amount" to rsTrans.getDouble("amount"),
                         "desc" to (rsTrans.getString("payment_type") ?: "Payment"),
-                        "date" to rsTrans.getString("created_at")
+                        "date" to (rsTrans.getString("created_at") ?: "")
                     ))
                 }
                 stats["recentTransactions"] = transactions
                 
+                // Top Debtors
                 val debtors = mutableListOf<Map<String, Any>>()
-                val rsTopDebtors = conn.createStatement().executeQuery("SELECT d.full_name, d.phone, w.balance FROM driver_wallets w JOIN drivers d ON w.driver_id = d.id WHERE w.balance < 0 ORDER BY w.balance ASC LIMIT 5")
+                val topDebtorsSql = if (!region.isNullOrBlank()) {
+                    "SELECT d.full_name, d.phone, w.balance FROM driver_wallets w JOIN drivers d ON w.driver_id = d.id WHERE w.balance < 0 AND d.region = ? ORDER BY w.balance ASC LIMIT 5"
+                } else {
+                    "SELECT d.full_name, d.phone, w.balance FROM driver_wallets w JOIN drivers d ON w.driver_id = d.id WHERE w.balance < 0 ORDER BY w.balance ASC LIMIT 5"
+                }
+                val stmtTopDebtors = conn.prepareStatement(topDebtorsSql)
+                if (!region.isNullOrBlank()) stmtTopDebtors.setString(1, region)
+                val rsTopDebtors = stmtTopDebtors.executeQuery()
                 while (rsTopDebtors.next()) {
                     debtors.add(mapOf(
                         "name" to rsTopDebtors.getString("full_name"),
@@ -1670,10 +2837,41 @@ object DatabaseRepository {
         return stats
     }
 
+    private val ALLOWED_ROLES = setOf("SUPERADMIN", "REGIONAL_ADMIN")
+    private val ALLOWED_GHANA_REGIONS = setOf(
+        "Ahafo", "Ashanti", "Bono", "Bono East", "Central", "Eastern", 
+        "Greater Accra", "Northern", "North East", "Oti", "Savannah", 
+        "Upper East", "Upper West", "Volta", "Western", "Western North"
+    )
+
+    fun getAdminAccountByUsername(username: String): Map<String, Any>? {
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sql = "SELECT id, username, email, role, region, is_active FROM admins WHERE LOWER(username) = LOWER(?) LIMIT 1"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, username.trim())
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    return mapOf(
+                        "id" to rs.getInt("id"),
+                        "username" to rs.getString("username"),
+                        "email" to (rs.getString("email") ?: ""),
+                        "role" to rs.getString("role"),
+                        "region" to (rs.getString("region") ?: ""),
+                        "is_active" to rs.getBoolean("is_active")
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            println("Error fetching admin account by username: ${e.message}")
+        }
+        return null
+    }
+
     fun getAllAdmins(): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val rs = conn.createStatement().executeQuery("SELECT * FROM admins ORDER BY id DESC")
+            val rs = conn.createStatement().executeQuery("SELECT id, username, email, role, region, is_active FROM admins ORDER BY id DESC")
             while (rs.next()) {
                 list.add(mapOf("id" to rs.getInt("id"), "username" to rs.getString("username"), "email" to rs.getString("email"), "role" to rs.getString("role"), "region" to (rs.getString("region") ?: "Nationwide"), "is_active" to rs.getBoolean("is_active")))
             }
@@ -2581,12 +3779,21 @@ object DatabaseRepository {
         }
     }
 
-    fun getMovementHistory(limit: Int = 1000): List<Map<String, Any>> {
+    fun getMovementHistory(limit: Int = 1000, regionFilter: String? = null): List<Map<String, Any>> {
         val list = mutableListOf<Map<String, Any>>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "SELECT * FROM movement_logs ORDER BY created_at DESC LIMIT ?"
+            val sql = if (!regionFilter.isNullOrBlank()) {
+                "SELECT m.* FROM movement_logs m LEFT JOIN drivers d ON m.entity_id = d.id AND m.entity_type = 'DRIVER' WHERE (d.region = ? OR m.entity_type = 'CUSTOMER') ORDER BY m.created_at DESC LIMIT ?"
+            } else {
+                "SELECT * FROM movement_logs ORDER BY created_at DESC LIMIT ?"
+            }
             val stmt = conn.prepareStatement(sql)
-            stmt.setInt(1, limit)
+            if (!regionFilter.isNullOrBlank()) {
+                stmt.setString(1, regionFilter)
+                stmt.setInt(2, limit)
+            } else {
+                stmt.setInt(1, limit)
+            }
             val rs = stmt.executeQuery()
             while (rs.next()) {
                 list.add(mapOf(
@@ -2602,7 +3809,7 @@ object DatabaseRepository {
         return list
     }
 
-    fun getAnalyticsReport(): Map<String, Any> {
+    fun getAnalyticsReport(regionFilter: String? = null): Map<String, Any> {
         val stats = mutableMapOf<String, Any>()
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val rsCount = conn.createStatement().executeQuery("SELECT COUNT(*) FROM movement_logs")
@@ -2618,10 +3825,11 @@ object DatabaseRepository {
             stats["busyHours"] = busyHours
 
             val rsRev = conn.createStatement().executeQuery("""
-                SELECT DATE(created_at) as date, SUM(amount) as total 
+                SELECT DATE(created_at) as date, COALESCE(SUM(amount), 0.0) as total 
                 FROM payments 
-                WHERE created_at > CURRENT_DATE - INTERVAL '7 days' 
-                GROUP BY date ORDER BY date ASC
+                WHERE status IN ('COMPLETED', 'SUCCESS', 'PAID') 
+                  AND created_at >= CURRENT_DATE - INTERVAL '7 days' 
+                GROUP BY DATE(created_at) ORDER BY DATE(created_at) ASC
             """.trimIndent())
             val revenueTrend = mutableListOf<Map<String, Any>>()
             while (rsRev.next()) {
@@ -2629,7 +3837,7 @@ object DatabaseRepository {
             }
             stats["revenueTrend"] = revenueTrend
 
-            val rsDist = conn.createStatement().executeQuery("SELECT entity_type, COUNT(*) as count FROM movement_logs GROUP BY entity_type")
+            val rsDist = conn.createStatement().executeQuery("SELECT entity_type, COUNT(DISTINCT entity_id) as count FROM movement_logs GROUP BY entity_type")
             val distribution = mutableMapOf<String, Int>()
             while (rsDist.next()) {
                 distribution[rsDist.getString("entity_type")] = rsDist.getInt("count")
@@ -2669,7 +3877,7 @@ object DatabaseRepository {
         val last9Digits = if (digitsOnly.length >= 9) digitsOnly.takeLast(9) else "NON_MATCHABLE_DUMMY"
 
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "SELECT id, name, password FROM customers WHERE RIGHT(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), 9) = ? OR LOWER(TRIM(email)) = ? OR TRIM(phone) = ?"
+            val sql = "SELECT id, name, password, COALESCE(is_active, true) as is_active FROM customers WHERE RIGHT(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), 9) = ? OR LOWER(TRIM(email)) = ? OR TRIM(phone) = ?"
             val stmt = conn.prepareStatement(sql)
             stmt.setString(1, last9Digits)
             stmt.setString(2, cleanInput)
@@ -2677,6 +3885,10 @@ object DatabaseRepository {
 
             val rs = stmt.executeQuery()
             if (rs.next()) {
+                val isActive = rs.getBoolean("is_active")
+                if (!isActive) {
+                    return AuthResponse(false, "Account is suspended or terminated", null, null)
+                }
                 val dbPass = rs.getString("password")
                 val customerId = rs.getInt("id")
                 
@@ -3655,15 +4867,59 @@ object DatabaseRepository {
         return null
     }
 
-    fun createAdmin(user: String, email: String, pass: String, role: String, region: String?) {
-        DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "INSERT INTO admins (username, email, password, role, region) VALUES (?, ?, ?, ?, ?)"
-            conn.prepareStatement(sql).apply {
-                setString(1, user); setString(2, email)
-                setString(3, BCrypt.hashpw(pass.trim(), BCrypt.gensalt()))
-                setString(4, role); setString(5, region)
-                executeUpdate()
+    private const val ADMIN_MANAGEMENT_LOCK_ID = 987654321L
+
+    private fun acquireAdminManagementLock(conn: java.sql.Connection) {
+        try {
+            conn.prepareStatement("SELECT pg_advisory_xact_lock(?)").use { stmt ->
+                stmt.setLong(1, ADMIN_MANAGEMENT_LOCK_ID)
+                stmt.executeQuery().close()
             }
+        } catch (e: Exception) {
+            throw IllegalStateException("Failed to acquire PostgreSQL advisory transaction lock for admin management: ${e.message}", e)
+        }
+    }
+
+    fun createAdmin(user: String, email: String, pass: String, role: String, region: String?): Pair<Boolean, String> {
+        val cleanUser = user.trim()
+        val cleanEmail = email.trim()
+        val upperRole = role.trim().uppercase()
+        if (cleanUser.length < 3) return Pair(false, "Username must be at least 3 characters")
+        if (cleanEmail.length < 5 || !cleanEmail.contains("@")) return Pair(false, "Please enter a valid email address")
+        if (pass.isBlank()) return Pair(false, "Password is required")
+        if (upperRole !in ALLOWED_ROLES) return Pair(false, "Invalid account role. Must be SUPERADMIN or REGIONAL_ADMIN.")
+
+        val cleanRegion = region?.trim()?.ifEmpty { null }
+        if (upperRole == "REGIONAL_ADMIN" && cleanRegion == null) {
+            return Pair(false, "Regional Administrator must be assigned a specific region.")
+        }
+        if (cleanRegion != null && cleanRegion !in ALLOWED_GHANA_REGIONS) {
+            return Pair(false, "Invalid region assigned.")
+        }
+        val finalRegion = if (upperRole == "SUPERADMIN") null else cleanRegion
+
+        try {
+            DatabaseInitializer.getDataSource().connection.use { conn ->
+                val sqlCheck = "SELECT id FROM admins WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)"
+                val stmtCheck = conn.prepareStatement(sqlCheck)
+                stmtCheck.setString(1, cleanUser)
+                stmtCheck.setString(2, cleanEmail)
+                if (stmtCheck.executeQuery().next()) {
+                    return Pair(false, "Username or Email is already in use by another admin account.")
+                }
+
+                val sql = "INSERT INTO admins (username, email, password, role, region) VALUES (?, ?, ?, ?, ?)"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, cleanUser)
+                stmt.setString(2, cleanEmail)
+                stmt.setString(3, BCrypt.hashpw(pass.trim(), BCrypt.gensalt()))
+                stmt.setString(4, upperRole)
+                stmt.setString(5, finalRegion)
+                stmt.executeUpdate()
+                return Pair(true, "Admin created successfully")
+            }
+        } catch (e: Exception) {
+            return Pair(false, "Database error creating administrator account")
         }
     }
 
@@ -3748,93 +5004,190 @@ object DatabaseRepository {
     ): Pair<Boolean, String> {
         val cleanUser = username.trim()
         val cleanEmail = email.trim()
+        val upperRole = role.trim().uppercase()
         if (cleanUser.length < 3) return Pair(false, "Username must be at least 3 characters")
         if (cleanEmail.length < 5 || !cleanEmail.contains("@")) return Pair(false, "Please enter a valid email address")
+        if (upperRole !in ALLOWED_ROLES) return Pair(false, "Invalid account role. Must be SUPERADMIN or REGIONAL_ADMIN.")
 
-        try {
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sqlCheck = "SELECT id FROM admins WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND id != ?"
-                val stmtCheck = conn.prepareStatement(sqlCheck)
-                stmtCheck.setString(1, cleanUser)
-                stmtCheck.setString(2, cleanEmail)
-                stmtCheck.setInt(3, adminId)
-                if (stmtCheck.executeQuery().next()) {
+        val cleanRegion = region?.trim()?.ifEmpty { null }
+        if (upperRole == "REGIONAL_ADMIN" && cleanRegion == null) {
+            return Pair(false, "Regional Administrator must be assigned a specific region.")
+        }
+        if (cleanRegion != null && cleanRegion !in ALLOWED_GHANA_REGIONS) {
+            return Pair(false, "Invalid region assigned.")
+        }
+        val finalRegion = if (upperRole == "SUPERADMIN") null else cleanRegion
+
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                acquireAdminManagementLock(conn)
+
+                val isDup = conn.prepareStatement("SELECT id FROM admins WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND id != ?").use { stmtCheck ->
+                    stmtCheck.setString(1, cleanUser)
+                    stmtCheck.setString(2, cleanEmail)
+                    stmtCheck.setInt(3, adminId)
+                    stmtCheck.executeQuery().use { rs -> rs.next() }
+                }
+
+                if (isDup) {
+                    conn.rollback()
                     return Pair(false, "Username or Email is already taken by another admin.")
                 }
 
-                val cleanRegion = region?.trim()?.ifEmpty { null }
-
-                if (!newPassword.isNullOrBlank()) {
-                    val hashed = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt())
-                    val sql = "UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ?, password = ? WHERE id = ?"
-                    val stmt = conn.prepareStatement(sql)
-                    stmt.setString(1, cleanUser)
-                    stmt.setString(2, cleanEmail)
-                    stmt.setString(3, role)
-                    stmt.setString(4, cleanRegion)
-                    stmt.setBoolean(5, isActive)
-                    stmt.setString(6, hashed)
-                    stmt.setInt(7, adminId)
-                    stmt.executeUpdate()
-                } else {
-                    val sql = "UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ? WHERE id = ?"
-                    val stmt = conn.prepareStatement(sql)
-                    stmt.setString(1, cleanUser)
-                    stmt.setString(2, cleanEmail)
-                    stmt.setString(3, role)
-                    stmt.setString(4, cleanRegion)
-                    stmt.setBoolean(5, isActive)
-                    stmt.setInt(6, adminId)
-                    stmt.executeUpdate()
+                conn.prepareStatement("SELECT role, is_active FROM admins WHERE id = ?").use { stmtCurrent ->
+                    stmtCurrent.setInt(1, adminId)
+                    stmtCurrent.executeQuery().use { rsCurrent ->
+                        if (rsCurrent.next()) {
+                            val curRole = rsCurrent.getString("role")
+                            val curActive = rsCurrent.getBoolean("is_active")
+                            if (curRole == "SUPERADMIN" && curActive && (upperRole != "SUPERADMIN" || !isActive)) {
+                                conn.createStatement().use { stmtCount ->
+                                    stmtCount.executeQuery("SELECT COUNT(*) FROM admins WHERE role = 'SUPERADMIN' AND is_active = true").use { rsCount ->
+                                        if (rsCount.next() && rsCount.getInt(1) <= 1) {
+                                            conn.rollback()
+                                            return Pair(false, "Cannot demote or disable the last active Super Administrator account.")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
+                val rows = if (!newPassword.isNullOrBlank()) {
+                    val hashed = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt())
+                    conn.prepareStatement("UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ?, password = ? WHERE id = ?").use { stmt ->
+                        stmt.setString(1, cleanUser)
+                        stmt.setString(2, cleanEmail)
+                        stmt.setString(3, upperRole)
+                        stmt.setString(4, finalRegion)
+                        stmt.setBoolean(5, isActive)
+                        stmt.setString(6, hashed)
+                        stmt.setInt(7, adminId)
+                        stmt.executeUpdate()
+                    }
+                } else {
+                    conn.prepareStatement("UPDATE admins SET username = ?, email = ?, role = ?, region = ?, is_active = ? WHERE id = ?").use { stmt ->
+                        stmt.setString(1, cleanUser)
+                        stmt.setString(2, cleanEmail)
+                        stmt.setString(3, upperRole)
+                        stmt.setString(4, finalRegion)
+                        stmt.setBoolean(5, isActive)
+                        stmt.setInt(6, adminId)
+                        stmt.executeUpdate()
+                    }
+                }
+
+                if (rows != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to update administrator account: 0 rows affected")
+                }
+
+                conn.commit()
                 return Pair(true, "Administrator account updated successfully!")
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                println("Error updating admin account by SuperAdmin: ${e.message}")
+                return Pair(false, "Database error updating administrator account")
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
             }
-        } catch (e: Exception) {
-            println("Error updating admin account by SuperAdmin: ${e.message}")
-            return Pair(false, "Database error updating administrator account")
         }
     }
 
     fun toggleAdminActiveStatus(adminId: Int): Boolean {
-        try {
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sql = "UPDATE admins SET is_active = NOT is_active WHERE id = ?"
-                val stmt = conn.prepareStatement(sql)
-                stmt.setInt(1, adminId)
-                return stmt.executeUpdate() > 0
-            }
-        } catch (e: Exception) {
-            println("Error toggling admin active status: ${e.message}")
-        }
-        return false
-    }
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                acquireAdminManagementLock(conn)
 
-    fun deleteAdminAccount(adminId: Int): Pair<Boolean, String> {
-        try {
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sqlCount = "SELECT COUNT(*) FROM admins WHERE role = 'SUPERADMIN' AND is_active = true"
-                val rsCount = conn.createStatement().executeQuery(sqlCount)
-                if (rsCount.next()) {
-                    val superCount = rsCount.getInt(1)
-                    val sqlCheck = "SELECT role FROM admins WHERE id = ?"
-                    val stmtCheck = conn.prepareStatement(sqlCheck)
+                conn.prepareStatement("SELECT role, is_active FROM admins WHERE id = ?").use { stmtCheck ->
                     stmtCheck.setInt(1, adminId)
-                    val rsCheck = stmtCheck.executeQuery()
-                    if (rsCheck.next() && rsCheck.getString("role") == "SUPERADMIN" && superCount <= 1) {
-                        return Pair(false, "Cannot delete the last active Super Administrator account.")
+                    stmtCheck.executeQuery().use { rsCheck ->
+                        if (rsCheck.next() && rsCheck.getString("role") == "SUPERADMIN" && rsCheck.getBoolean("is_active")) {
+                            conn.createStatement().use { stmtCount ->
+                                stmtCount.executeQuery("SELECT COUNT(*) FROM admins WHERE role = 'SUPERADMIN' AND is_active = true").use { rsCount ->
+                                    if (rsCount.next() && rsCount.getInt(1) <= 1) {
+                                        conn.rollback()
+                                        return false
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                val sqlDelete = "DELETE FROM admins WHERE id = ?"
-                val stmtDelete = conn.prepareStatement(sqlDelete)
-                stmtDelete.setInt(1, adminId)
-                val deleted = stmtDelete.executeUpdate() > 0
-                return Pair(deleted, if (deleted) "Administrator deleted" else "Account not found")
+                val rows = conn.prepareStatement("UPDATE admins SET is_active = NOT is_active WHERE id = ?").use { stmt ->
+                    stmt.setInt(1, adminId)
+                    stmt.executeUpdate()
+                }
+
+                if (rows != 1) {
+                    conn.rollback()
+                    return false
+                }
+
+                conn.commit()
+                return true
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                println("Error toggling admin active status: ${e.message}")
+                return false
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
             }
-        } catch (e: Exception) {
-            println("Error deleting admin account: ${e.message}")
-            return Pair(false, "Database error deleting administrator")
+        }
+    }
+
+    fun deleteAdminAccount(adminId: Int): Pair<Boolean, String> {
+        DatabaseInitializer.getDataSource().connection.use { conn ->
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                acquireAdminManagementLock(conn)
+
+                conn.prepareStatement("SELECT role, is_active FROM admins WHERE id = ?").use { stmtCheck ->
+                    stmtCheck.setInt(1, adminId)
+                    stmtCheck.executeQuery().use { rsCheck ->
+                        if (rsCheck.next()) {
+                            val targetRole = rsCheck.getString("role")
+                            val targetActive = rsCheck.getBoolean("is_active")
+                            if (targetRole == "SUPERADMIN" && targetActive) {
+                                conn.createStatement().use { stmtCount ->
+                                    stmtCount.executeQuery("SELECT COUNT(*) FROM admins WHERE role = 'SUPERADMIN' AND is_active = true").use { rsCount ->
+                                        if (rsCount.next() && rsCount.getInt(1) <= 1) {
+                                            conn.rollback()
+                                            return Pair(false, "Cannot delete the last active Super Administrator account.")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val deleted = conn.prepareStatement("DELETE FROM admins WHERE id = ?").use { stmtDelete ->
+                    stmtDelete.setInt(1, adminId)
+                    stmtDelete.executeUpdate()
+                }
+
+                if (deleted != 1) {
+                    conn.rollback()
+                    return Pair(false, "Account not found or delete failed")
+                }
+
+                conn.commit()
+                return Pair(true, "Administrator deleted successfully")
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                println("Error deleting admin account: ${e.message}")
+                return Pair(false, "Database error deleting administrator")
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+            }
         }
     }
 
@@ -3902,6 +5255,11 @@ object DatabaseRepository {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             val rs = conn.createStatement().executeQuery("SELECT * FROM system_settings LIMIT 1")
             if (rs.next()) {
+                val testSec = rs.getString("paystack_test_secret")
+                val liveSec = rs.getString("paystack_live_secret")
+                val maskedTestSec = if (!testSec.isNullOrBlank()) "[PROTECTED_SECRET]" else ""
+                val maskedLiveSec = if (!liveSec.isNullOrBlank()) "[PROTECTED_SECRET]" else ""
+
                 return mapOf(
                     "support_phone" to (rs.getString("support_phone") ?: ""),
                     "support_email" to (rs.getString("support_email") ?: ""),
@@ -3910,8 +5268,8 @@ object DatabaseRepository {
                     "app_version_driver" to (rs.getString("app_version_driver") ?: "1.0.0"),
                     "maintenance_mode" to rs.getBoolean("maintenance_mode"),
                     "paystack_mode" to (rs.getString("paystack_mode") ?: "TEST"),
-                    "paystack_test_secret" to (rs.getString("paystack_test_secret") ?: ""),
-                    "paystack_live_secret" to (rs.getString("paystack_live_secret") ?: ""),
+                    "paystack_test_secret" to maskedTestSec,
+                    "paystack_live_secret" to maskedLiveSec,
                     "paystack_test_public" to (rs.getString("paystack_test_public") ?: ""),
                     "paystack_live_public" to (rs.getString("paystack_live_public") ?: "")
                 )
@@ -3926,24 +5284,52 @@ object DatabaseRepository {
     }
 
     fun updateSystemSettings(
-        phone: String?, email: String?, whatsapp: String?, verCustomer: String?, verDriver: String?, maintenance: Boolean,
+        phone: String?, email: String?, whatsapp: String?, verCustomer: String?, verDriver: String?, maintenance: Boolean? = null,
         psMode: String? = null, psTestSec: String? = null, psLiveSec: String? = null, psTestPub: String? = null, psLivePub: String? = null
     ) {
+        val cleanMode = if (!psMode.isNullOrBlank()) {
+            val upper = psMode.trim().uppercase()
+            if (upper !in setOf("TEST", "LIVE")) {
+                throw IllegalArgumentException("Invalid paystack_mode: must be TEST or LIVE")
+            }
+            upper
+        } else null
+
+        val cleanTestSec = if (psTestSec.isNullOrBlank() || psTestSec == "[PROTECTED_SECRET]") null else psTestSec.trim()
+        val cleanLiveSec = if (psLiveSec.isNullOrBlank() || psLiveSec == "[PROTECTED_SECRET]") null else psLiveSec.trim()
+
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "UPDATE system_settings SET support_phone=COALESCE(?, support_phone), support_email=COALESCE(?, support_email), support_whatsapp=COALESCE(?, support_whatsapp), app_version_customer=COALESCE(?, app_version_customer), app_version_driver=COALESCE(?, app_version_driver), maintenance_mode=?, paystack_mode=COALESCE(?, paystack_mode), paystack_test_secret=COALESCE(?, paystack_test_secret), paystack_live_secret=COALESCE(?, paystack_live_secret), paystack_test_public=COALESCE(?, paystack_test_public), paystack_live_public=COALESCE(?, paystack_live_public), updated_at=CURRENT_TIMESTAMP"
-            conn.prepareStatement(sql).apply {
-                setString(1, phone)
-                setString(2, email)
-                setString(3, whatsapp)
-                setString(4, verCustomer)
-                setString(5, verDriver)
-                setBoolean(6, maintenance)
-                setString(7, psMode)
-                setString(8, psTestSec)
-                setString(9, psLiveSec)
-                setString(10, psTestPub)
-                setString(11, psLivePub)
-                executeUpdate()
+            val initialAutoCommit = conn.autoCommit
+            try {
+                conn.autoCommit = false
+                val sql = "UPDATE system_settings SET support_phone=COALESCE(?, support_phone), support_email=COALESCE(?, support_email), support_whatsapp=COALESCE(?, support_whatsapp), app_version_customer=COALESCE(?, app_version_customer), app_version_driver=COALESCE(?, app_version_driver), maintenance_mode=COALESCE(?, maintenance_mode), paystack_mode=COALESCE(?, paystack_mode), paystack_test_secret=COALESCE(?, paystack_test_secret), paystack_live_secret=COALESCE(?, paystack_live_secret), paystack_test_public=COALESCE(?, paystack_test_public), paystack_live_public=COALESCE(?, paystack_live_public), updated_at=CURRENT_TIMESTAMP"
+                val stmt = conn.prepareStatement(sql)
+                stmt.setString(1, phone)
+                stmt.setString(2, email)
+                stmt.setString(3, whatsapp)
+                stmt.setString(4, verCustomer)
+                stmt.setString(5, verDriver)
+                stmt.setObject(6, maintenance)
+                stmt.setString(7, cleanMode)
+                stmt.setString(8, cleanTestSec)
+                stmt.setString(9, cleanLiveSec)
+                stmt.setString(10, psTestPub)
+                stmt.setString(11, psLivePub)
+                val rows = stmt.executeUpdate()
+                stmt.close()
+
+                if (rows != 1) {
+                    conn.rollback()
+                    conn.autoCommit = initialAutoCommit
+                    throw IllegalStateException("Failed to update system_settings: affected $rows rows (expected 1)")
+                }
+
+                conn.commit()
+                conn.autoCommit = initialAutoCommit
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+                throw e
             }
         }
     }
@@ -4810,8 +6196,10 @@ object DatabaseRepository {
                     try { FirebaseAuth.getInstance().deleteUser(uid) } catch (e: Exception) { println("Firebase Delete Error: ${e.message}") }
                 }
             }
-            conn.prepareStatement("DELETE FROM driver_stats WHERE driver_id = ?").apply { setInt(1, id); executeUpdate() }
-            conn.prepareStatement("DELETE FROM drivers WHERE id = ?").apply { setInt(1, id); executeUpdate() }
+            conn.prepareStatement("UPDATE drivers SET status = 'TERMINATED', is_online = false, fcm_token = NULL WHERE id = ?").apply {
+                setInt(1, id)
+                executeUpdate()
+            }
         }
     }
 
@@ -4824,7 +6212,7 @@ object DatabaseRepository {
                     try { FirebaseAuth.getInstance().deleteUser(uid) } catch (e: Exception) { println("Firebase Delete Error: ${e.message}") }
                 }
             }
-            conn.prepareStatement("DELETE FROM fleet_owners WHERE id = ?").apply { setInt(1, id); executeUpdate() }
+            conn.prepareStatement("UPDATE fleet_owners SET status = 'TERMINATED' WHERE id = ?").apply { setInt(1, id); executeUpdate() }
         }
     }
 
@@ -4837,7 +6225,7 @@ object DatabaseRepository {
                     try { FirebaseAuth.getInstance().deleteUser(uid) } catch (e: Exception) { println("Firebase Delete Error: ${e.message}") }
                 }
             }
-            conn.prepareStatement("DELETE FROM customers WHERE id = ?").apply { setInt(1, id); executeUpdate() }
+            conn.prepareStatement("UPDATE customers SET is_active = false, fcm_token = NULL WHERE id = ?").apply { setInt(1, id); executeUpdate() }
         }
     }
 
@@ -4854,25 +6242,12 @@ object DatabaseRepository {
         }
     }
 
-    fun updateRentalStatus(id: Int, status: String) {
+    fun updateRentalStatus(id: Int, status: String, expectedStatus: String? = null): Boolean {
         DatabaseInitializer.getDataSource().connection.use { conn ->
             conn.autoCommit = false
             try {
                 println("DEBUG: Updating Rental $id to status $status")
                 val normalizedStatus = status.uppercase()
-
-                conn.prepareStatement("UPDATE rentals SET status = ? WHERE id = ?").use { stmt ->
-                    stmt.setString(1, normalizedStatus)
-                    stmt.setInt(2, id)
-                    stmt.executeUpdate()
-                }
-
-                if (normalizedStatus == "BOOKED" || normalizedStatus == "ACTIVE" || normalizedStatus == "PAID") {
-                    conn.prepareStatement("UPDATE rentals SET payment_status = 'PAID' WHERE id = ?").use { stmt ->
-                        stmt.setInt(1, id)
-                        stmt.executeUpdate()
-                    }
-                }
 
                 var vId: Int? = null
                 conn.prepareStatement("SELECT vehicle_id FROM rentals WHERE id = ?").use { stmt ->
@@ -4885,13 +6260,75 @@ object DatabaseRepository {
                 }
 
                 if (vId != null) {
+                    // Row lock the vehicle record FOR UPDATE to serialize concurrent approvals
+                    var vehicleStatus = "AVAILABLE"
+                    conn.prepareStatement("SELECT status, is_available FROM rental_vehicles WHERE id = ? FOR UPDATE").use { vStmt ->
+                        vStmt.setInt(1, vId!!)
+                        vStmt.executeQuery().use { vRs ->
+                            if (vRs.next()) {
+                                vehicleStatus = (vRs.getString("status") ?: "AVAILABLE").uppercase()
+                            }
+                        }
+                    }
+
+                    if (normalizedStatus == "ACTIVE") {
+                        if (vehicleStatus == "MAINTENANCE" || vehicleStatus == "INACTIVE") {
+                            conn.rollback()
+                            println("Approval failed: Vehicle $vId is in $vehicleStatus state")
+                            return false
+                        }
+                        // Check if another ACTIVE rental exists for the same vehicle
+                        conn.prepareStatement("SELECT COUNT(*) FROM rentals WHERE vehicle_id = ? AND id != ? AND UPPER(status) = 'ACTIVE'").use { activeStmt ->
+                            activeStmt.setInt(1, vId!!)
+                            activeStmt.setInt(2, id)
+                            activeStmt.executeQuery().use { activeRs ->
+                                if (activeRs.next() && activeRs.getInt(1) > 0) {
+                                    conn.rollback()
+                                    println("Approval failed: Vehicle $vId already has an ACTIVE rental")
+                                    return false
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val sql = if (expectedStatus != null) {
+                    "UPDATE rentals SET status = ? WHERE id = ? AND UPPER(status) = ?"
+                } else {
+                    "UPDATE rentals SET status = ? WHERE id = ?"
+                }
+
+                val rowsUpdated = conn.prepareStatement(sql).use { stmt ->
+                    stmt.setString(1, normalizedStatus)
+                    stmt.setInt(2, id)
+                    if (expectedStatus != null) {
+                        stmt.setString(3, expectedStatus.uppercase())
+                    }
+                    stmt.executeUpdate()
+                }
+
+                if (rowsUpdated == 0) {
+                    conn.rollback()
+                    return false
+                }
+
+                if (vId != null) {
                     syncVehicleAvailabilityStatus(conn, vId!!)
                 }
+
+                if (normalizedStatus == "PAID") {
+                    conn.prepareStatement("UPDATE rentals SET payment_status = 'PAID' WHERE id = ?").use { stmt ->
+                        stmt.setInt(1, id)
+                        stmt.executeUpdate()
+                    }
+                }
+
                 conn.commit()
 
                 if (normalizedStatus in listOf("COMPLETED", "RETURNED", "CANCELLED", "REJECTED")) {
                     cleanupCustomerRentalLicence(id)
                 }
+                return true
             } catch (e: Exception) {
                 conn.rollback()
                 throw e
@@ -5280,7 +6717,7 @@ object DatabaseRepository {
         }
     }
 
-    fun getSupportConversations(statusFilter: String? = null, searchQuery: String? = null): List<Map<String, Any>> {
+    fun getSupportConversations(statusFilter: String? = null, searchQuery: String? = null, regionFilter: String? = null): List<Map<String, Any>> {
         val conversations = mutableListOf<Map<String, Any>>()
         val convIdsSeen = mutableSetOf<Int>()
 
@@ -5355,6 +6792,13 @@ object DatabaseRepository {
             }
         }
 
+        if (!regionFilter.isNullOrBlank()) {
+            filtered = filtered.filter { conv ->
+                val r = (conv["region"] as? String) ?: ""
+                r.isBlank() || r.equals(regionFilter, ignoreCase = true)
+            }
+        }
+
         if (!searchQuery.isNullOrBlank()) {
             val q = searchQuery.trim().lowercase()
             filtered = filtered.filter { conv ->
@@ -5402,7 +6846,7 @@ object DatabaseRepository {
             } else null
         } else {
             val driverId = convId - 1000000
-            val stmt = conn.prepareStatement("SELECT id, full_name, phone, email, profile_picture, vehicle_number, vehicle_type, is_online, status FROM drivers WHERE id = ?")
+            val stmt = conn.prepareStatement("SELECT id, full_name, phone, email, profile_picture, vehicle_number, vehicle_type, is_online, status, region FROM drivers WHERE id = ?")
             stmt.setInt(1, driverId)
             val rs = stmt.executeQuery()
             if (rs.next()) {
@@ -5418,6 +6862,7 @@ object DatabaseRepository {
                     "vehicleType" to (rs.getString("vehicle_type") ?: ""),
                     "isOnline" to rs.getBoolean("is_online"),
                     "status" to (rs.getString("status") ?: "APPROVED"),
+                    "region" to (rs.getString("region") ?: ""),
                     "lastMessage" to lastMsg,
                     "lastSenderType" to lastSenderType,
                     "lastMessageTime" to lastMsgTime,
@@ -6381,19 +7826,129 @@ object DatabaseRepository {
         return list
     }
 
-    fun updateMapFeatureStatus(featureId: Int, status: String): Boolean {
-        try {
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                val sql = "UPDATE ghana_map_features SET verification_status = ?, updated_at = CURRENT_TIMESTAMP, last_verified_at = CURRENT_TIMESTAMP WHERE id = ?"
-                val stmt = conn.prepareStatement(sql)
-                stmt.setString(1, status.uppercase())
-                stmt.setInt(2, featureId)
-                return stmt.executeUpdate() > 0
+    private fun isDuplicateMapFeatureViolation(e: Throwable): Boolean {
+        var current: Throwable? = e
+        while (current != null) {
+            if (current is java.sql.SQLException && current.sqlState == "23505") {
+                val psql = current as? org.postgresql.util.PSQLException
+                val constraint = psql?.serverErrorMessage?.constraint
+                if (constraint != null && constraint.equals("idx_ghana_map_features_unique", ignoreCase = true)) {
+                    return true
+                }
             }
-        } catch (e: Exception) {
-            println("Error in updateMapFeatureStatus: ${e.message}")
+            current = current.cause
         }
         return false
+    }
+
+fun isPermittedStatusTransition(prevStatus: String, newStatus: String): Boolean {
+        val from = prevStatus.trim().uppercase()
+        val to = newStatus.trim().uppercase()
+        if (from == to) return false
+
+        return when (from) {
+            "NEEDS_REVIEW", "PENDING", "DRIVER_SUGGESTION" -> to in setOf("ADMIN_APPROVED", "VERIFIED", "REJECTED", "INACTIVE")
+            "ADMIN_APPROVED", "VERIFIED" -> to in setOf("INACTIVE", "NEEDS_REVIEW", "REJECTED")
+            "REJECTED" -> to in setOf("NEEDS_REVIEW", "ADMIN_APPROVED", "VERIFIED")
+            "INACTIVE" -> to in setOf("VERIFIED", "ADMIN_APPROVED", "NEEDS_REVIEW")
+            else -> false
+        }
+    }
+
+    fun updateMapFeatureStatus(
+        featureId: Int,
+        status: String,
+        adminId: Int,
+        adminUsername: String,
+        requiredRegion: String? = null
+    ): Pair<Boolean, String> {
+        val ALLOWED_MAP_STATUSES = setOf("VERIFIED", "ADMIN_APPROVED", "NEEDS_REVIEW", "REJECTED", "INACTIVE")
+        val newStatus = status.trim().uppercase()
+        if (newStatus !in ALLOWED_MAP_STATUSES) {
+            return Pair(false, "Invalid status: $status. Must be one of: ${ALLOWED_MAP_STATUSES.joinToString()}")
+        }
+
+        val conn = DatabaseInitializer.getDataSource().connection
+        val initialAutoCommit = conn.autoCommit
+        try {
+            conn.autoCommit = false
+            try {
+                var prevStatus = "UNKNOWN"
+                var featureRegion: String? = null
+
+                val sqlSelect = "SELECT verification_status, region FROM ghana_map_features WHERE id = ? FOR UPDATE"
+                conn.prepareStatement(sqlSelect).use { stmtCheck ->
+                    stmtCheck.setInt(1, featureId)
+                    stmtCheck.executeQuery().use { rs ->
+                        if (rs.next()) {
+                            prevStatus = rs.getString("verification_status") ?: "UNKNOWN"
+                            featureRegion = rs.getString("region")
+                        } else {
+                            conn.rollback()
+                            return Pair(false, "Map feature not found")
+                        }
+                    }
+                }
+
+                if (!isPermittedStatusTransition(prevStatus, newStatus)) {
+                    conn.rollback()
+                    return Pair(false, "Prohibited status transition from $prevStatus to $newStatus")
+                }
+
+                if (!requiredRegion.isNullOrBlank() && (featureRegion.isNullOrBlank() || !featureRegion.equals(requiredRegion.trim(), ignoreCase = true))) {
+                    conn.rollback()
+                    return Pair(false, "Regional Administrator cannot modify map features outside their assigned region")
+                }
+
+                val sqlUpdate = "UPDATE ghana_map_features SET verification_status = ?, updated_at = CURRENT_TIMESTAMP, last_verified_at = CURRENT_TIMESTAMP WHERE id = ?"
+                val updated = conn.prepareStatement(sqlUpdate).use { stmt ->
+                    stmt.setString(1, newStatus)
+                    stmt.setInt(2, featureId)
+                    stmt.executeUpdate()
+                }
+
+                if (updated != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to update feature status: 0 rows affected")
+                }
+
+                val sqlAudit = """
+                    INSERT INTO map_feature_audit_logs 
+                    (feature_id, admin_id, admin_username, action, previous_status, new_status, previous_values, new_values, rejection_reason)
+                    VALUES (?, ?, ?, 'UPDATE_STATUS', ?, ?, ?, ?, NULL)
+                """.trimIndent()
+
+                val prevJson = com.google.gson.Gson().toJson(mapOf("status" to prevStatus))
+                val newJson = com.google.gson.Gson().toJson(mapOf("status" to newStatus))
+
+                val auditRows = conn.prepareStatement(sqlAudit).use { stmtAudit ->
+                    stmtAudit.setInt(1, featureId)
+                    stmtAudit.setInt(2, adminId)
+                    stmtAudit.setString(3, adminUsername)
+                    stmtAudit.setString(4, prevStatus)
+                    stmtAudit.setString(5, newStatus)
+                    stmtAudit.setString(6, prevJson)
+                    stmtAudit.setString(7, newJson)
+                    stmtAudit.executeUpdate()
+                }
+
+                if (auditRows != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to record map feature audit log")
+                }
+
+                conn.commit()
+                return Pair(true, "Feature status updated successfully")
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                println("Error in updateMapFeatureStatus: ${e.message}")
+                return Pair(false, "Database error updating feature status")
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+            }
+        } finally {
+            try { conn.close() } catch (_: Exception) {}
+        }
     }
 
     fun submitDriverLocationSuggestion(
@@ -6503,7 +8058,7 @@ object DatabaseRepository {
         return 6371000.0 * c
     }
 
-    fun getPendingDriverSuggestions(limit: Int = 50): List<Map<String, Any?>> {
+    fun getPendingDriverSuggestions(regionFilter: String? = null, limit: Int = 50): List<Map<String, Any?>> {
         val list = mutableListOf<Map<String, Any?>>()
         try {
             DatabaseInitializer.getDataSource().connection.use { conn ->
@@ -6512,12 +8067,15 @@ object DatabaseRepository {
                            COALESCE(drv.full_name, 'Driver') as driver_name, COALESCE(drv.phone, '') as driver_phone
                     FROM ghana_map_features g
                     LEFT JOIN drivers drv ON g.submitting_driver_id = drv.id
-                    WHERE g.verification_status = 'NEEDS_REVIEW' OR g.source = 'DRIVER_SUGGESTION'
+                    WHERE (g.verification_status = 'NEEDS_REVIEW' OR g.source = 'DRIVER_SUGGESTION')
+                      AND (? IS NULL OR g.region ILIKE ?)
                     ORDER BY g.id DESC LIMIT ?
                 """.trimIndent()
 
                 val stmt = conn.prepareStatement(sql)
-                stmt.setInt(1, limit)
+                stmt.setString(1, regionFilter)
+                stmt.setString(2, if (regionFilter != null) "%$regionFilter%" else null)
+                stmt.setInt(3, limit)
                 val rs = stmt.executeQuery()
                 while (rs.next()) {
                     list.add(
@@ -6546,102 +8104,203 @@ object DatabaseRepository {
         return list
     }
 
+    fun createMapFeature(
+        name: String,
+        category: String,
+        subcategory: String? = null,
+        latitude: Double,
+        longitude: Double,
+        region: String? = null,
+        description: String? = null,
+        source: String = "ADMIN",
+        submittingDriverId: Int? = null,
+        orderId: Int? = null
+    ): Pair<Boolean, String> {
+        val cleanName = name.trim()
+        val cleanCategory = category.trim().uppercase()
+
+        if (cleanName.isBlank()) return Pair(false, "Location name is required.")
+        if (cleanCategory.isBlank()) return Pair(false, "Category is required.")
+        if (!latitude.isFinite() || latitude < -90.0 || latitude > 90.0) return Pair(false, "Latitude must be a finite number between -90.0 and 90.0 degrees.")
+        if (!longitude.isFinite() || longitude < -180.0 || longitude > 180.0) return Pair(false, "Longitude must be a finite number between -180.0 and 180.0 degrees.")
+
+        val conn = DatabaseInitializer.getDataSource().connection
+        val initialAutoCommit = conn.autoCommit
+        try {
+            conn.autoCommit = false
+            try {
+                val sqlCheck = "SELECT id FROM ghana_map_features WHERE normalized_name = LOWER(TRIM(?)) AND ROUND(latitude::numeric, 4) = ROUND(?::numeric, 4) AND ROUND(longitude::numeric, 4) = ROUND(?::numeric, 4)"
+                val isDup = conn.prepareStatement(sqlCheck).use { stmtCheck ->
+                    stmtCheck.setString(1, cleanName)
+                    stmtCheck.setDouble(2, latitude)
+                    stmtCheck.setDouble(3, longitude)
+                    stmtCheck.executeQuery().use { rs -> rs.next() }
+                }
+
+                if (isDup) {
+                    conn.rollback()
+                    return Pair(false, "A location feature with this name and coordinates already exists.")
+                }
+
+                val sqlInsert = """
+                    INSERT INTO ghana_map_features 
+                    (name, normalized_name, category, subcategory, latitude, longitude, region, description, source, submitting_driver_id, order_id, verification_status, is_active)
+                    VALUES (?, LOWER(TRIM(?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ADMIN_APPROVED', true)
+                """.trimIndent()
+
+                val inserted = conn.prepareStatement(sqlInsert).use { stmtInsert ->
+                    stmtInsert.setString(1, cleanName)
+                    stmtInsert.setString(2, cleanName)
+                    stmtInsert.setString(3, cleanCategory)
+                    stmtInsert.setString(4, subcategory?.trim())
+                    stmtInsert.setDouble(5, latitude)
+                    stmtInsert.setDouble(6, longitude)
+                    stmtInsert.setString(7, region?.trim())
+                    stmtInsert.setString(8, description?.trim())
+                    stmtInsert.setString(9, source)
+                    stmtInsert.setObject(10, submittingDriverId)
+                    stmtInsert.setObject(11, orderId)
+                    stmtInsert.executeUpdate()
+                }
+
+                if (inserted != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to create map feature: 0 rows affected")
+                }
+
+                conn.commit()
+                return Pair(true, "Map feature created successfully")
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                if (isDuplicateMapFeatureViolation(e)) {
+                    return Pair(false, "A location feature with this name and coordinates already exists.")
+                }
+                println("Error in createMapFeature: ${e.message}")
+                return Pair(false, "Database error creating map feature")
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
+            }
+        } finally {
+            try { conn.close() } catch (_: Exception) {}
+        }
+    }
+
     fun reviewDriverSuggestion(
-        adminId: Int = 0,
-        adminUsername: String? = null,
+        adminId: Int,
+        adminUsername: String,
         featureId: Int,
         isApproved: Boolean,
+        requiredRegion: String? = null,
         rejectionReason: String? = null,
         name: String? = null,
         category: String? = null
-    ): Boolean {
+    ): Pair<Boolean, String> {
+        val conn = DatabaseInitializer.getDataSource().connection
+        val initialAutoCommit = conn.autoCommit
         try {
-            DatabaseInitializer.getDataSource().connection.use { conn ->
-                conn.autoCommit = false
-                try {
-                    var prevStatus = "NEEDS_REVIEW"
-                    var prevName = ""
-                    var prevCategory = ""
+            conn.autoCommit = false
+            try {
+                var prevStatus = "NEEDS_REVIEW"
+                var prevName = ""
+                var prevCategory = ""
+                var featureRegion: String? = null
 
-                    val sqlSelect = "SELECT verification_status, name, category FROM ghana_map_features WHERE id = ? FOR UPDATE"
-                    val stmtSelect = conn.prepareStatement(sqlSelect)
-                    stmtSelect.setInt(1, featureId)
-                    val rs = stmtSelect.executeQuery()
-                    if (rs.next()) {
-                        prevStatus = rs.getString("verification_status") ?: "NEEDS_REVIEW"
-                        prevName = rs.getString("name") ?: ""
-                        prevCategory = rs.getString("category") ?: ""
-                    } else {
-                        conn.rollback()
-                        return false
-                    }
-
-                    val newStatus = if (isApproved) "ADMIN_APPROVED" else "REJECTED"
-                    val isActive = isApproved
-                    val actionStr = if (name != null || category != null) "UPDATE" else if (isApproved) "APPROVE" else "REJECT"
-
-                    val sqlUpdate = """
-                        UPDATE ghana_map_features 
-                        SET verification_status = ?, 
-                            is_active = ?, 
-                            rejection_reason = ?, 
-                            name = COALESCE(?, name),
-                            normalized_name = CASE WHEN ? IS NOT NULL THEN LOWER(?) ELSE normalized_name END,
-                            category = COALESCE(?, category),
-                            updated_at = CURRENT_TIMESTAMP, 
-                            last_verified_at = CURRENT_TIMESTAMP 
-                        WHERE id = ?
-                    """.trimIndent()
-
-                    val stmtUpdate = conn.prepareStatement(sqlUpdate)
-                    stmtUpdate.setString(1, newStatus)
-                    stmtUpdate.setBoolean(2, isActive)
-                    stmtUpdate.setString(3, rejectionReason)
-                    stmtUpdate.setString(4, name)
-                    stmtUpdate.setString(5, name)
-                    stmtUpdate.setString(6, name)
-                    stmtUpdate.setString(7, category?.uppercase())
-                    stmtUpdate.setInt(8, featureId)
-                    val updated = stmtUpdate.executeUpdate()
-
-                    if (updated > 0) {
-                        val sqlAudit = """
-                            INSERT INTO map_feature_audit_logs 
-                            (feature_id, admin_id, admin_username, action, previous_status, new_status, previous_values, new_values, rejection_reason)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """.trimIndent()
-
-                        val prevJson = com.google.gson.Gson().toJson(mapOf("name" to prevName, "category" to prevCategory, "status" to prevStatus))
-                        val newJson = com.google.gson.Gson().toJson(mapOf("name" to (name ?: prevName), "category" to (category ?: prevCategory), "status" to newStatus))
-
-                        val stmtAudit = conn.prepareStatement(sqlAudit)
-                        stmtAudit.setInt(1, featureId)
-                        stmtAudit.setInt(2, adminId)
-                        stmtAudit.setString(3, adminUsername ?: "Admin")
-                        stmtAudit.setString(4, actionStr)
-                        stmtAudit.setString(5, prevStatus)
-                        stmtAudit.setString(6, newStatus)
-                        stmtAudit.setString(7, prevJson)
-                        stmtAudit.setString(8, newJson)
-                        stmtAudit.setString(9, rejectionReason)
-                        stmtAudit.executeUpdate()
-
-                        conn.commit()
-                        return true
-                    } else {
-                        conn.rollback()
-                    }
-                } catch (e: Exception) {
+                val sqlSelect = "SELECT verification_status, name, category, region FROM ghana_map_features WHERE id = ? FOR UPDATE"
+                val stmtSelect = conn.prepareStatement(sqlSelect)
+                stmtSelect.setInt(1, featureId)
+                val rs = stmtSelect.executeQuery()
+                if (rs.next()) {
+                    prevStatus = rs.getString("verification_status") ?: "NEEDS_REVIEW"
+                    prevName = rs.getString("name") ?: ""
+                    prevCategory = rs.getString("category") ?: ""
+                    featureRegion = rs.getString("region")
+                } else {
                     conn.rollback()
-                    println("Error in atomic reviewDriverSuggestion: ${e.message}")
-                } finally {
-                    conn.autoCommit = true
+                    return Pair(false, "Map feature suggestion not found")
                 }
+
+                val upperPrevStatus = prevStatus.uppercase()
+                if (upperPrevStatus != "NEEDS_REVIEW" && upperPrevStatus != "PENDING" && upperPrevStatus != "DRIVER_SUGGESTION") {
+                    conn.rollback()
+                    return Pair(false, "Map feature suggestion has already been reviewed or is not in pending review status.")
+                }
+
+                if (!requiredRegion.isNullOrBlank() && (featureRegion.isNullOrBlank() || !featureRegion.equals(requiredRegion.trim(), ignoreCase = true))) {
+                    conn.rollback()
+                    return Pair(false, "Regional Administrator cannot review location suggestions outside their assigned region")
+                }
+
+                val newStatus = if (isApproved) "ADMIN_APPROVED" else "REJECTED"
+                val isActive = isApproved
+                val actionStr = if (name != null || category != null) "UPDATE" else if (isApproved) "APPROVE" else "REJECT"
+
+                val sqlUpdate = """
+                    UPDATE ghana_map_features 
+                    SET verification_status = ?, 
+                        is_active = ?, 
+                        rejection_reason = ?, 
+                        name = COALESCE(?, name),
+                        normalized_name = CASE WHEN ? IS NOT NULL THEN LOWER(?) ELSE normalized_name END,
+                        category = COALESCE(?, category),
+                        updated_at = CURRENT_TIMESTAMP, 
+                        last_verified_at = CURRENT_TIMESTAMP 
+                    WHERE id = ?
+                """.trimIndent()
+
+                val stmtUpdate = conn.prepareStatement(sqlUpdate)
+                stmtUpdate.setString(1, newStatus)
+                stmtUpdate.setBoolean(2, isActive)
+                stmtUpdate.setString(3, rejectionReason)
+                stmtUpdate.setString(4, name)
+                stmtUpdate.setString(5, name)
+                stmtUpdate.setString(6, name)
+                stmtUpdate.setString(7, category?.uppercase())
+                stmtUpdate.setInt(8, featureId)
+                val updated = stmtUpdate.executeUpdate()
+
+                if (updated != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to update map feature status: 0 rows affected")
+                }
+
+                val sqlAudit = """
+                    INSERT INTO map_feature_audit_logs 
+                    (feature_id, admin_id, admin_username, action, previous_status, new_status, previous_values, new_values, rejection_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent()
+
+                val prevJson = com.google.gson.Gson().toJson(mapOf("name" to prevName, "category" to prevCategory, "status" to prevStatus))
+                val newJson = com.google.gson.Gson().toJson(mapOf("name" to (name ?: prevName), "category" to (category ?: prevCategory), "status" to newStatus))
+
+                val stmtAudit = conn.prepareStatement(sqlAudit)
+                stmtAudit.setInt(1, featureId)
+                stmtAudit.setInt(2, adminId)
+                stmtAudit.setString(3, adminUsername)
+                stmtAudit.setString(4, actionStr)
+                stmtAudit.setString(5, prevStatus)
+                stmtAudit.setString(6, newStatus)
+                stmtAudit.setString(7, prevJson)
+                stmtAudit.setString(8, newJson)
+                stmtAudit.setString(9, rejectionReason)
+                val auditRows = stmtAudit.executeUpdate()
+
+                if (auditRows != 1) {
+                    conn.rollback()
+                    return Pair(false, "Failed to record map feature audit log")
+                }
+
+                conn.commit()
+                return Pair(true, if (isApproved) "Location approved and published!" else "Location suggestion rejected.")
+            } catch (e: Exception) {
+                try { conn.rollback() } catch (_: Exception) {}
+                println("Error in atomic reviewDriverSuggestion: ${e.message}")
+                return Pair(false, "Database error reviewing suggestion")
+            } finally {
+                try { conn.autoCommit = initialAutoCommit } catch (_: Exception) {}
             }
-        } catch (e: Exception) {
-            println("Error reviewing driver suggestion: ${e.message}")
+        } finally {
+            try { conn.close() } catch (_: Exception) {}
         }
-        return false
     }
 }
 

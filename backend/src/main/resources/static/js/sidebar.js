@@ -1,10 +1,44 @@
 /**
- * Reusable Admin Sidebar Navigation Component
+ * Reusable Fameko Admin Sidebar Navigation Component
+ * Preserves exact original design, route inventory, role permissions & active link detection.
  */
 
-function renderSidebar(activePage = '') {
-    const container = document.getElementById('sidebar-container');
-    if (!container) return;
+function autoDetectActivePage() {
+    const path = window.location.pathname.toLowerCase();
+    if (path === '/admin/dashboard' || path === '/' || path === '/admin') return 'dashboard';
+    if (path.startsWith('/admin/support') || path.startsWith('/admin/chat')) return 'support';
+    if (path.startsWith('/admin/map-features') || path.startsWith('/admin/location-verification')) return 'map-features';
+    if (path.startsWith('/admin/map')) return 'map';
+    if (path.startsWith('/admin/region-alerts')) return 'region_alerts';
+    if (path.startsWith('/admin/intelligence')) return 'intelligence';
+    if (path.startsWith('/admin/drivers') || path.startsWith('/admin/driver/')) return 'drivers';
+    if (path.startsWith('/admin/fleet-owners') || path.startsWith('/admin/fleet-owner/') || path.startsWith('/admin/fleet')) return 'fleet-owners';
+    if (path.startsWith('/admin/customers') || path.startsWith('/admin/customer/')) return 'customers';
+    if (path.startsWith('/admin/deliveries') || path.startsWith('/admin/delivery/')) return 'deliveries';
+    if (path.startsWith('/admin/daily-payments')) return 'daily-payments';
+    if (path.startsWith('/admin/rentals')) return 'rentals';
+    if (path.startsWith('/admin/pricing')) return 'pricing';
+    if (path.startsWith('/admin/financials')) return 'financials';
+    if (path.startsWith('/admin/database') || path.startsWith('/admin/db-explorer')) return 'database';
+    if (path.startsWith('/admin/settings')) return 'settings';
+    if (path.startsWith('/admin/admins')) return 'admins';
+    return '';
+}
+
+function renderSidebar(explicitActivePage) {
+    const activePage = explicitActivePage || autoDetectActivePage();
+    let container = document.getElementById('sidebar-container');
+
+    if (!container) {
+        const existingSidebar = document.getElementById('sidebar');
+        if (existingSidebar) {
+            container = existingSidebar.parentElement;
+        } else {
+            container = document.createElement('div');
+            container.id = 'sidebar-container';
+            document.body.insertBefore(container, document.body.firstChild);
+        }
+    }
 
     const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
 
@@ -27,7 +61,7 @@ function renderSidebar(activePage = '') {
                 <li class="${activePage === 'map' ? 'active' : ''}" onclick="window.location='/admin/map'" data-title="Live Map">
                     <i class="fas fa-map-location-dot"></i> <span>Live Map</span>
                 </li>
-                <li class="${activePage === 'region_alerts' ? 'active' : ''}" onclick="window.location='/admin/region-alerts'" data-title="Regional Alerts">
+                <li class="${activePage === 'region_alerts' || activePage === 'region-alerts' ? 'active' : ''}" onclick="window.location='/admin/region-alerts'" data-title="Regional Alerts">
                     <i class="fas fa-bell"></i> <span>Regional Alerts</span>
                 </li>
                 <li class="${activePage === 'intelligence' ? 'active' : ''}" onclick="window.location='/admin/intelligence'" data-title="Intelligence">
@@ -36,7 +70,7 @@ function renderSidebar(activePage = '') {
                 <li class="${activePage === 'drivers' ? 'active' : ''}" onclick="window.location='/admin/drivers'" data-title="Drivers">
                     <i class="fas fa-id-card"></i> <span>Drivers</span>
                 </li>
-                <li class="${activePage === 'fleet-owners' ? 'active' : ''}" onclick="window.location='/admin/fleet-owners'" data-title="Fleet Owners">
+                <li class="${activePage === 'fleet-owners' || activePage === 'fleet' ? 'active' : ''}" onclick="window.location='/admin/fleet-owners'" data-title="Fleet Owners">
                     <i class="fas fa-building"></i> <span>Fleet Owners</span>
                 </li>
                 <li class="${activePage === 'customers' ? 'active' : ''}" onclick="window.location='/admin/customers'" data-title="Customers">
@@ -57,7 +91,7 @@ function renderSidebar(activePage = '') {
                 <li class="${activePage === 'financials' ? 'active' : ''}" onclick="window.location='/admin/financials'" data-title="Financials">
                     <i class="fas fa-chart-line"></i> <span>Financials</span>
                 </li>
-                <li id="menu-db" class="superadmin-only ${activePage === 'database' ? 'active' : ''}" style="display:none;" onclick="window.location='/admin/database'" data-title="Database">
+                <li id="menu-database" class="superadmin-only ${activePage === 'database' ? 'active' : ''}" style="display:none;" onclick="window.location='/admin/database'" data-title="Database">
                     <i class="fas fa-database"></i> <span>Database</span>
                 </li>
                 <li id="menu-settings" class="superadmin-only ${activePage === 'settings' ? 'active' : ''}" style="display:none;" onclick="window.location='/admin/settings'" data-title="Settings">
@@ -73,13 +107,13 @@ function renderSidebar(activePage = '') {
         </aside>
     `;
 
-    // Fetch user details to conditionally show SUPERADMIN links
+    // Fetch user context from API to dynamically display Superadmin links
     if (typeof getAdminUser === 'function') {
         getAdminUser().then(user => {
             if (user && user.role === 'SUPERADMIN') {
                 document.querySelectorAll('.superadmin-only').forEach(el => el.style.display = 'flex');
             }
-        });
+        }).catch(err => console.error("Sidebar role check error:", err));
     }
 }
 
@@ -88,4 +122,11 @@ function toggleSidebar() {
     if (!sidebar) return;
     sidebar.classList.toggle('collapsed');
     localStorage.setItem('sidebarCollapsed', sidebar.classList.contains('collapsed'));
+}
+
+// Auto render sidebar if container is present or when DOM is ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => renderSidebar());
+} else {
+    renderSidebar();
 }

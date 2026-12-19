@@ -2,12 +2,34 @@
  * Fameko Admin API & Shared Utilities Helper
  */
 
+let cachedCsrfToken = null;
+
+async function getCsrfToken() {
+    if (cachedCsrfToken) return cachedCsrfToken;
+    try {
+        const admin = await getAdminUser();
+        if (admin && admin.csrfToken) {
+            cachedCsrfToken = admin.csrfToken;
+            return cachedCsrfToken;
+        }
+    } catch (e) { /* Ignore */ }
+    return '';
+}
+
 async function apiFetch(url, options = {}) {
     const defaultHeaders = {
         'Accept': 'application/json'
     };
 
-    if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && !url.includes('/admin/api-login') && !url.includes('/admin/login')) {
+        const token = await getCsrfToken();
+        if (token) {
+            defaultHeaders['X-CSRF-Token'] = token;
+        }
+    }
+
+    if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData) && !(options.body instanceof URLSearchParams)) {
         defaultHeaders['Content-Type'] = 'application/json';
         options.body = JSON.stringify(options.body);
     }
@@ -64,22 +86,6 @@ function showToast(message, type = 'info') {
         toast.classList.remove('show');
         setTimeout(() => toast.remove(), 300);
     }, 4000);
-}
-
-function showLoading(elementOrId) {
-    const el = typeof elementOrId === 'string' ? document.getElementById(elementOrId) : elementOrId;
-    if (el) {
-        el.dataset.originalHtml = el.innerHTML;
-        el.innerHTML = '<div class="text-center p-3"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i></div>';
-    }
-}
-
-function hideLoading(elementOrId) {
-    const el = typeof elementOrId === 'string' ? document.getElementById(elementOrId) : elementOrId;
-    if (el && el.dataset.originalHtml) {
-        el.innerHTML = el.dataset.originalHtml;
-        delete el.dataset.originalHtml;
-    }
 }
 
 async function getAdminUser() {

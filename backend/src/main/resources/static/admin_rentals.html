@@ -4,50 +4,301 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fameko Admin - Rental Requests</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .search-bar {
+            background: var(--card-bg);
+            padding: 6px 16px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            border: 1px solid var(--border-color);
+            width: 300px;
+        }
+
+        .search-bar input {
+            border: none;
+            outline: none;
+            width: 100%;
+            margin-left: 8px;
+            font-size: 0.8rem;
+            background: transparent;
+            color: var(--dark-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .table-container { padding: 0; width: 100%; overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: left;
+            padding: 10px 20px;
+            background: var(--light-bg);
+            font-weight: 600;
+            color: var(--muted-text);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            color: var(--dark-text);
+        }
+
+        tr:hover td { background-color: var(--light-bg); }
+
+        .status-badge {
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .status-PENDING { background: #FEF3C7; color: #92400E; }
+        .status-ACTIVE { background: #EBF3FF; color: #0047AB; }
+        .status-REJECTED { background: #FEE2E2; color: #991B1B; }
+
+        .btn {
+            padding: 5px 12px;
+            border-radius: 16px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            transition: var(--transition);
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            text-decoration: none;
+        }
+
+        .btn-approve { background-color: #38A169; color: white; border: none; }
+        .btn-reject { background-color: #E53E3E; color: white; border: none; }
+        .btn:hover { transform: translateY(-1px); }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+        .filter-btn-active { background: var(--primary-color) !important; color: white !important; }
+        .filter-btn-inactive { background: var(--light-bg) !important; color: var(--dark-text) !important; border: 1px solid var(--border-color) !important; }
+
+        /* Modal Styles */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            width: 90%;
+            max-width: 500px;
+            padding: 24px;
+            position: relative;
+        }
+
+        .modal-card h3 { margin: 0 0 16px 0; color: var(--header-text); font-size: 1.1rem; }
+        .modal-close { position: absolute; top: 16px; right: 16px; cursor: pointer; font-size: 1.2rem; color: var(--muted-text); }
+        .modal-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+        .modal-item label { color: var(--muted-text); font-weight: 600; font-size: 0.8rem; }
+        .modal-item span { font-weight: 700; font-size: 0.85rem; color: var(--dark-text); }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-car-side text-primary me-2"></i>Rental Requests</h1>
-                <p class="text-muted small m-0">Vehicle rentals management</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1>Rental Management</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="search-bar">
+                    <i class="fas fa-search" style="color: #adb5bd"></i>
+                    <input type="text" id="searchInput" placeholder="Search bookings..." aria-label="Search" oninput="filterRentalsLocal()">
+                </div>
+
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
+                    <i class="fas fa-chevron-down" style="font-size: 0.7rem; color: #adb5bd"></i>
                 </div>
             </div>
         </div>
 
         <div class="card">
-            <div class="table-responsive">
-                <table class="table align-middle">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-car-side" style="color: var(--primary-color)"></i>
+                    <span id="cardTitleText">All Rental Bookings</span>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <select id="regionSelect" onchange="applyFilters()"
+                            style="padding: 6px 12px; border-radius: 16px; border: 1px solid var(--border-color); font-size: 0.75rem; font-weight: 600; color: var(--dark-text); outline: none; background: var(--light-bg); cursor: pointer;">
+                        <option value="">All Regions</option>
+                        <option value="Ahafo">Ahafo</option>
+                        <option value="Ashanti">Ashanti</option>
+                        <option value="Bono">Bono</option>
+                        <option value="Bono East">Bono East</option>
+                        <option value="Central">Central</option>
+                        <option value="Eastern">Eastern</option>
+                        <option value="Greater Accra">Greater Accra</option>
+                        <option value="Northern">Northern</option>
+                        <option value="North East">North East</option>
+                        <option value="Oti">Oti</option>
+                        <option value="Savannah">Savannah</option>
+                        <option value="Upper East">Upper East</option>
+                        <option value="Upper West">Upper West</option>
+                        <option value="Volta">Volta</option>
+                        <option value="Western">Western</option>
+                        <option value="Western North">Western North</option>
+                    </select>
+
+                    <button id="btnFilterAll" onclick="setStatusFilter('')" class="btn filter-btn-active">All</button>
+                    <button id="btnFilterPending" onclick="setStatusFilter('PENDING')" class="btn filter-btn-inactive">Pending</button>
+                    <button id="btnFilterActive" onclick="setStatusFilter('ACTIVE')" class="btn filter-btn-inactive">Active</button>
+                    <button id="btnFilterRejected" onclick="setStatusFilter('REJECTED')" class="btn filter-btn-inactive">Rejected</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table>
                     <thead>
                         <tr>
+                            <th>Customer</th>
                             <th>Vehicle</th>
-                            <th>Driver</th>
-                            <th>Rental Period</th>
+                            <th>Code</th>
+                            <th>Details</th>
+                            <th>Payment</th>
                             <th>Status</th>
+                            <th>Price</th>
+                            <th>Requested On</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="rentals-tbody">
-                        <tr><td colspan="4" class="text-center text-muted">Loading rentals...</td></tr>
+                        <tr><td colspan="9" style="text-align:center; color: var(--muted-text)">Loading rental requests...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 
+    <!-- Rental Details Modal -->
+    <div id="rentalDetailsModal" class="modal-overlay">
+        <div class="modal-card">
+            <i class="fas fa-xmark modal-close" onclick="closeDetailsModal()"></i>
+            <h3>Rental Booking Details</h3>
+            <div class="modal-item"><label>Booking Code</label><span id="modalCode" style="font-family: monospace; color: var(--primary-color);">--</span></div>
+            <div class="modal-item"><label>Customer Name</label><span id="modalCustomer">--</span></div>
+            <div class="modal-item"><label>Customer Phone</label><span id="modalCustomerPhone">--</span></div>
+            <div class="modal-item"><label>Vehicle Name</label><span id="modalVehicle">--</span></div>
+            <div class="modal-item"><label>Plate Number</label><span id="modalPlate">--</span></div>
+            <div class="modal-item"><label>Fleet Owner</label><span id="modalOwner">--</span></div>
+            <div class="modal-item"><label>Owner Company</label><span id="modalOwnerCompany">--</span></div>
+            <div class="modal-item"><label>Trip Notes</label><span id="modalNotes">--</span></div>
+            <div class="modal-item"><label>Start Time</label><span id="modalStartTime">--</span></div>
+            <div class="modal-item"><label>Payment Method</label><span id="modalPayment">--</span></div>
+            <div class="modal-item"><label>Status</label><span id="modalStatus" class="status-badge status-PENDING">PENDING</span></div>
+            <div class="modal-item"><label>Total Price</label><span id="modalPrice" style="color: var(--secondary-color);">GH₵0.00</span></div>
+            <div class="modal-item"><label>Created At</label><span id="modalCreatedAt">--</span></div>
+        </div>
+    </div>
+
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
+        let currentStatusFilter = '';
+        let currentRegionFilter = '';
+        let rawRentals = [];
+
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('rentals');
             const admin = await getAdminUser();
@@ -56,29 +307,177 @@
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadRentals();
+
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('status')) currentStatusFilter = urlParams.get('status');
+            if (urlParams.has('region')) currentRegionFilter = urlParams.get('region');
+
+            if (currentRegionFilter) {
+                document.getElementById('regionSelect').value = currentRegionFilter;
+            }
+
+            updateFilterUI();
+            loadRentalsData();
         });
 
-        async function loadRentals() {
-            try {
-                const rentals = await apiFetch('/api/admin/rentals');
-                const tbody = document.getElementById('rentals-tbody');
-                if (!rentals || rentals.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No rental requests</td></tr>';
-                    return;
-                }
+        function setStatusFilter(status) {
+            currentStatusFilter = status;
+            updateFilterUI();
+            loadRentalsData();
+        }
 
-                tbody.innerHTML = rentals.map(r => `
-                    <tr>
-                        <td class="fw-bold">${r.vehicle_name || 'Vehicle'}</td>
-                        <td>${r.driver_name || 'N/A'}</td>
-                        <td>${r.start_date || ''} to ${r.end_date || ''}</td>
-                        <td><span class="status-badge status-${r.status}">${r.status || 'PENDING'}</span></td>
-                    </tr>
-                `).join('');
-            } catch (e) {
-                showToast('Error loading rentals: ' + e.message, 'error');
+        function applyFilters() {
+            currentRegionFilter = document.getElementById('regionSelect').value;
+            loadRentalsData();
+        }
+
+        function updateFilterUI() {
+            document.getElementById('btnFilterAll').className = 'btn ' + (currentStatusFilter === '' ? 'filter-btn-active' : 'filter-btn-inactive');
+            document.getElementById('btnFilterPending').className = 'btn ' + (currentStatusFilter === 'PENDING' ? 'filter-btn-active' : 'filter-btn-inactive');
+            document.getElementById('btnFilterActive').className = 'btn ' + (currentStatusFilter === 'ACTIVE' ? 'filter-btn-active' : 'filter-btn-inactive');
+            document.getElementById('btnFilterRejected').className = 'btn ' + (currentStatusFilter === 'REJECTED' ? 'filter-btn-active' : 'filter-btn-inactive');
+
+            const titleEl = document.getElementById('cardTitleText');
+            if (currentStatusFilter && currentStatusFilter !== '') {
+                titleEl.innerText = currentStatusFilter + ' Rental Bookings';
+            } else {
+                titleEl.innerText = 'All Rental Bookings';
             }
+        }
+
+        async function loadRentalsData() {
+            try {
+                let url = `/api/admin/rentals?status=${encodeURIComponent(currentStatusFilter)}&region=${encodeURIComponent(currentRegionFilter)}`;
+                rawRentals = await apiFetch(url);
+                filterRentalsLocal();
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Error loading rentals: ' + e.message, 'error');
+            }
+        }
+
+        function filterRentalsLocal() {
+            const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+            const filtered = (rawRentals || []).filter(r => {
+                const customer = (r.customer_name || '').toLowerCase();
+                const vehicle = (r.vehicle_name || '').toLowerCase();
+                const code = (r.booking_code || '').toLowerCase();
+                const notes = (r.trip_notes || '').toLowerCase();
+                const status = (r.status || '').toLowerCase();
+                return !query || customer.includes(query) || vehicle.includes(query) || code.includes(query) || notes.includes(query) || status.includes(query);
+            });
+
+            const tbody = document.getElementById('rentals-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--muted-text); padding: 40px;">No rental requests found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const status = (r.status || 'PENDING').toUpperCase();
+                const isPending = status === 'PENDING';
+                const paymentMethod = r.payment_method || 'ELECTRONIC';
+                const paymentBadgeClass = paymentMethod === 'CASH' ? 'status-PENDING' : 'status-ACTIVE';
+                const startTimeSub = r.start_time && r.start_time.length >= 10 ? r.start_time.substring(0, 10) : '';
+                const createdSub = r.created_at && r.created_at.length >= 16 ? r.created_at.substring(0, 16) : (r.created_at || 'N/A');
+
+                return `
+                    <tr>
+                        <td style="font-weight:700">${escapeHtml(r.customer_name || 'Customer')}</td>
+                        <td>${escapeHtml(r.vehicle_name || 'Vehicle')}</td>
+                        <td>
+                            <span style="font-family: monospace; font-weight: 800; color: var(--primary-color)">${escapeHtml(r.booking_code || 'FAM-1234')}</span>
+                        </td>
+                        <td>
+                            <div style="font-size: 0.8rem; max-width: 200px; color: var(--muted-text)">${escapeHtml(r.trip_notes || '')}</div>
+                            ${startTimeSub ? `
+                                <div style="font-size: 0.7rem; color: var(--primary-color); margin-top: 4px">
+                                    <i class="fas fa-calendar-day"></i> <span>${escapeHtml(startTimeSub)}</span>
+                                </div>
+                            ` : ''}
+                        </td>
+                        <td>
+                            <span class="status-badge ${paymentBadgeClass}">${escapeHtml(paymentMethod)}</span>
+                        </td>
+                        <td>
+                            <span class="status-badge status-${status}">${status}</span>
+                        </td>
+                        <td style="font-weight: 800">GH₵${(r.total_price || 0).toFixed(0)}</td>
+                        <td style="font-size: 0.75rem">${escapeHtml(createdSub)}</td>
+                        <td>
+                            <div style="display: flex; gap: 5px; align-items: center;">
+                                ${isPending ? `
+                                    <button class="btn btn-approve" onclick="approveRental(${r.id})" title="Approve">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                    <button class="btn btn-reject" onclick="rejectRental(${r.id})" title="Reject">
+                                        <i class="fas fa-xmark"></i>
+                                    </button>
+                                ` : ''}
+                                <button class="btn" style="background: var(--light-bg); color: var(--primary-color);" onclick="showDetailsModal(${r.id})" title="Details">
+                                    <i class="fas fa-circle-info"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function approveRental(id) {
+            try {
+                await apiFetch('/api/admin/rentals/approve/' + id, { method: 'POST' });
+                if (typeof showToast === 'function') showToast('Rental booking approved successfully', 'success');
+                loadRentalsData();
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Failed to approve rental: ' + e.message, 'error');
+            }
+        }
+
+        async function rejectRental(id) {
+            if (confirm("Are you sure you want to reject this rental booking?")) {
+                try {
+                    await apiFetch('/api/admin/rentals/reject/' + id, { method: 'POST' });
+                    if (typeof showToast === 'function') showToast('Rental booking rejected', 'info');
+                    loadRentalsData();
+                } catch (e) {
+                    if (typeof showToast === 'function') showToast('Failed to reject rental: ' + e.message, 'error');
+                }
+            }
+        }
+
+        function showDetailsModal(id) {
+            const r = (rawRentals || []).find(item => item.id === id);
+            if (!r) return;
+
+            document.getElementById('modalCode').innerText = r.booking_code || 'N/A';
+            document.getElementById('modalCustomer').innerText = r.customer_name || 'N/A';
+            document.getElementById('modalCustomerPhone').innerText = r.customer_phone || 'N/A';
+            document.getElementById('modalVehicle').innerText = r.vehicle_name || 'N/A';
+            document.getElementById('modalPlate').innerText = r.plate_number || 'N/A';
+            document.getElementById('modalOwner').innerText = r.owner_name || 'N/A';
+            document.getElementById('modalOwnerCompany').innerText = r.owner_company || 'N/A';
+            document.getElementById('modalNotes').innerText = r.trip_notes || 'N/A';
+            document.getElementById('modalStartTime').innerText = r.start_time || 'N/A';
+            document.getElementById('modalPayment').innerText = r.payment_method || 'ELECTRONIC';
+
+            const status = (r.status || 'PENDING').toUpperCase();
+            const statusEl = document.getElementById('modalStatus');
+            statusEl.innerText = status;
+            statusEl.className = 'status-badge status-' + status;
+
+            document.getElementById('modalPrice').innerText = 'GH₵' + (r.total_price || 0).toFixed(2);
+            document.getElementById('modalCreatedAt').innerText = r.created_at || 'N/A';
+
+            document.getElementById('rentalDetailsModal').style.display = 'flex';
+        }
+
+        function closeDetailsModal() {
+            document.getElementById('rentalDetailsModal').style.display = 'none';
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
     </script>
 </body>

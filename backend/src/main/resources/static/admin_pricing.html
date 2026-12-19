@@ -3,83 +3,486 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - Pricing Management</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Fameko Admin - Pricing</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            padding: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 0.75rem;
+            color: var(--muted-text);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            outline: none;
+            font-family: inherit;
+            font-size: 0.85rem;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+            background: var(--light-bg);
+            color: var(--dark-text);
+        }
+
+        input:focus, select:focus {
+            border-color: var(--primary-color);
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.85rem;
+            background-color: var(--primary-color);
+            color: white;
+            transition: var(--transition);
+        }
+
+        .btn:hover {
+            background-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        .success-msg {
+            display: none;
+            background-color: #D1FAE5;
+            color: #065F46;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .error-msg {
+            display: none;
+            background-color: #FEE2E2;
+            color: #991B1B;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-tags text-primary me-2"></i>Pricing Management</h1>
-                <p class="text-muted small m-0">Set base fares, per-km rates & surging</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1>Pricing Management</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="card p-4">
-            <h5 class="fw-bold mb-3">Service Rates</h5>
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr>
-                            <th>Category</th>
-                            <th>Base Fare (GHS)</th>
-                            <th>Rate / km (GHS)</th>
-                            <th>Rate / min (GHS)</th>
-                        </tr>
-                    </thead>
-                    <tbody id="pricing-tbody">
-                        <tr><td colspan="4" class="text-center text-muted">Loading pricing rates...</td></tr>
-                    </tbody>
-                </table>
+        <div id="success-msg" class="success-msg">
+            <i class="fas fa-check-circle"></i> <span id="success-text">Pricing configuration updated successfully!</span>
+        </div>
+
+        <div id="error-msg" class="error-msg">
+            <i class="fas fa-exclamation-triangle"></i> <span id="error-text">Error updating configuration</span>
+        </div>
+
+        <!-- Card 1: Ride Hailing & Delivery Categories -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-car" style="color: var(--primary-color)"></i> Ride Hailing &amp; Delivery Categories
+                </div>
             </div>
+            <div id="rideCategoriesContainer">
+                <div style="padding: 20px; color: var(--muted-text);">Loading categories...</div>
+            </div>
+        </div>
+
+        <!-- Card 2: Global & Promo Configuration -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-money-bill-wave" style="color: var(--primary-color)"></i> Global &amp; Promo Configuration
+                </div>
+            </div>
+            <form id="globalPricingForm" onsubmit="updateGlobalConfig(event)">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Peak Multiplier</label>
+                        <input type="number" step="0.1" id="peakMultiplier" name="peakMultiplier" required>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">Applies to all categories.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Daily Service Fee (GH₵)</label>
+                        <input type="number" step="0.01" id="dailyServiceFee" name="dailyServiceFee" required>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">Driver online fee.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Milestone Interval (Rides)</label>
+                        <input type="number" id="milestoneInterval" name="milestoneInterval" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Milestone Discount (%)</label>
+                        <input type="number" id="milestoneDiscount" name="milestoneDiscount" required>
+                    </div>
+                </div>
+
+                <div style="padding: 10px 20px; font-weight: 700; font-size: 0.85rem; border-top: 1px solid var(--border-color); color: var(--primary-color); display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-percentage"></i> Everyday Customer Discount
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Enable Everyday Discount</label>
+                        <select id="everydayDiscountEnabled" name="everydayDiscountEnabled">
+                            <option value="true">Enabled</option>
+                            <option value="false">Disabled</option>
+                        </select>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">Automatic everyday customer discount.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Everyday Discount Percentage (%)</label>
+                        <input type="number" min="10" max="15" step="1" id="everydayDiscountPercent" name="everydayDiscountPercent" required>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">Must be between 10% and 15%.</small>
+                    </div>
+                </div>
+
+                <div style="padding: 0 20px 20px 20px">
+                    <button type="submit" class="btn">Update Global Parameters</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Card 3: Rental Pricing Strategy -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-car-side" style="color: var(--primary-color)"></i> Rental Pricing Strategy
+                </div>
+            </div>
+            <form id="rentalPricingForm" onsubmit="updateRentalConfig(event)">
+                <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="form-group">
+                        <label>Owner Commission (%)</label>
+                        <input type="number" step="0.1" id="rentalOwnerCommission" name="rentalOwnerCommission" required>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">DEDUCTED from owner's payout.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Customer Service Fee (%)</label>
+                        <input type="number" step="0.1" id="rentalCustomerFee" name="rentalCustomerFee" required>
+                        <small style="color: var(--muted-text); font-size: 0.65rem;">ADDED to customer's price.</small>
+                    </div>
+                </div>
+
+                <div style="padding: 10px 20px; font-weight: 700; border-top: 1px solid var(--border-color); font-size: 0.85rem; color: var(--dark-text);">
+                    Daily Rental Rates by Vehicle Type
+                </div>
+
+                <div class="form-grid" id="rentalRatesGrid">
+                    <div style="padding: 10px; color: var(--muted-text);">Loading rental rates...</div>
+                </div>
+
+                <div style="padding: 0 20px 20px 20px">
+                    <button type="submit" class="btn">Update Rental Pricing</button>
+                </div>
+            </form>
         </div>
     </div>
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('pricing');
             const admin = await getAdminUser();
             if (admin) {
+                if (admin.role !== 'SUPERADMIN') {
+                    window.location.href = '/admin/dashboard';
+                    return;
+                }
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadPricing();
+
+            loadPricingData();
         });
 
-        async function loadPricing() {
+        async function loadPricingData() {
             try {
-                const rates = await apiFetch('/api/admin/pricing');
-                const tbody = document.getElementById('pricing-tbody');
-                if (!rates || rates.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No pricing rates configured</td></tr>';
-                    return;
-                }
+                const data = await apiFetch('/api/admin/pricing');
+                if (!data) return;
 
-                tbody.innerHTML = rates.map(r => `
-                    <tr>
-                        <td class="fw-bold text-capitalize">${r.category || 'Standard'}</td>
-                        <td>GHS ${r.base_fare || '0.00'}</td>
-                        <td>GHS ${r.rate_per_km || '0.00'}</td>
-                        <td>GHS ${r.rate_per_min || '0.00'}</td>
-                    </tr>
-                `).join('');
+                renderGlobalConfig(data.pricing || {});
+                renderCategories(data.rideCategories || []);
+                renderRentalConfig(data.pricing || {}, data.rentalRates || []);
             } catch (e) {
-                showToast('Error loading pricing: ' + e.message, 'error');
+                showError('Failed to load pricing configurations: ' + e.message);
             }
+        }
+
+        function renderGlobalConfig(p) {
+            document.getElementById('peakMultiplier').value = p.peakMultiplier || 1.0;
+            document.getElementById('dailyServiceFee').value = p.dailyServiceFee || 0.0;
+            document.getElementById('milestoneInterval').value = p.milestoneInterval || 10;
+            document.getElementById('milestoneDiscount').value = p.milestoneDiscountPercent || 10;
+            document.getElementById('everydayDiscountEnabled').value = p.everydayDiscountEnabled ? "true" : "false";
+            document.getElementById('everydayDiscountPercent').value = p.everydayDiscountPercent || 10;
+        }
+
+        function renderCategories(categories) {
+            const container = document.getElementById('rideCategoriesContainer');
+            if (!categories || categories.length === 0) {
+                container.innerHTML = '<div style="padding: 20px; color: var(--muted-text);">No ride categories configured.</div>';
+                return;
+            }
+
+            container.innerHTML = categories.map(cat => {
+                const icon = cat.icon || 'car';
+                return `
+                    <div style="border-bottom: 1px solid var(--border-color); padding: 10px 0;">
+                        <div style="padding: 10px 20px; font-weight: 700; font-size: 0.9rem; color: var(--primary-color); display: flex; align-items: center; gap: 10px;">
+                            <i class="fas fa-${escapeHtml(icon)}"></i>
+                            <span>${escapeHtml(cat.name || 'Category')} (${escapeHtml(cat.serviceType || '')})</span>
+                        </div>
+                        <form onsubmit="updateCategoryConfig(event, '${escapeHtml(cat.serviceId)}')">
+                            <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+                                <div class="form-group">
+                                    <label>Base Fare (GH₵)</label>
+                                    <input type="number" step="0.01" value="${cat.baseFare || 0}" name="baseFare" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Rate Per KM (GH₵)</label>
+                                    <input type="number" step="0.01" value="${cat.perKmRate || 0}" name="perKmRate" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Rate Per Min (GH₵)</label>
+                                    <input type="number" step="0.01" value="${cat.perMinuteRate || 0}" name="perMinuteRate" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Min Fare (GH₵)</label>
+                                    <input type="number" step="0.01" value="${cat.minFare || 0}" name="minFare" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Commission (%)</label>
+                                    <input type="number" step="0.1" value="${cat.driverCommissionPercent || 15}" name="driverCommission" required>
+                                </div>
+                                <div class="form-group" style="display: flex; align-items: flex-end;">
+                                    <button type="submit" class="btn" style="width: 100%;">Update ${escapeHtml(cat.name || 'Category')}</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRentalConfig(p, rates) {
+            document.getElementById('rentalOwnerCommission').value = p.rentalOwnerCommissionPercent || 10.0;
+            document.getElementById('rentalCustomerFee').value = p.rentalCustomerServiceFeePercent || 5.0;
+
+            const grid = document.getElementById('rentalRatesGrid');
+            if (!rates || rates.length === 0) {
+                grid.innerHTML = '<div style="padding: 10px; color: var(--muted-text);">No rental rates configured.</div>';
+                return;
+            }
+
+            grid.innerHTML = rates.map(r => `
+                <div class="form-group">
+                    <label>${escapeHtml(r.vehicle_type || 'Vehicle')} (GH₵ / Day)</label>
+                    <input type="number" step="0.01" value="${r.daily_rate || 0}" name="rate_${escapeHtml(r.vehicle_type)}" required>
+                </div>
+            `).join('');
+        }
+
+        async function updateGlobalConfig(e) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+            const params = new URLSearchParams(formData);
+
+            const everydayPercent = parseInt(document.getElementById('everydayDiscountPercent').value || '10');
+            if (everydayPercent < 10 || everydayPercent > 15) {
+                showError("Everyday Customer Discount must be between 10% and 15%.");
+                return;
+            }
+
+            try {
+                await apiFetch('/api/admin/pricing/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                showSuccess("Global pricing configuration updated successfully!");
+                loadPricingData();
+            } catch (err) {
+                showError("Failed to update global pricing: " + err.message);
+            }
+        }
+
+        async function updateCategoryConfig(e, serviceId) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+            formData.append('serviceId', serviceId);
+            const params = new URLSearchParams(formData);
+
+            try {
+                await apiFetch('/api/admin/pricing/category/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                showSuccess("Category pricing updated successfully!");
+                loadPricingData();
+            } catch (err) {
+                showError("Failed to update category pricing: " + err.message);
+            }
+        }
+
+        async function updateRentalConfig(e) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+            const params = new URLSearchParams(formData);
+
+            try {
+                await apiFetch('/api/admin/pricing/update-rentals', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                showSuccess("Rental pricing updated successfully!");
+                loadPricingData();
+            } catch (err) {
+                showError("Failed to update rental pricing: " + err.message);
+            }
+        }
+
+        function showSuccess(msg) {
+            const el = document.getElementById('success-msg');
+            document.getElementById('success-text').innerText = msg;
+            document.getElementById('error-msg').style.display = 'none';
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 4000);
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('error-msg');
+            document.getElementById('error-text').innerText = msg;
+            document.getElementById('success-msg').style.display = 'none';
+            el.style.display = 'block';
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
     </script>
 </body>

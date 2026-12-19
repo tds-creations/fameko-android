@@ -20,7 +20,15 @@ data class SimulationResult(
 
 object IntelligenceService {
 
-    fun runSimulation(params: SimulationParams): SimulationResult {
+    fun runSimulation(rawParams: SimulationParams): SimulationResult {
+        val params = SimulationParams(
+            driverCount = rawParams.driverCount.coerceIn(1, 1000),
+            customerCount = rawParams.customerCount.coerceIn(1, 5000),
+            weather = if (rawParams.weather in listOf("CLEAR", "RAIN", "STORM")) rawParams.weather else "CLEAR",
+            timeOfDay = if (rawParams.timeOfDay in listOf("MORNING", "AFTERNOON", "EVENING", "NIGHT")) rawParams.timeOfDay else "EVENING",
+            region = rawParams.region
+        )
+
         // Base values
         var revenue = params.customerCount * 25.0
         var eta = 5.0
@@ -50,7 +58,7 @@ object IntelligenceService {
             }
         }
 
-        // Mock bottleneck areas based on region
+        // Bottleneck areas based on coverage
         val bottlenecks = if (coverage < 80) {
             listOf("Downtown", "Airport Road", "East Legon")
         } else {
@@ -69,11 +77,11 @@ object IntelligenceService {
         return result
     }
 
-    fun getMovementHistory(limit: Int = 1000): List<Map<String, Any>> {
-        return DatabaseRepository.getMovementHistory(limit)
+    fun getMovementHistory(limit: Int = 1000, regionFilter: String? = null): List<Map<String, Any>> {
+        return DatabaseRepository.getMovementHistory(limit, regionFilter)
     }
 
-    fun getAnalyticsReport(): Map<String, Any> {
-        return DatabaseRepository.getAnalyticsReport()
+    fun getAnalyticsReport(regionFilter: String? = null): Map<String, Any> {
+        return DatabaseRepository.getAnalyticsReport(regionFilter)
     }
 }

@@ -4,13 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fameko Admin - Command Center</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
     <style>
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
             gap: 16px;
             margin-bottom: 24px;
         }
@@ -58,24 +57,157 @@
         }
 
         .icon-blue { background: #EBF8FF; color: #3182CE; }
+        .icon-teal { background: #E6FFFA; color: #319795; }
         .icon-green { background: #F0FFF4; color: #38A169; }
         .icon-orange { background: #FFFAF0; color: #DD6B20; }
         .icon-red { background: #FEE2E2; color: #DC3545; }
+        .icon-purple { background: #F3E8FF; color: #8B5CF6; }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+            transition: background 0.3s, border 0.3s;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .table-container { padding: 0; width: 100%; overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: left;
+            padding: 10px 20px;
+            background: var(--table-header-bg);
+            font-weight: 600;
+            color: var(--muted-text);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+        }
+
+        tr:hover td { background-color: var(--light-bg); }
 
         .status-badge {
             padding: 3px 10px;
             border-radius: 12px;
             font-size: 0.7rem;
             font-weight: 600;
+            display: inline-block;
         }
 
-        .status-PENDING, .status-PENDING_DOCS { background: #FEF3C7; color: #92400E; }
-        .status-APPROVED { background: #D1FAE5; color: #065F46; }
-        .status-REJECTED { background: #FEE2E2; color: #991B1B; }
-        .status-IN_TRANSIT { background: #E0F2FE; color: #075985; }
+        .status-PENDING, .status-PENDING_DOCS, .status-AWAITING_DRIVER { background: #FEF3C7; color: #92400E; }
+        .status-ACCEPTED, .status-ASSIGNED, .status-DRIVER_ASSIGNED, .status-DRIVER_APPROACHING_PICKUP { background: #DBEAFE; color: #1E40AF; }
+        .status-ARRIVED, .status-DRIVER_ARRIVED_AT_PICKUP { background: #E0E7FF; color: #3730A3; }
+        .status-IN_PROGRESS, .status-IN_TRANSIT, .status-STARTED, .status-PASSENGER_ONBOARD, .status-PACKAGE_COLLECTED { background: #E0F2FE; color: #075985; }
+        .status-APPROVED, .status-COMPLETED, .status-DELIVERED { background: #D1FAE5; color: #065F46; }
+        .status-REJECTED, .status-CANCELLED { background: #FEE2E2; color: #991B1B; }
+
+        .stage-badge {
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .progress-stepper {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            margin-top: 4px;
+        }
+        .stepper-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #CBD5E1;
+        }
+        .stepper-dot.active {
+            background: #3182CE;
+            box-shadow: 0 0 0 2px rgba(49, 130, 206, 0.25);
+        }
+        .stepper-dot.completed {
+            background: #10B981;
+        }
+        .stepper-line {
+            height: 2px;
+            width: 12px;
+            background: #CBD5E1;
+        }
+        .stepper-line.completed {
+            background: #10B981;
+        }
+
+        .badge-service {
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 0.65rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            text-transform: uppercase;
+        }
+        .badge-ride { background: #E0F2FE; color: #0284C7; border: 1px solid #BAE6FD; }
+        .badge-delivery { background: #E6FFFA; color: #0D9488; border: 1px solid #99F6E4; }
+
+        .btn {
+            padding: 5px 12px;
+            border-radius: 16px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            transition: var(--transition);
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
 
         .btn-approve { background-color: #38A169; color: white; border: none; }
         .btn-reject { background-color: #EDF2F7; color: #E53E3E; border: none; }
+        .btn:hover { transform: translateY(-1px); }
+
+        .form-select-sm {
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            color: var(--dark-text);
+            outline: none;
+        }
 
         .user-profile {
             display: flex;
@@ -101,7 +233,29 @@
         }
 
         .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+        .search-bar {
+            background: var(--card-bg);
+            padding: 6px 16px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            border: 1px solid var(--border-color);
+            width: 300px;
+        }
+        .search-bar input {
+            border: none;
+            outline: none;
+            width: 100%;
+            margin-left: 8px;
+            font-size: 0.8rem;
+            background: transparent;
+            color: var(--dark-text);
+        }
     </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
@@ -111,17 +265,85 @@
             <h1>Command Center</h1>
 
             <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="search-bar">
+                    <i class="fas fa-search" style="color: #adb5bd"></i>
+                    <input type="text" placeholder="Search drivers, orders, or customers..." aria-label="Search">
+                </div>
+
                 <div class="user-profile">
                     <div class="user-avatar" id="admin-avatar">A</div>
                     <div style="display:flex; flex-direction:column">
-                        <span class="user-name" id="admin-username">Loading...</span>
-                        <span style="font-size:0.7rem; color:#6c757d; font-weight:700" id="admin-role">ADMIN</span>
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
                     </div>
+                    <i class="fas fa-chevron-down" style="font-size: 0.7rem; color: #adb5bd"></i>
                 </div>
             </div>
         </div>
 
+        <!-- Metrics Grid -->
         <div class="stats-grid">
+            <!-- Ride Metrics -->
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Active Rides</span>
+                    <span class="value" id="stat-active-rides">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-car-side"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Total Rides</span>
+                    <span class="value" id="stat-total-rides">0</span>
+                </div>
+                <div class="stat-icon icon-blue"><i class="fas fa-route"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Completed Rides</span>
+                    <span class="value" id="stat-completed-rides">0</span>
+                </div>
+                <div class="stat-icon icon-green"><i class="fas fa-circle-check"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Cancelled Rides</span>
+                    <span class="value" id="stat-cancelled-rides">0</span>
+                </div>
+                <div class="stat-icon icon-red"><i class="fas fa-ban"></i></div>
+            </div>
+
+            <!-- Delivery Metrics -->
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Active Deliveries</span>
+                    <span class="value" id="stat-active-deliveries">0</span>
+                </div>
+                <div class="stat-icon icon-teal"><i class="fas fa-truck-fast"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Total Deliveries</span>
+                    <span class="value" id="stat-total-deliveries">0</span>
+                </div>
+                <div class="stat-icon icon-teal"><i class="fas fa-boxes-packing"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Completed Deliveries</span>
+                    <span class="value" id="stat-completed-deliveries">0</span>
+                </div>
+                <div class="stat-icon icon-green"><i class="fas fa-box-archive"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
+                    <span class="label">Cancelled Deliveries</span>
+                    <span class="value" id="stat-cancelled-deliveries">0</span>
+                </div>
+                <div class="stat-icon icon-red"><i class="fas fa-box-open"></i></div>
+            </div>
+
+            <!-- Platform & Driver Metrics -->
             <div class="stat-card">
                 <div class="stat-info">
                     <span class="label">Total Drivers</span>
@@ -129,14 +351,7 @@
                 </div>
                 <div class="stat-icon icon-blue"><i class="fas fa-users"></i></div>
             </div>
-            <div class="stat-card">
-                <div class="stat-info">
-                    <span class="label">Live Deliveries</span>
-                    <span class="value" id="stat-total-deliveries">0</span>
-                </div>
-                <div class="stat-icon icon-blue"><i class="fas fa-truck-fast"></i></div>
-            </div>
-            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/drivers?status=PENDING'">
+            <div class="stat-card" id="pending-stat-card" style="cursor:pointer" onclick="window.location='/admin/drivers?status=PENDING'">
                 <div class="stat-info">
                     <span class="label">Pending Approvals</span>
                     <span class="value" id="stat-pending-count">0</span>
@@ -162,14 +377,7 @@
                     <span class="label">Fleet Owners</span>
                     <span class="value" id="stat-total-fleet-owners">0</span>
                 </div>
-                <div class="stat-icon icon-blue"><i class="fas fa-building"></i></div>
-            </div>
-            <div class="stat-card" style="cursor:pointer" onclick="window.location='/admin/fleet-owners?status=PENDING'">
-                <div class="stat-info">
-                    <span class="label">Pending Owners</span>
-                    <span class="value" id="stat-pending-fleet-owners">0</span>
-                </div>
-                <div class="stat-icon icon-orange"><i class="fas fa-clock"></i></div>
+                <div class="stat-icon icon-purple"><i class="fas fa-building"></i></div>
             </div>
             <div class="stat-card" id="sos-card" style="cursor:pointer; display:none;" onclick="window.location='/admin/map'">
                 <div class="stat-info">
@@ -180,16 +388,17 @@
             </div>
         </div>
 
+        <!-- Driver Registrations Table -->
         <div class="card">
             <div class="card-header">
                 <div class="card-title">
                     <i class="fas fa-user-clock" style="color: var(--warning-color)"></i>
                     Driver Registrations
                 </div>
-                <a href="/admin/drivers" class="btn btn-sm btn-outline-primary">View All</a>
+                <button class="btn" style="background: transparent; color: var(--primary-color)" onclick="window.location='/admin/drivers'">View All</button>
             </div>
-            <div class="table-responsive">
-                <table class="table">
+            <div class="table-container">
+                <table>
                     <thead>
                         <tr>
                             <th>Driver Information</th>
@@ -200,32 +409,94 @@
                         </tr>
                     </thead>
                     <tbody id="drivers-table-body">
-                        <tr><td colspan="5" class="text-center">Loading...</td></tr>
+                        <tr><td colspan="5" style="text-align:center; color: var(--muted-text)">Loading driver registrations...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
+        <!-- Section 1: Live Ride Monitor -->
         <div class="card">
             <div class="card-header">
                 <div class="card-title">
-                    <i class="fas fa-tower-broadcast" style="color: var(--danger-color)"></i>
-                    Live Delivery Monitor
+                    <i class="fas fa-car" style="color: #3182CE"></i>
+                    Live Ride Monitor
                 </div>
-                <span class="status-badge status-APPROVED">System Online</span>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <select id="ride-status-filter" class="form-select-sm" onchange="filterRides(this.value)">
+                        <option value="ALL">All Stages</option>
+                        <option value="AWAITING_DRIVER">Awaiting Driver</option>
+                        <option value="DRIVER_ASSIGNED">Driver Assigned</option>
+                        <option value="DRIVER_APPROACHING_PICKUP">Approaching Pickup</option>
+                        <option value="DRIVER_ARRIVED_AT_PICKUP">Arrived at Pickup</option>
+                        <option value="PASSENGER_ONBOARD">Passenger Onboard</option>
+                        <option value="IN_TRANSIT">In Transit</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="CANCELLED">Cancelled</option>
+                        <option value="REJECTED">Rejected</option>
+                    </select>
+                    <span class="status-badge status-APPROVED" style="font-size: 0.65rem"><i class="fas fa-car"></i> Rides Live</span>
+                </div>
             </div>
-            <div class="table-responsive">
-                <table class="table">
+            <div class="table-container">
+                <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
+                            <th>Ride ID</th>
+                            <th>Service</th>
                             <th>Route Details</th>
-                            <th>Progress</th>
+                            <th>Passenger / Customer</th>
                             <th>Assigned Driver</th>
+                            <th>Operational Stage</th>
+                            <th>Requested Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rides-table-body">
+                        <tr><td colspan="7" style="text-align:center; color: var(--muted-text)">Loading active rides...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Section 2: Live Delivery Monitor -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-truck-fast" style="color: #0D9488"></i>
+                    Live Delivery Monitor
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <select id="delivery-status-filter" class="form-select-sm" onchange="filterDeliveries(this.value)">
+                        <option value="ALL">All Stages</option>
+                        <option value="AWAITING_DRIVER">Awaiting Driver</option>
+                        <option value="DRIVER_ASSIGNED">Driver Assigned</option>
+                        <option value="DRIVER_APPROACHING_PICKUP">Approaching Pickup</option>
+                        <option value="DRIVER_ARRIVED_AT_PICKUP">Arrived at Pickup</option>
+                        <option value="PACKAGE_COLLECTED">Package Collected</option>
+                        <option value="IN_TRANSIT">In Transit</option>
+                        <option value="DELIVERED">Delivered</option>
+                        <option value="CANCELLED">Cancelled</option>
+                        <option value="REJECTED">Rejected</option>
+                    </select>
+                    <span class="status-badge status-APPROVED" style="font-size: 0.65rem"><i class="fas fa-box"></i> Deliveries Live</span>
+                </div>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Delivery ID</th>
+                            <th>Service</th>
+                            <th>Route Details</th>
+                            <th>Customer / Sender</th>
+                            <th>Recipient Info</th>
+                            <th>Assigned Driver</th>
+                            <th>Operational Stage</th>
+                            <th>Requested Time</th>
                         </tr>
                     </thead>
                     <tbody id="deliveries-table-body">
-                        <tr><td colspan="4" class="text-center">Loading...</td></tr>
+                        <tr><td colspan="8" style="text-align:center; color: var(--muted-text)">Loading active deliveries...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -234,10 +505,17 @@
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
+        let currentRides = [];
+        let currentDeliveries = [];
+        let adminUser = null;
+        let dashboardWs = null;
+
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('dashboard');
-            loadDashboardStats();
+            await loadDashboardStats();
+            initDashboardWebSocket();
         });
 
         async function loadDashboardStats() {
@@ -245,63 +523,350 @@
                 const data = await apiFetch('/api/admin/dashboard-stats');
 
                 if (data.admin) {
-                    document.getElementById('admin-username').innerText = data.admin.username || 'Administrator';
-                    document.getElementById('admin-avatar').innerText = (data.admin.username || 'A').substring(0, 1).toUpperCase();
+                    adminUser = data.admin;
+                    const username = data.admin.username || 'Administrator';
+                    document.getElementById('admin-username').innerText = username;
+                    document.getElementById('admin-avatar').innerText = username.substring(0, 1).toUpperCase();
                     document.getElementById('admin-role').innerText = data.admin.role + (data.admin.region ? ' - ' + data.admin.region : '');
                 }
 
-                document.getElementById('stat-total-drivers').innerText = data.totalDrivers || 0;
-                document.getElementById('stat-total-deliveries').innerText = data.totalDeliveries || 0;
-                document.getElementById('stat-pending-count').innerText = data.pendingCount || 0;
-                document.getElementById('stat-online-count').innerText = data.onlineCount || 0;
-                document.getElementById('stat-pending-rentals').innerText = data.pendingRentals || 0;
-                document.getElementById('stat-total-fleet-owners').innerText = data.totalFleetOwners || 0;
-                document.getElementById('stat-pending-fleet-owners').innerText = data.pendingFleetOwners || 0;
+                updateStatsUI(data);
 
-                if (data.activeSOSCount > 0) {
-                    document.getElementById('sos-card').style.display = 'flex';
-                    document.getElementById('stat-active-sos').innerText = data.activeSOSCount;
-                } else {
-                    document.getElementById('sos-card').style.display = 'none';
-                }
+                currentRides = data.liveRides || [];
+                currentDeliveries = data.liveDeliveries || [];
 
                 renderDriversTable(data.drivers || []);
-                renderDeliveriesTable(data.deliveries || []);
+                renderRidesTable(currentRides);
+                renderDeliveriesTable(currentDeliveries);
             } catch (err) {
-                showToast('Error loading dashboard: ' + err.message, 'error');
+                if (typeof showToast === 'function') {
+                    showToast('Error loading dashboard: ' + err.message, 'error');
+                }
             }
+        }
+
+        function updateStatsUI(data) {
+            if (!data) return;
+            document.getElementById('stat-active-rides').innerText = data.activeRides || 0;
+            document.getElementById('stat-completed-rides').innerText = data.completedRides || 0;
+            document.getElementById('stat-cancelled-rides').innerText = data.cancelledRides || 0;
+            document.getElementById('stat-total-rides').innerText = data.totalRides || 0;
+
+            document.getElementById('stat-active-deliveries').innerText = data.activeDeliveries || 0;
+            document.getElementById('stat-completed-deliveries').innerText = data.completedDeliveries || 0;
+            document.getElementById('stat-cancelled-deliveries').innerText = data.cancelledDeliveries || 0;
+            document.getElementById('stat-total-deliveries').innerText = data.totalDeliveries || 0;
+
+            document.getElementById('stat-total-drivers').innerText = data.totalDrivers || 0;
+            document.getElementById('stat-pending-count').innerText = data.pendingCount || 0;
+            document.getElementById('stat-online-count').innerText = data.onlineCount || 0;
+            document.getElementById('stat-pending-rentals').innerText = data.pendingRentals || 0;
+            document.getElementById('stat-total-fleet-owners').innerText = data.totalFleetOwners || 0;
+
+            if (data.activeSOSCount > 0) {
+                document.getElementById('sos-card').style.display = 'flex';
+                document.getElementById('stat-active-sos').innerText = data.activeSOSCount;
+            } else {
+                document.getElementById('sos-card').style.display = 'none';
+            }
+        }
+
+        async function refreshOperationalStats() {
+            try {
+                const stats = await apiFetch('/api/admin/operational-stats');
+                if (stats) {
+                    document.getElementById('stat-active-rides').innerText = stats.activeRides || 0;
+                    document.getElementById('stat-completed-rides').innerText = stats.completedRides || 0;
+                    document.getElementById('stat-cancelled-rides').innerText = stats.cancelledRides || 0;
+                    document.getElementById('stat-total-rides').innerText = stats.totalRides || 0;
+
+                    document.getElementById('stat-active-deliveries').innerText = stats.activeDeliveries || 0;
+                    document.getElementById('stat-completed-deliveries').innerText = stats.completedDeliveries || 0;
+                    document.getElementById('stat-cancelled-deliveries').innerText = stats.cancelledDeliveries || 0;
+                    document.getElementById('stat-total-deliveries').innerText = stats.totalDeliveries || 0;
+                }
+            } catch (e) {
+                console.warn('Error refreshing operational stats:', e);
+            }
+        }
+
+        async function filterRides(status) {
+            try {
+                const rides = await apiFetch('/api/admin/active-rides?status=' + encodeURIComponent(status));
+                currentRides = rides || [];
+                renderRidesTable(currentRides);
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Error filtering rides: ' + e.message, 'error');
+            }
+        }
+
+        async function filterDeliveries(status) {
+            try {
+                const deliveries = await apiFetch('/api/admin/active-deliveries?status=' + encodeURIComponent(status));
+                currentDeliveries = deliveries || [];
+                renderDeliveriesTable(currentDeliveries);
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Error filtering deliveries: ' + e.message, 'error');
+            }
+        }
+
+        function initDashboardWebSocket() {
+            if (dashboardWs && (dashboardWs.readyState === WebSocket.OPEN || dashboardWs.readyState === WebSocket.CONNECTING)) return;
+            const username = (adminUser && adminUser.username) ? adminUser.username : 'admin';
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/ADMIN_${username}`;
+
+            try {
+                dashboardWs = new WebSocket(wsUrl);
+                dashboardWs.onmessage = (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        if (!msg) return;
+                        const type = msg.type || msg.eventType;
+                        let payload = msg.payload || msg;
+                        if (typeof payload === 'string') {
+                            try { payload = JSON.parse(payload); } catch (_) {}
+                        }
+
+                        if (type === 'ORDER_UPDATE' || type === 'NEW_DELIVERY' || type === 'ORDER_CREATED' || type === 'ORDER_STATUS_UPDATE' || type === 'ORDER_CANCELLED') {
+                            handleRealtimeOrderUpdate(payload);
+                        }
+                    } catch (e) {
+                        console.error('WebSocket parse error:', e);
+                    }
+                };
+                dashboardWs.onclose = () => {
+                    setTimeout(initDashboardWebSocket, 5000);
+                };
+                dashboardWs.onerror = () => {
+                    try { dashboardWs.close(); } catch (_) {}
+                };
+            } catch (e) {
+                setTimeout(initDashboardWebSocket, 5000);
+            }
+        }
+
+        function handleRealtimeOrderUpdate(item) {
+            if (!item || !item.id) return;
+
+            if (adminUser && adminUser.role === 'REGIONAL_ADMIN' && adminUser.region) {
+                const itemRegion = item.region || item.customer_region || item.driver_region;
+                if (itemRegion && itemRegion.toLowerCase() !== adminUser.region.toLowerCase()) {
+                    return;
+                }
+            }
+
+            const isDelivery = item.service_type === 'DELIVERY' || (item.order_type && item.order_type.toLowerCase().includes('delivery'));
+
+            if (isDelivery) {
+                updateOrderListDeduplicated(currentDeliveries, item);
+                const filterVal = document.getElementById('delivery-status-filter')?.value || 'ALL';
+                renderDeliveriesTable(filterOrderList(currentDeliveries, filterVal));
+            } else {
+                updateOrderListDeduplicated(currentRides, item);
+                const filterVal = document.getElementById('ride-status-filter')?.value || 'ALL';
+                renderRidesTable(filterOrderList(currentRides, filterVal));
+            }
+
+            refreshOperationalStats();
+        }
+
+        function updateOrderListDeduplicated(list, newItem) {
+            const idx = list.findIndex(x => x.id === newItem.id);
+            if (idx >= 0) {
+                list[idx] = Object.assign({}, list[idx], newItem);
+            } else {
+                list.unshift(newItem);
+            }
+        }
+
+        function filterOrderList(list, filterStatus) {
+            if (!filterStatus || filterStatus === 'ALL') return list;
+            const target = filterStatus.toUpperCase();
+            return list.filter(item => {
+                const st = (item.status || 'PENDING').toUpperCase();
+                const stage = (item.operational_stage || '').toUpperCase();
+                if (target === 'PENDING' || target === 'AWAITING_DRIVER') return st === 'PENDING' || stage === 'AWAITING_DRIVER';
+                if (target === 'ACCEPTED' || target === 'ASSIGNED' || target === 'DRIVER_ASSIGNED') return st === 'ACCEPTED' || st === 'ASSIGNED' || stage === 'DRIVER_ASSIGNED';
+                if (target === 'DRIVER_APPROACHING_PICKUP') return stage === 'DRIVER_APPROACHING_PICKUP';
+                if (target === 'ARRIVED' || target === 'DRIVER_ARRIVED_AT_PICKUP') return st === 'ARRIVED' || stage === 'DRIVER_ARRIVED_AT_PICKUP';
+                if (target === 'PASSENGER_ONBOARD') return stage === 'PASSENGER_ONBOARD';
+                if (target === 'PACKAGE_COLLECTED') return stage === 'PACKAGE_COLLECTED';
+                if (target === 'IN_PROGRESS' || target === 'IN_TRANSIT') return st === 'IN_PROGRESS' || st === 'IN_TRANSIT' || stage === 'IN_TRANSIT' || stage === 'PASSENGER_ONBOARD' || stage === 'PACKAGE_COLLECTED';
+                if (target === 'COMPLETED') return st === 'COMPLETED' || st === 'DELIVERED' || stage === 'COMPLETED';
+                if (target === 'DELIVERED') return st === 'DELIVERED' || st === 'COMPLETED' || stage === 'DELIVERED';
+                if (target === 'CANCELLED') return st === 'CANCELLED' || stage === 'CANCELLED';
+                if (target === 'REJECTED') return st === 'REJECTED' || stage === 'REJECTED';
+                return st === target || stage === target;
+            });
+        }
+
+        function getVehicleIconClass(vehicle) {
+            const v = (vehicle || '').toLowerCase();
+            if (v === 'car') return 'fas fa-car';
+            if (v === 'okada' || v === 'bicycle') return 'fas fa-motorcycle';
+            if (v === 'truck' || v === 'aboboyaa') return 'fas fa-truck';
+            return 'fas fa-taxi';
+        }
+
+        function capitalizeFirstLetter(string) {
+            if (!string) return 'N/A';
+            return string.charAt(0).toUpperCase() + string.slice(1).toLowerCase();
+        }
+
+        function getStageStepIndex(stage) {
+            if (stage === 'AWAITING_DRIVER') return 1;
+            if (stage === 'DRIVER_ASSIGNED' || stage === 'DRIVER_APPROACHING_PICKUP') return 2;
+            if (stage === 'DRIVER_ARRIVED_AT_PICKUP') return 3;
+            if (stage === 'PASSENGER_ONBOARD' || stage === 'PACKAGE_COLLECTED' || stage === 'IN_TRANSIT') return 4;
+            if (stage === 'COMPLETED' || stage === 'DELIVERED') return 5;
+            return 0;
+        }
+
+        function renderProgressStepper(stage, status) {
+            if (status === 'CANCELLED' || status === 'REJECTED' || stage === 'CANCELLED' || stage === 'REJECTED') {
+                return `<div class="progress-stepper" title="Terminated"><span style="font-size:0.65rem; color:#991B1B; font-weight:700">• Terminated</span></div>`;
+            }
+            const currentStep = getStageStepIndex(stage);
+            let html = '<div class="progress-stepper" title="Stage ' + currentStep + ' of 5">';
+            for (let i = 1; i <= 5; i++) {
+                const dotClass = i < currentStep ? 'stepper-dot completed' : (i === currentStep ? 'stepper-dot active' : 'stepper-dot');
+                html += `<div class="${dotClass}"></div>`;
+                if (i < 5) {
+                    const lineClass = i < currentStep ? 'stepper-line completed' : 'stepper-line';
+                    html += `<div class="${lineClass}"></div>`;
+                }
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function getStageBadgeIcon(stage) {
+            switch (stage) {
+                case 'AWAITING_DRIVER': return 'fas fa-clock';
+                case 'DRIVER_ASSIGNED': return 'fas fa-user-check';
+                case 'DRIVER_APPROACHING_PICKUP': return 'fas fa-route';
+                case 'DRIVER_ARRIVED_AT_PICKUP': return 'fas fa-location-dot';
+                case 'PASSENGER_ONBOARD': return 'fas fa-user-group';
+                case 'PACKAGE_COLLECTED': return 'fas fa-box-check';
+                case 'IN_TRANSIT': return 'fas fa-car-side';
+                case 'COMPLETED': return 'fas fa-circle-check';
+                case 'DELIVERED': return 'fas fa-box-archive';
+                case 'CANCELLED': return 'fas fa-circle-xmark';
+                case 'REJECTED': return 'fas fa-ban';
+                default: return 'fas fa-info-circle';
+            }
+        }
+
+        function renderStageBadge(stage, stageLabel, rawStatus) {
+            const label = stageLabel || stage || rawStatus || 'PENDING';
+            const effStage = stage || rawStatus || 'PENDING';
+            const icon = getStageBadgeIcon(effStage);
+            return `<span class="status-badge status-${effStage}"><i class="${icon}"></i> ${escapeHtml(label)}</span>`;
         }
 
         function renderDriversTable(drivers) {
             const tbody = document.getElementById('drivers-table-body');
-            if (drivers.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No recent driver registrations</td></tr>';
+            if (!drivers || drivers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--muted-text)">No recent driver registrations</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = drivers.map(d => `
+            tbody.innerHTML = drivers.map(d => {
+                const initial = (d.name && d.name.length > 0) ? d.name.substring(0, 1).toUpperCase() : 'D';
+                const vehicleIcon = getVehicleIconClass(d.vehicle);
+                const vehicleText = capitalizeFirstLetter(d.vehicle);
+                const isPending = d.status === 'PENDING' || d.status === 'PENDING_DOCS';
+
+                return `
+                    <tr>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 12px">
+                                <div class="user-avatar" style="width: 32px; height: 32px; font-size: 0.7rem; background: #f0f2f5; color: #666">${initial}</div>
+                                <div>
+                                    <div style="font-weight:700; font-size: 0.9rem">${escapeHtml(d.name || 'N/A')}</div>
+                                    <div style="font-size:0.75rem; color:#6c757d">${escapeHtml(d.email || '')}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div style="font-weight:600; font-size: 0.85rem; color: #4A5568">${escapeHtml(d.region || 'Accra')}</div>
+                        </td>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 0.9rem">
+                                <i class="${vehicleIcon}" style="color: #6c757d"></i>
+                                <span>${escapeHtml(vehicleText)}</span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="status-badge status-${d.status}">${escapeHtml(d.status || 'PENDING')}</span>
+                        </td>
+                        <td>
+                            ${isPending ? `
+                                <div class="btn-group" style="display:flex; gap:6px;">
+                                    <button class="btn btn-approve" onclick="approveDriver('${d.id}')">
+                                        <i class="fas fa-check"></i> Approve
+                                    </button>
+                                    <button class="btn btn-reject" onclick="rejectDriver('${d.id}')">
+                                        <i class="fas fa-xmark"></i> Reject
+                                    </button>
+                                </div>
+                            ` : `
+                                <div>
+                                    <a href="/admin/drivers/${d.id}" class="btn" style="background: #f8f9fa; color: var(--primary-color); text-decoration: none; display: inline-block;">
+                                        <i class="fas fa-eye"></i> View Profile
+                                    </a>
+                                </div>
+                            `}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderRidesTable(rides) {
+            const tbody = document.getElementById('rides-table-body');
+            if (!rides || rides.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color: var(--muted-text)">No active rides currently</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rides.map(ride => `
                 <tr>
+                    <td style="font-weight: 700; color: #3182CE">#${ride.id}</td>
                     <td>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="user-avatar" style="width:32px; height:32px; background:#f0f2f5; color:#666">${(d.name || 'D').substring(0,1)}</div>
-                            <div>
-                                <div class="fw-bold">${d.name || 'N/A'}</div>
-                                <div class="text-muted small">${d.email || ''}</div>
+                        <span class="badge-service badge-ride"><i class="fas fa-car"></i> RIDE</span>
+                    </td>
+                    <td>
+                        <div style="display: flex; flex-direction: column; gap: 4px">
+                            <div style="font-weight:700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px">
+                                <i class="fas fa-location-dot" style="color: var(--secondary-color); font-size: 0.7rem"></i>
+                                <span>${escapeHtml(ride.pickup || 'Pickup')}</span>
+                            </div>
+                            <div style="font-weight:700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px">
+                                <i class="fas fa-location-arrow" style="color: var(--danger-color); font-size: 0.7rem"></i>
+                                <span>${escapeHtml(ride.dropoff || 'Destination')}</span>
                             </div>
                         </div>
                     </td>
-                    <td>${d.region || 'N/A'}</td>
-                    <td><span class="text-capitalize">${d.vehicle || 'N/A'}</span></td>
-                    <td><span class="status-badge status-${d.status}">${d.status || 'PENDING'}</span></td>
                     <td>
-                        ${(d.status === 'PENDING' || d.status === 'PENDING_DOCS') ? `
-                            <div class="btn-group btn-group-sm">
-                                <button class="btn btn-approve btn-sm" onclick="approveDriver('${d.id}')"><i class="fas fa-check"></i> Approve</button>
-                                <button class="btn btn-reject btn-sm" onclick="rejectDriver('${d.id}')"><i class="fas fa-xmark"></i> Reject</button>
-                            </div>
-                        ` : `
-                            <a href="/admin/drivers/${d.id}" class="btn btn-sm btn-light text-primary"><i class="fas fa-eye"></i> View Profile</a>
-                        `}
+                        <div style="font-weight: 700; font-size: 0.85rem">${escapeHtml(ride.customer_name || 'Passenger')}</div>
+                        <div style="font-size: 0.75rem; color: var(--muted-text)">${escapeHtml(ride.customer_phone || '')}</div>
+                    </td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 8px">
+                            <i class="fas fa-user-circle" style="color: #3182CE; font-size: 1.1rem"></i>
+                            <span style="font-weight: 600; font-size: 0.85rem">${escapeHtml(ride.driver_name || 'Searching...')}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div>
+                            ${renderStageBadge(ride.operational_stage, ride.stage_label, ride.status)}
+                            ${renderProgressStepper(ride.operational_stage, ride.status)}
+                        </div>
+                    </td>
+                    <td>
+                        <span style="font-size: 0.8rem; color: var(--muted-text)">${escapeHtml(ride.created_at || 'Recently')}</span>
                     </td>
                 </tr>
             `).join('');
@@ -309,41 +874,78 @@
 
         function renderDeliveriesTable(deliveries) {
             const tbody = document.getElementById('deliveries-table-body');
-            if (deliveries.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No active deliveries</td></tr>';
+            if (!deliveries || deliveries.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--muted-text)">No active deliveries currently</td></tr>';
                 return;
             }
 
             tbody.innerHTML = deliveries.map(del => `
                 <tr>
-                    <td class="fw-bold text-primary">#${del.id}</td>
+                    <td style="font-weight: 700; color: #0D9488">#${del.id}</td>
                     <td>
-                        <div><i class="fas fa-location-dot text-success me-1"></i>${del.pickup || 'Pickup'}</div>
-                        <div><i class="fas fa-location-arrow text-danger me-1"></i>${del.dropoff || 'Destination'}</div>
+                        <span class="badge-service badge-delivery"><i class="fas fa-box"></i> DELIVERY</span>
                     </td>
-                    <td><span class="status-badge status-IN_TRANSIT">${del.status || 'IN_TRANSIT'}</span></td>
-                    <td><i class="fas fa-user-circle text-secondary me-1"></i>${del.driver_name || 'Searching...'}</td>
+                    <td>
+                        <div style="display: flex; flex-direction: column; gap: 4px">
+                            <div style="font-weight:700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px">
+                                <i class="fas fa-location-dot" style="color: var(--secondary-color); font-size: 0.7rem"></i>
+                                <span>${escapeHtml(del.pickup || 'Pickup')}</span>
+                            </div>
+                            <div style="font-weight:700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px">
+                                <i class="fas fa-location-arrow" style="color: var(--danger-color); font-size: 0.7rem"></i>
+                                <span>${escapeHtml(del.dropoff || 'Destination')}</span>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div style="font-weight: 700; font-size: 0.85rem">${escapeHtml(del.customer_name || 'Sender')}</div>
+                        <div style="font-size: 0.75rem; color: var(--muted-text)">${escapeHtml(del.customer_phone || '')}</div>
+                    </td>
+                    <td>
+                        <div style="font-weight: 700; font-size: 0.85rem">${escapeHtml(del.recipient_name || 'Recipient')}</div>
+                        <div style="font-size: 0.75rem; color: var(--muted-text)">${escapeHtml(del.recipient_phone || '')}</div>
+                    </td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 8px">
+                            <i class="fas fa-user-circle" style="color: #0D9488; font-size: 1.1rem"></i>
+                            <span style="font-weight: 600; font-size: 0.85rem">${escapeHtml(del.driver_name || 'Searching...')}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div>
+                            ${renderStageBadge(del.operational_stage, del.stage_label, del.status)}
+                            ${renderProgressStepper(del.operational_stage, del.status)}
+                        </div>
+                    </td>
+                    <td>
+                        <span style="font-size: 0.8rem; color: var(--muted-text)">${escapeHtml(del.created_at || 'Recently')}</span>
+                    </td>
                 </tr>
             `).join('');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
         }
 
         async function approveDriver(id) {
             try {
                 await apiFetch('/api/admin/drivers/' + id + '/approve', { method: 'POST' });
-                showToast('Driver approved successfully', 'success');
+                if (typeof showToast === 'function') showToast('Driver approved successfully', 'success');
                 loadDashboardStats();
             } catch (e) {
-                showToast(e.message, 'error');
+                if (typeof showToast === 'function') showToast(e.message, 'error');
             }
         }
 
         async function rejectDriver(id) {
             try {
                 await apiFetch('/api/admin/drivers/' + id + '/reject', { method: 'POST' });
-                showToast('Driver rejected', 'info');
+                if (typeof showToast === 'function') showToast('Driver rejected', 'info');
                 loadDashboardStats();
             } catch (e) {
-                showToast(e.message, 'error');
+                if (typeof showToast === 'function') showToast(e.message, 'error');
             }
         }
     </script>

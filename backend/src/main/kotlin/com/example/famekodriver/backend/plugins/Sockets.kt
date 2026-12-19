@@ -2,6 +2,7 @@ package com.example.famekodriver.backend.plugins
 
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
+import io.ktor.server.sessions.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import java.util.concurrent.ConcurrentHashMap
@@ -111,7 +112,8 @@ fun Application.configureSockets() {
                 }
                 userId.startsWith("ADMIN_") -> {
                     val adminName = userId.removePrefix("ADMIN_")
-                    adminName.isNotBlank()
+                    val session = call.sessions.get<AdminSession>()
+                    adminName.isNotBlank() && (session != null && session.username == adminName)
                 }
                 else -> false
             }

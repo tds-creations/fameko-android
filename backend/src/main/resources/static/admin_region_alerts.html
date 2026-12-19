@@ -4,130 +4,486 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fameko Admin - Driver Cross-Region Alerts</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header-title h1 {
+            margin: 0;
+            font-size: 1.6rem;
+            color: var(--header-text);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-title p {
+            margin: 4px 0 0 0;
+            color: var(--muted-text);
+            font-size: 0.9rem;
+        }
+
+        .live-tag {
+            background: #ECFDF5;
+            color: #047857;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid #A7F3D0;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10B981;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse { 50% { opacity: 0.2; } }
+
+        .toolbar {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--card-bg);
+            padding: 16px 20px;
+            border-radius: 16px;
+            border: var(--card-border);
+        }
+
+        .select-filter {
+            padding: 10px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            color: var(--dark-text);
+            font-weight: 600;
+            font-size: 0.9rem;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .btn {
+            padding: 10px 18px;
+            border-radius: 10px;
+            border: none;
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.2s;
+            text-decoration: none;
+        }
+
+        .btn-primary { background: var(--primary-color); color: white; }
+        .btn-primary:hover { background: var(--primary-light); }
+        .btn-secondary { background: var(--light-bg); color: var(--dark-text); border: 1px solid var(--border-color); }
+
+        .alerts-feed {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .alert-card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: var(--card-border);
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+            display: grid;
+            grid-template-columns: 60px 1fr auto;
+            gap: 20px;
+            align-items: center;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .alert-card.unread {
+            border-left: 5px solid var(--warning-color);
+            background: rgba(254, 243, 199, 0.15);
+        }
+
+        .driver-av {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: var(--primary-color);
+            color: white;
+            display: grid;
+            place-items: center;
+            font-size: 1.4rem;
+            font-weight: 800;
+        }
+
+        .alert-info h3 {
+            margin: 0 0 6px 0;
+            font-size: 1.1rem;
+            color: var(--header-text);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .region-badge {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-weight: 700;
+        }
+
+        .region-home { background: #E0F2FE; color: #0369A1; }
+        .region-foreign { background: #FEE2E2; color: #B91C1C; }
+
+        .alert-info p {
+            margin: 4px 0;
+            font-size: 0.9rem;
+            color: var(--muted-text);
+        }
+
+        .alert-time {
+            font-size: 0.8rem;
+            color: var(--muted-text);
+            font-weight: 600;
+        }
+
+        .alert-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: flex-end;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: var(--card-border);
+            color: var(--muted-text);
+        }
+
+        .empty-state i { font-size: 3rem; margin-bottom: 12px; color: var(--primary-light); }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
-    <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-bell text-warning me-2"></i>Regional Alerts & Movement</h1>
-                <p class="text-muted small m-0">Real-time driver cross-region boundary detection</p>
+<div id="sidebar-container"></div>
+
+<main class="main-content">
+    <div class="header">
+        <div class="header-title">
+            <h1><i class="fas fa-bell"></i> Driver Cross-Region Alerts</h1>
+            <p>Real-time detection when drivers enter regions outside their registered area</p>
+        </div>
+        <div style="display: flex; gap: 20px; align-items: center;">
+            <div class="live-tag">
+                <span class="live-dot"></span>
+                LIVE MONITORING
             </div>
+
             <div class="user-profile">
                 <div class="user-avatar" id="admin-avatar">A</div>
                 <div style="display:flex; flex-direction:column">
                     <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                    <span style="font-size:0.7rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
                 </div>
-            </div>
-        </div>
-
-        <div class="row g-3 mb-4">
-            <div class="col-md-6">
-                <div class="card p-3">
-                    <div class="text-muted small fw-bold">Active Cross-Region Drivers</div>
-                    <div class="h2 fw-bold text-primary m-0" id="active-count">0</div>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="card p-3">
-                    <div class="text-muted small fw-bold">System Status</div>
-                    <div class="h5 fw-bold text-success m-0"><i class="fas fa-satellite-dish me-2"></i>Monitoring Boundaries Active</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="card-header fw-bold"><i class="fas fa-route me-2 text-primary"></i>Active Cross-Region Drivers</div>
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr>
-                            <th>Driver</th>
-                            <th>Assigned Region</th>
-                            <th>Current Region</th>
-                            <th>Detected Time</th>
-                        </tr>
-                    </thead>
-                    <tbody id="active-drivers-body">
-                        <tr><td colspan="4" class="text-center text-muted">Loading...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="card-header fw-bold"><i class="fas fa-history me-2 text-secondary"></i>Alert History</div>
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr>
-                            <th>Time</th>
-                            <th>Type</th>
-                            <th>Message</th>
-                        </tr>
-                    </thead>
-                    <tbody id="notifications-body">
-                        <tr><td colspan="3" class="text-center text-muted">Loading...</td></tr>
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>
 
-    <script src="/static/js/api.js"></script>
-    <script src="/static/js/sidebar.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            renderSidebar('region_alerts');
-            const admin = await getAdminUser();
-            if (admin) {
-                document.getElementById('admin-username').innerText = admin.username;
-                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
-                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
-            }
-            loadAlerts();
-        });
+    <!-- Active Cross-Region Drivers Monitored Section -->
+    <div style="background: var(--card-bg); border-radius: 16px; border: var(--card-border); padding: 20px; margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h2 style="margin: 0; font-size: 1.2rem; color: var(--header-text); display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-satellite-dish" style="color: var(--primary-color);"></i> Active Cross-Region Drivers Monitored
+            </h2>
+            <span style="background: #FEE2E2; color: #991B1B; font-weight: 800; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;">
+                <span id="activeCountNum">0</span> Currently Outside Home Region
+            </span>
+        </div>
 
-        async function loadAlerts() {
-            try {
-                const data = await apiFetch('/api/admin/region-alerts');
-                document.getElementById('active-count').innerText = data.activeCount || 0;
+        <div id="activeDriversGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;">
+            <div style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px; font-size: 0.9rem;">
+                Loading active cross-region drivers...
+            </div>
+        </div>
+    </div>
 
-                const driversBody = document.getElementById('active-drivers-body');
-                if (!data.activeDrivers || data.activeDrivers.length === 0) {
-                    driversBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No drivers currently operating outside assigned region</td></tr>';
-                } else {
-                    driversBody.innerHTML = data.activeDrivers.map(d => `
-                        <tr>
-                            <td class="fw-bold">${d.driverName || d.driver_id}</td>
-                            <td><span class="badge badge-info">${d.assignedRegion || 'N/A'}</span></td>
-                            <td><span class="badge badge-warning">${d.currentRegion || 'N/A'}</span></td>
-                            <td class="small text-muted">${d.timestamp ? new Date(d.timestamp).toLocaleString() : ''}</td>
-                        </tr>
-                    `).join('');
-                }
+    <div class="toolbar">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <label for="regionFilter" style="font-weight: 700; font-size: 0.85rem;">Filter Region:</label>
+            <select id="regionFilter" class="select-filter" onchange="filterAlerts()">
+                <option value="">All Regions</option>
+                <option value="Greater Accra">Greater Accra</option>
+                <option value="Ashanti Region">Ashanti Region</option>
+                <option value="Eastern Region">Eastern Region</option>
+                <option value="Western Region">Western Region</option>
+                <option value="Central Region">Central Region</option>
+                <option value="Volta Region">Volta Region</option>
+                <option value="Northern Region">Northern Region</option>
+                <option value="Upper East Region">Upper East Region</option>
+                <option value="Upper West Region">Upper West Region</option>
+                <option value="Bono Region">Bono Region</option>
+                <option value="Bono East Region">Bono East Region</option>
+                <option value="Ahafo Region">Ahafo Region</option>
+                <option value="Oti Region">Oti Region</option>
+                <option value="Savannah Region">Savannah Region</option>
+                <option value="North East Region">North East Region</option>
+                <option value="Western North Region">Western North Region</option>
+            </select>
+        </div>
+        <button class="btn btn-secondary" onclick="markAllRead()"><i class="fas fa-check-double"></i> Mark All as Read</button>
+    </div>
 
-                const notifBody = document.getElementById('notifications-body');
-                if (!data.notifications || data.notifications.length === 0) {
-                    notifBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">No recent notifications</td></tr>';
-                } else {
-                    notifBody.innerHTML = data.notifications.map(n => `
-                        <tr>
-                            <td class="small text-muted">${n.created_at || n.timestamp || ''}</td>
-                            <td><span class="badge badge-danger">${n.type || 'ALERT'}</span></td>
-                            <td>${n.message || ''}</td>
-                        </tr>
-                    `).join('');
-                }
-            } catch (e) {
-                showToast('Error loading alerts: ' + e.message, 'error');
-            }
+    <div id="alertsContainer" class="alerts-feed">
+        <div class="empty-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <h3>Loading Regional Alerts...</h3>
+        </div>
+    </div>
+</main>
+
+<script src="/static/js/api.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/sos-notifier.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        renderSidebar('region_alerts');
+        const admin = await getAdminUser();
+        if (admin) {
+            document.getElementById('admin-username').innerText = admin.username;
+            document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
+            document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
         }
-    </script>
+        loadRegionAlertsData();
+        connectWebSocket();
+    });
+
+    async function loadRegionAlertsData() {
+        try {
+            const data = await apiFetch('/api/admin/region-alerts');
+            renderActiveDrivers(data.activeDrivers || [], data.activeCount || 0);
+            renderNotifications(data.notifications || []);
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('Error loading regional alerts: ' + e.message, 'error');
+        }
+    }
+
+    function renderActiveDrivers(drivers, count) {
+        document.getElementById('activeCountNum').textContent = count || drivers.length;
+        const grid = document.getElementById('activeDriversGrid');
+        if (!drivers || drivers.length === 0) {
+            grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px; font-size: 0.9rem;">No drivers currently active outside their registered home region.</div>';
+            return;
+        }
+
+        grid.innerHTML = drivers.map(d => `
+            <div class="active-driver-card" style="background: var(--light-bg); border-radius: 12px; border: 1px solid var(--border-color); padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <div>
+                        <strong style="font-size: 1rem; color: var(--header-text);">${escapeHtml(d.driverName || 'Driver')}</strong>
+                        <div style="font-size: 0.8rem; color: var(--muted-text); margin-top: 2px;">
+                            <span class="region-badge region-home">${escapeHtml(d.registeredRegion || 'Home')}</span>
+                            <i class="fas fa-arrow-right" style="font-size: 0.7rem; margin: 0 4px;"></i>
+                            <span class="region-badge region-foreign">${escapeHtml(d.currentRegion || 'Current')}</span>
+                        </div>
+                    </div>
+                    <span style="background: ${d.isStale ? '#FEF3C7' : '#DCFCE7'}; color: ${d.isStale ? '#92400E' : '#166534'}; font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 8px;">${d.isStale ? 'STALE GPS' : 'LIVE GPS'}</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--muted-text); margin-top: 10px;">
+                    <div><i class="fas fa-location-dot"></i> ${escapeHtml(d.locationDescription || 'Location')}</div>
+                    <div style="margin-top: 4px;"><i class="far fa-clock"></i> Entered: ${escapeHtml(d.entryTime || 'N/A')}</div>
+                </div>
+                <div style="margin-top: 12px; text-align: right;">
+                    <a href="/admin/map?lat=${d.latitude || '0.0'}&lng=${d.longitude || '0.0'}" class="btn btn-primary" style="display: inline-flex; padding: 6px 12px; font-size: 0.8rem;"><i class="fas fa-crosshairs"></i> Locate</a>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderNotifications(notifications) {
+        const container = document.getElementById('alertsContainer');
+        if (!notifications || notifications.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-shield-circle-check"></i>
+                    <h3>No Cross-Region Alerts</h3>
+                    <p>All registered drivers are currently operating within their registered home regions.</p>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = notifications.map(n => `
+            <div class="alert-card ${n.isRead ? '' : 'unread'}" data-region="${escapeHtml(n.currentRegion || '')}">
+                <div class="driver-av">${(n.driverName || 'D').charAt(0).toUpperCase()}</div>
+                <div class="alert-info">
+                    <h3>
+                        <span>${escapeHtml(n.driverName || 'Driver')}</span>
+                        <span class="region-badge region-home">Registered: ${escapeHtml(n.registeredRegion || 'Home')}</span>
+                        <i class="fas fa-arrow-right" style="font-size: 0.75rem; color: #94A3B8;"></i>
+                        <span class="region-badge region-foreign">Entered: ${escapeHtml(n.currentRegion || 'Foreign')}</span>
+                    </h3>
+                    <p><i class="fas fa-map-pin"></i> ${escapeHtml(n.locationDescription || 'Location')}</p>
+                    <span class="alert-time"><i class="far fa-clock"></i> ${escapeHtml(n.createdAt || n.created_at || 'Just now')}</span>
+                </div>
+                <div class="alert-actions">
+                    <a href="/admin/map?lat=${n.latitude || '0.0'}&lng=${n.longitude || '0.0'}" class="btn btn-primary"><i class="fas fa-location-dot"></i> Locate on Map</a>
+                    ${!n.isRead ? `<button class="btn btn-secondary" onclick="markRead('${n.id}', this)"><i class="fas fa-check"></i> Mark Read</button>` : ''}
+                </div>
+            </div>
+        `).join('');
+
+        filterAlerts();
+    }
+
+    async function markRead(id, btn) {
+        try {
+            const data = await apiFetch('/api/admin/notifications/read/' + id, { method: 'POST' });
+            if (data && data.success) {
+                const card = btn.closest('.alert-card');
+                if (card) card.classList.remove('unread');
+                btn.remove();
+            }
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('Failed to mark as read', 'error');
+        }
+    }
+
+    async function markAllRead() {
+        try {
+            const data = await apiFetch('/api/admin/notifications/read-all', { method: 'POST' });
+            if (data && data.success) {
+                document.querySelectorAll('.alert-card.unread').forEach(c => c.classList.remove('unread'));
+                document.querySelectorAll('.alert-actions button').forEach(b => b.remove());
+                if (typeof showToast === 'function') showToast('All notifications marked as read', 'success');
+            }
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('Failed to mark all as read', 'error');
+        }
+    }
+
+    function filterAlerts() {
+        const val = document.getElementById('regionFilter').value.toLowerCase();
+        document.querySelectorAll('.alert-card').forEach(card => {
+            const reg = (card.getAttribute('data-region') || '').toLowerCase();
+            card.style.display = (!val || reg.includes(val)) ? 'grid' : 'none';
+        });
+    }
+
+    function connectWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${protocol}//${window.location.host}/ws-sos`);
+
+        ws.onmessage = (e) => {
+            try {
+                const msg = JSON.parse(e.data);
+                if (msg.type === 'ADMIN_NOTIFICATION' || msg.type === 'CROSS_REGION_ENTRY') {
+                    const payload = typeof msg.payload === 'string' ? JSON.parse(msg.payload) : msg.payload;
+                    prependAlertCard(payload);
+                } else if (msg.type === 'ACTIVE_CROSS_REGION_DRIVERS_UPDATED') {
+                    fetchActiveDrivers();
+                }
+            } catch (err) { console.error('WS Error:', err); }
+        };
+
+        ws.onclose = () => setTimeout(connectWebSocket, 5000);
+    }
+
+    async function fetchActiveDrivers() {
+        try {
+            const data = await apiFetch('/api/admin/active-cross-region-drivers');
+            if (data && data.drivers) {
+                renderActiveDrivers(data.drivers, data.count);
+            }
+        } catch (e) {
+            console.error('Error fetching active drivers', e);
+        }
+    }
+
+    function prependAlertCard(n) {
+        const container = document.getElementById('alertsContainer');
+        const emptyState = container.querySelector('.empty-state');
+        if (emptyState) emptyState.remove();
+
+        const card = document.createElement('div');
+        card.className = 'alert-card unread';
+        card.setAttribute('data-region', n.currentRegion || '');
+        card.innerHTML = `
+            <div class="driver-av">${(n.driverName || 'D').charAt(0).toUpperCase()}</div>
+            <div class="alert-info">
+                <h3>
+                    <span>${escapeHtml(n.driverName || 'Driver')}</span>
+                    <span class="region-badge region-home">Registered: ${escapeHtml(n.registeredRegion || 'Home')}</span>
+                    <i class="fas fa-arrow-right" style="font-size: 0.75rem; color: #94A3B8;"></i>
+                    <span class="region-badge region-foreign">Entered: ${escapeHtml(n.currentRegion || 'Foreign')}</span>
+                </h3>
+                <p><i class="fas fa-map-pin"></i> ${escapeHtml(n.locationDescription || 'Location')}</p>
+                <span class="alert-time"><i class="far fa-clock"></i> ${escapeHtml(n.createdAt || 'Just now')}</span>
+            </div>
+            <div class="alert-actions">
+                <a href="/admin/map?lat=${n.latitude || '0.0'}&lng=${n.longitude || '0.0'}" class="btn btn-primary"><i class="fas fa-location-dot"></i> Locate on Map</a>
+                <button class="btn btn-secondary" onclick="markRead('${n.id}', this)"><i class="fas fa-check"></i> Mark Read</button>
+            </div>
+        `;
+        container.insertBefore(card, container.firstChild);
+        filterAlerts();
+    }
+
+    function escapeHtml(text) {
+        if (!text) return "";
+        return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+</script>
 </body>
 </html>

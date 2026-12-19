@@ -3,95 +3,474 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - Map Features Verification</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Fameko Admin - Location Verification Inbox</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+        }
+
+        .breadcrumb {
+            font-size: 0.85rem;
+            color: var(--muted-text);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: var(--header-text);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-badge {
+            background: #FEF3C7;
+            color: #92400E;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            transition: 0.2s;
+        }
+
+        .btn-approve { background: var(--primary-color); color: white; }
+        .btn-approve:hover { background: var(--primary-light); }
+        .btn-reject { background: white; color: var(--danger-color); border: 1px solid #FCA5A5; }
+        .btn-reject:hover { background: #FEF2F2; }
+
+        .layout-grid {
+            display: grid;
+            grid-template-columns: 1fr 360px;
+            gap: 24px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: var(--card-border);
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+            margin-bottom: 20px;
+        }
+
+        .card-header {
+            font-weight: 800;
+            font-size: 1rem;
+            margin-bottom: 16px;
+            color: var(--header-text);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .map-container {
+            height: 280px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid #E2E8F0;
+        }
+
+        .details-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            border-bottom: 1px dashed #F1F5F9;
+            padding-bottom: 10px;
+        }
+
+        .detail-label { color: var(--muted-text); font-weight: 500; }
+        .detail-value { font-weight: 700; color: var(--header-text); }
+
+        .submitter-note {
+            background: #F8FAFC;
+            border-radius: 10px;
+            padding: 12px;
+            font-size: 0.85rem;
+            color: #334155;
+            border: 1px solid #E2E8F0;
+            margin-top: 10px;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+            z-index: 2000;
+            place-items: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 20px;
+            width: 480px;
+            max-width: 90%;
+            padding: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        .modal-icon {
+            width: 42px; height: 42px;
+            border-radius: 50%;
+            background: #FEE2E2;
+            color: #DC2626;
+            display: grid;
+            place-items: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+        }
+
+        .modal-title h3 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+        .modal-title p { margin: 4px 0 0 0; font-size: 0.85rem; color: #64748B; }
+
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px; }
+        .form-select, .form-textarea {
+            width: 100%;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid #CBD5E1;
+            font-size: 0.9rem;
+            box-sizing: border-box;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
-    <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-map-location-dot text-primary me-2"></i>Map Feature Verification</h1>
-                <p class="text-muted small m-0">Review driver submitted locations & landmarks</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
-                </div>
-            </div>
+<div id="sidebar-container"></div>
+
+<main class="main-content">
+    <div class="breadcrumb">
+        <span>Location Verification</span> <i class="fas fa-chevron-right" style="font-size: 0.7rem;"></i>
+        <span>Pending Review</span>
+    </div>
+
+    <div id="header-container" class="header" style="display: none;">
+        <div class="header-title">
+            <h1>
+                <span id="loc-name">Location Name</span>
+                <span class="status-badge" id="loc-status">Pending Review</span>
+            </h1>
         </div>
-
-        <div class="card">
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr>
-                            <th>Feature Name</th>
-                            <th>Category</th>
-                            <th>Coordinates</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="features-tbody">
-                        <tr><td colspan="4" class="text-center text-muted">Loading submitted map features...</td></tr>
-                    </tbody>
-                </table>
-            </div>
+        <div class="btn-group">
+            <button class="btn btn-reject" onclick="openRejectModal()">
+                <i class="fas fa-ban"></i> Reject Suggestion
+            </button>
+            <button class="btn btn-approve" onclick="approveLocation()">
+                <i class="fas fa-check"></i> Approve Location
+            </button>
         </div>
     </div>
 
-    <script src="/static/js/api.js"></script>
-    <script src="/static/js/sidebar.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            renderSidebar('map');
-            const admin = await getAdminUser();
-            if (admin) {
-                document.getElementById('admin-username').innerText = admin.username;
-                document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
-                document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
-            }
-            loadMapFeatures();
-        });
+    <div id="empty-container" class="card" style="padding: 60px 20px; text-align: center; color: var(--muted-text); display: none;">
+        <i class="fas fa-map-location-dot" style="font-size: 3rem; margin-bottom: 20px; opacity: 0.3;"></i>
+        <h3 style="margin: 0 0 8px 0; color: var(--dark-text);">No Pending Location Suggestions</h3>
+        <p style="margin: 0; font-size: 0.9rem;">All driver location suggestions have been reviewed.</p>
+    </div>
 
-        async function loadMapFeatures() {
-            try {
-                const features = await apiFetch('/api/admin/map-features');
-                const tbody = document.getElementById('features-tbody');
-                if (!features || features.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No pending map feature submissions</td></tr>';
-                    return;
-                }
+    <div id="content-layout" class="layout-grid" style="display: none;">
+        <div class="left-col">
+            <div class="card">
+                <div class="card-header">
+                    <span>GPS &amp; Map Verification</span>
+                    <span style="font-size: 0.8rem; color: #64748B;" id="loc-coords">5.5897° N, 0.1847° W</span>
+                </div>
+                <div id="previewMap" class="map-container"></div>
+            </div>
+        </div>
 
-                tbody.innerHTML = features.map(f => `
-                    <tr>
-                        <td class="fw-bold">${f.name || 'Location'}</td>
-                        <td><span class="badge badge-info">${f.category || 'Point of Interest'}</span></td>
-                        <td class="small text-muted">${f.lat}, ${f.lng}</td>
-                        <td>
-                            <button class="btn btn-sm btn-success" onclick="approveFeature('${f.id}')"><i class="fas fa-check me-1"></i>Approve</button>
-                        </td>
-                    </tr>
-                `).join('');
-            } catch (e) {
-                showToast('Error loading map features: ' + e.message, 'error');
-            }
+        <div class="right-col">
+            <div class="card">
+                <div class="card-header">Submission Details</div>
+                <div class="details-list">
+                    <div class="detail-row">
+                        <span class="detail-label">Submitted By</span>
+                        <span class="detail-value" id="loc-submitter">Driver Name</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Category</span>
+                        <span class="detail-value" id="loc-category">Category</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Submitted On</span>
+                        <span class="detail-value" id="loc-date">Date</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Region</span>
+                        <span class="detail-value" id="loc-region">Region</span>
+                    </div>
+                </div>
+
+                <div style="margin-top: 16px;">
+                    <span class="detail-label">Submitter Note</span>
+                    <div class="submitter-note" id="loc-note">
+                        Driver location contribution note.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Rejection Modal matching original design -->
+<div id="rejectModal" class="modal-overlay">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-icon"><i class="fas fa-exclamation-triangle"></i></div>
+            <div class="modal-title">
+                <h3>Reject Location Suggestion</h3>
+                <p>Please provide a reason for rejecting "<span id="modalLocName">Location</span>". This will be logged for audit purposes.</p>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Rejection Reason *</label>
+            <select id="rejectionReasonSelect" class="form-select">
+                <option value="Duplicate of existing mapped location">Duplicate of existing mapped location</option>
+                <option value="Inaccurate coordinates">Inaccurate coordinates</option>
+                <option value="Profane or inappropriate name">Profane or inappropriate name</option>
+                <option value="Private residential address">Private residential address</option>
+                <option value="Other">Other</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Admin Notes (Optional)</label>
+            <textarea id="adminNotesText" class="form-textarea" rows="3" placeholder="Add internal audit context or feedback for the submitter..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeRejectModal()" style="background: var(--light-bg); color: var(--dark-text); border: 1px solid var(--card-border);">Cancel</button>
+            <button class="btn btn-reject" style="background: #DC2626; color: white;" onclick="confirmRejection()"><i class="fas fa-ban"></i> Confirm Rejection</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/sos-notifier.js"></script>
+<script>
+    let pendingItems = [];
+    let currentItem = null;
+    let leafletMap = null;
+    let currentMarker = null;
+
+    document.addEventListener('DOMContentLoaded', async function() {
+        renderSidebar('location_verification');
+        const admin = await getAdminUser();
+        if (!admin) {
+            window.location.href = '/admin/login';
+            return;
         }
 
-        async function approveFeature(id) {
-            try {
-                await apiFetch(`/api/admin/map-features/approve/${id}`, { method: 'POST' });
-                showToast('Feature approved', 'success');
-                loadMapFeatures();
-            } catch (e) {
-                showToast('Failed to approve feature', 'error');
+        await loadPendingSuggestions();
+    });
+
+    async function loadPendingSuggestions() {
+        try {
+            pendingItems = await apiFetch('/api/admin/map-features/pending');
+            if (pendingItems && pendingItems.length > 0) {
+                currentItem = pendingItems[0];
+                renderCurrentItem(currentItem);
+            } else {
+                document.getElementById('header-container').style.display = 'none';
+                document.getElementById('content-layout').style.display = 'none';
+                document.getElementById('empty-container').style.display = 'block';
             }
+        } catch (e) {
+            showToast('Failed to load pending suggestions: ' + e.message, 'error');
         }
-    </script>
+    }
+
+    function renderCurrentItem(item) {
+        document.getElementById('empty-container').style.display = 'none';
+        document.getElementById('header-container').style.display = 'flex';
+        document.getElementById('content-layout').style.display = 'grid';
+
+        document.getElementById('loc-name').textContent = item.name || 'Unnamed Location';
+        document.getElementById('loc-status').textContent = item.verificationStatus || 'Needs Review';
+        document.getElementById('loc-coords').textContent = `${(item.latitude || 0).toFixed(4)}° N, ${(item.longitude || 0).toFixed(4)}° W`;
+
+        document.getElementById('loc-submitter').textContent = `${item.driverName || 'Driver'} (Driver)`;
+        document.getElementById('loc-category').textContent = item.category || 'General';
+        document.getElementById('loc-date').textContent = item.createdAt ? item.createdAt.substring(0, 10) : 'Recently';
+        document.getElementById('loc-region').textContent = item.region || 'Greater Accra';
+        document.getElementById('loc-note').textContent = item.description || 'Driver location contribution for faster pickups.';
+
+        initLeafletMap(item.latitude || 5.5897, item.longitude || -0.1847, item.name || 'Location Pin');
+    }
+
+    function initLeafletMap(lat, lng, popupName) {
+        const mapEl = document.getElementById('previewMap');
+        if (!mapEl) return;
+
+        if (!leafletMap) {
+            leafletMap = L.map('previewMap').setView([lat, lng], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(leafletMap);
+        } else {
+            leafletMap.setView([lat, lng], 15);
+        }
+
+        if (currentMarker) {
+            leafletMap.removeLayer(currentMarker);
+        }
+
+        currentMarker = L.marker([lat, lng]).addTo(leafletMap).bindPopup(escapeHtml(popupName)).openPopup();
+    }
+
+    function openRejectModal() {
+        if (!currentItem) return;
+        document.getElementById('modalLocName').textContent = currentItem.name || 'Location';
+        document.getElementById('rejectModal').style.display = 'grid';
+    }
+
+    function closeRejectModal() {
+        document.getElementById('rejectModal').style.display = 'none';
+    }
+
+    async function confirmRejection() {
+        if (!currentItem) return;
+        const reason = document.getElementById('rejectionReasonSelect').value;
+        const notes = document.getElementById('adminNotesText').value;
+        const fullReason = reason + (notes ? ' - ' + notes : '');
+
+        const params = new URLSearchParams();
+        params.append('action', 'REJECT');
+        params.append('rejection_reason', fullReason);
+
+        try {
+            const resp = await apiFetch('/api/admin/map-features/review/' + currentItem.id, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: params.toString()
+            });
+
+            if (resp && resp.success) {
+                showToast('Location suggestion rejected.', 'success');
+                closeRejectModal();
+                await loadPendingSuggestions();
+            } else {
+                showToast('Failed to reject location suggestion.', 'error');
+            }
+        } catch (err) {
+            showToast('Error rejecting location: ' + err.message, 'error');
+        }
+    }
+
+    async function approveLocation() {
+        if (!currentItem) return;
+        if (!confirm('Approve this location to make it globally visible on Fameko Maps?')) return;
+
+        const params = new URLSearchParams();
+        params.append('action', 'APPROVE');
+
+        try {
+            const resp = await apiFetch('/api/admin/map-features/review/' + currentItem.id, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: params.toString()
+            });
+
+            if (resp && resp.success) {
+                showToast('Location approved and published!', 'success');
+                await loadPendingSuggestions();
+            } else {
+                showToast('Failed to approve location.', 'error');
+            }
+        } catch (err) {
+            showToast('Error approving location: ' + err.message, 'error');
+        }
+    }
+
+    function escapeHtml(text) {
+        if (!text) return "";
+        return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+</script>
 </body>
 </html>

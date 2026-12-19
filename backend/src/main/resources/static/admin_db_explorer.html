@@ -4,93 +4,402 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fameko Admin - Database Explorer</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            transition: var(--transition);
+            overflow-x: hidden;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .table-container {
+            padding: 0;
+            overflow-x: auto;
+            max-width: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            white-space: nowrap;
+        }
+
+        th {
+            text-align: left;
+            padding: 10px 20px;
+            background: var(--light-bg);
+            font-weight: 600;
+            color: var(--muted-text);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            position: sticky;
+            top: 0;
+        }
+
+        td {
+            padding: 10px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.8rem;
+            color: var(--dark-text);
+        }
+
+        tr:hover td { background-color: var(--light-bg); }
+
+        .db-sidebar {
+            width: 220px;
+            border-right: 1px solid var(--border-color);
+            padding-right: 10px;
+            overflow-y: auto;
+            height: 100%;
+        }
+
+        .db-layout {
+            display: flex;
+            gap: 20px;
+            flex: 1;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .table-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .table-list li {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            transition: background 0.2s;
+            color: var(--dark-text);
+        }
+
+        .table-list li:hover {
+            background: var(--light-bg);
+        }
+
+        .table-list li.active {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        .spinner {
+            display: none;
+            width: 40px;
+            height: 40px;
+            margin: 100px auto;
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .null-val { color: #888; font-style: italic; }
+        .secret-val { color: var(--danger-color); font-weight: 700; font-size: 0.75rem; }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-database text-primary me-2"></i>Database Explorer</h1>
-                <p class="text-muted small m-0">Inspect database tables & records</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1 id="page-title">Database Explorer</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="card p-3 mb-4">
-            <label for="tableSelect" class="form-label fw-bold">Select Table:</label>
-            <select id="tableSelect" class="form-select" onchange="loadTableData()">
-                <option value="">Loading tables...</option>
-            </select>
-        </div>
+        <div class="db-layout">
+            <div class="db-sidebar">
+                <div style="font-size: 0.7rem; font-weight: 700; color: var(--muted-text); text-transform: uppercase; margin-bottom: 10px; padding-left: 12px;">Tables</div>
+                <ul class="table-list" id="table-list-ul">
+                    <li style="color: var(--muted-text); font-size: 0.8rem; padding: 8px 12px;">Loading tables...</li>
+                </ul>
+            </div>
 
-        <div class="card">
-            <div class="table-responsive">
-                <table class="table align-middle" id="db-table">
-                    <thead id="db-thead"></thead>
-                    <tbody id="db-tbody">
-                        <tr><td class="text-center text-muted">Select a table to view records</td></tr>
-                    </tbody>
-                </table>
+            <div style="flex: 1; min-width: 0; overflow-y: auto; height: 100%; padding-bottom: 24px;" id="db-content-area">
+                <div id="loading-spinner" class="spinner"></div>
+
+                <div id="welcome-content" class="card" style="padding: 60px 20px; text-align: center; color: var(--muted-text);">
+                    <i class="fas fa-database" style="font-size: 3rem; margin-bottom: 20px; opacity: 0.3;"></i>
+                    <p style="margin: 0; font-size: 0.9rem;">Select a table from the list to view its contents.</p>
+                </div>
+
+                <div id="table-card" class="card" style="display: none;">
+                    <div class="card-header" style="position: sticky; top: 0; background: var(--card-bg); z-index: 10;">
+                        <div class="card-title">
+                            <i class="fas fa-table" style="color: var(--primary-color)"></i>
+                            <span id="display-table-name">Table Name</span>
+                            <span style="font-size: 0.75rem; font-weight: normal; color: var(--muted-text); margin-left: 10px;">(Showing top 100 rows)</span>
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table id="data-table">
+                            <thead>
+                                <tr id="table-head"></tr>
+                            </thead>
+                            <tbody id="table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
+        let availableTables = [];
+        let selectedTable = null;
+
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('database');
             const admin = await getAdminUser();
             if (admin) {
+                if (admin.role !== 'SUPERADMIN') {
+                    window.location.href = '/admin/dashboard';
+                    return;
+                }
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadTables();
+
+            await loadTablesList();
+
+            const pathParts = window.location.pathname.split('/');
+            if (pathParts.length > 3 && pathParts[3]) {
+                const targetTable = decodeURIComponent(pathParts[3]);
+                if (availableTables.includes(targetTable)) {
+                    loadTableData(targetTable, false);
+                }
+            }
         });
 
-        async function loadTables() {
+        async function loadTablesList() {
             try {
-                const tables = await apiFetch('/api/admin/db/tables');
-                const select = document.getElementById('tableSelect');
-                select.innerHTML = '<option value="">-- Choose Table --</option>' +
-                    (tables || []).map(t => `<option value="${t}">${t}</option>`).join('');
+                availableTables = await apiFetch('/api/admin/db/tables');
+                renderTablesSidebar(availableTables || []);
             } catch (e) {
-                showToast('Error loading tables: ' + e.message, 'error');
+                if (e.message && e.message.includes('403')) {
+                    window.location.href = '/admin/dashboard';
+                } else if (e.message && e.message.includes('401')) {
+                    window.location.href = '/admin/login';
+                } else {
+                    document.getElementById('table-list-ul').innerHTML = `<li style="color: var(--danger-color); padding: 8px 12px;">Failed to load tables</li>`;
+                }
             }
         }
 
-        async function loadTableData() {
-            const table = document.getElementById('tableSelect').value;
-            if (!table) return;
+        function renderTablesSidebar(tables) {
+            const ul = document.getElementById('table-list-ul');
+            if (!tables || tables.length === 0) {
+                ul.innerHTML = '<li style="color: var(--muted-text); padding: 8px 12px;">No tables found</li>';
+                return;
+            }
+
+            ul.innerHTML = tables.map(t => `
+                <li id="table-item-${escapeHtml(t)}" onclick="loadTableData('${escapeHtml(t)}')">
+                    ${escapeHtml(t)}
+                </li>
+            `).join('');
+        }
+
+        async function loadTableData(tableName, updateState = true) {
+            selectedTable = tableName;
+            const welcome = document.getElementById('welcome-content');
+            const card = document.getElementById('table-card');
+            const spinner = document.getElementById('loading-spinner');
+            const title = document.getElementById('page-title');
+            const displayTitle = document.getElementById('display-table-name');
+
+            if (welcome) welcome.style.display = 'none';
+            if (card) card.style.display = 'none';
+            if (spinner) spinner.style.display = 'block';
+            if (title) title.innerText = 'Database: ' + tableName;
+            if (displayTitle) displayTitle.innerText = tableName;
+
+            document.querySelectorAll('.table-list li').forEach(li => li.classList.remove('active'));
+            const item = document.getElementById('table-item-' + tableName);
+            if (item) item.classList.add('active');
 
             try {
-                const rows = await apiFetch(`/api/admin/db/table/${encodeURIComponent(table)}`);
-                const thead = document.getElementById('db-thead');
-                const tbody = document.getElementById('db-tbody');
+                const data = await apiFetch('/api/database/' + encodeURIComponent(tableName));
+                renderTableData(data);
+                if (spinner) spinner.style.display = 'none';
+                if (card) card.style.display = 'block';
 
-                if (!rows || rows.length === 0) {
-                    thead.innerHTML = '';
-                    tbody.innerHTML = '<tr><td class="text-center text-muted">No records found in table</td></tr>';
-                    return;
+                if (updateState) {
+                    window.history.pushState({ table: tableName }, '', '/admin/database/' + encodeURIComponent(tableName));
                 }
-
-                const keys = Object.keys(rows[0]);
-                thead.innerHTML = '<tr>' + keys.map(k => `<th>${k}</th>`).join('') + '</tr>';
-                tbody.innerHTML = rows.map(r => '<tr>' + keys.map(k => `<td>${r[k] !== null ? r[k] : '<i>null</i>'}</td>`).join('') + '</tr>').join('');
-            } catch (e) {
-                showToast('Error loading table data: ' + e.message, 'error');
+            } catch (err) {
+                if (spinner) spinner.style.display = 'none';
+                if (typeof showToast === 'function') showToast('Failed to load table data: ' + err.message, 'error');
             }
+        }
+
+        function renderTableData(data) {
+            const head = document.getElementById('table-head');
+            const body = document.getElementById('table-body');
+            head.innerHTML = '';
+            body.innerHTML = '';
+
+            if (!data.columns || !data.rows) return;
+
+            // Render columns
+            data.columns.forEach(col => {
+                const th = document.createElement('th');
+                th.textContent = col;
+                head.appendChild(th);
+            });
+
+            // Render rows safely
+            if (data.rows.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = data.columns.length || 1;
+                td.style.textAlign = 'center';
+                td.style.color = 'var(--muted-text)';
+                td.style.padding = '30px';
+                td.textContent = 'No records found in this table.';
+                tr.appendChild(td);
+                body.appendChild(tr);
+                return;
+            }
+
+            data.rows.forEach(row => {
+                const tr = document.createElement('tr');
+                row.forEach(val => {
+                    const td = document.createElement('td');
+                    if (val === null || val === undefined) {
+                        const span = document.createElement('span');
+                        span.className = 'null-val';
+                        span.textContent = 'null';
+                        td.appendChild(span);
+                    } else if (val === '[PROTECTED_SECRET]') {
+                        const span = document.createElement('span');
+                        span.className = 'secret-val';
+                        span.textContent = '[PROTECTED_SECRET]';
+                        td.appendChild(span);
+                    } else {
+                        td.textContent = String(val);
+                    }
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+
+        window.onpopstate = function(event) {
+            if (event.state && event.state.table) {
+                loadTableData(event.state.table, false);
+            } else {
+                const pathParts = window.location.pathname.split('/');
+                if (pathParts.length > 3 && pathParts[3]) {
+                    loadTableData(decodeURIComponent(pathParts[3]), false);
+                } else {
+                    document.getElementById('welcome-content').style.display = 'block';
+                    document.getElementById('table-card').style.display = 'none';
+                    document.getElementById('page-title').innerText = 'Database Explorer';
+                    document.querySelectorAll('.table-list li').forEach(li => li.classList.remove('active'));
+                }
+            }
+        };
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
     </script>
 </body>

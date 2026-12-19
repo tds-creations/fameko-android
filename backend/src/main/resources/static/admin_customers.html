@@ -3,42 +3,207 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - Customer Management</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Fameko Admin - Customers</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .search-bar {
+            background: var(--card-bg);
+            padding: 6px 16px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            border: 1px solid var(--border-color);
+            width: 300px;
+        }
+
+        .search-bar input {
+            border: none;
+            outline: none;
+            width: 100%;
+            margin-left: 8px;
+            font-size: 0.8rem;
+            background: transparent;
+            color: var(--dark-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .table-container { padding: 0; width: 100%; overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: left;
+            padding: 10px 20px;
+            background: var(--light-bg);
+            font-weight: 600;
+            color: var(--muted-text);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            color: var(--dark-text);
+        }
+
+        tr:hover td { background-color: var(--light-bg); }
+
+        .status-badge {
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .status-active { background: #D1FAE5; color: #065F46; }
+        .status-inactive { background: #FEE2E2; color: #991B1B; }
+
+        .btn {
+            padding: 5px 12px;
+            border-radius: 16px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            transition: var(--transition);
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            text-decoration: none;
+        }
+
+        .btn-approve { background-color: #38A169; color: white; border: none; }
+        .btn-reject { background-color: var(--light-bg); color: #E53E3E; border: 1px solid var(--border-color); }
+        .btn:hover { transform: translateY(-1px); }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-user-group text-primary me-2"></i>Customers</h1>
-                <p class="text-muted small m-0">Customer directory & status tracking</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1>Customer Management</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="search-bar">
+                    <i class="fas fa-search" style="color: #adb5bd"></i>
+                    <input type="text" id="searchInput" placeholder="Search customers..." aria-label="Search" oninput="filterCustomersLocal()">
+                </div>
+
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
+                    <i class="fas fa-chevron-down" style="font-size: 0.7rem; color: #adb5bd"></i>
                 </div>
             </div>
         </div>
 
         <div class="card">
-            <div class="table-responsive">
-                <table class="table align-middle">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-user-group" style="color: var(--primary-color)"></i>
+                    All Registered Customers
+                </div>
+            </div>
+            <div class="table-container">
+                <table>
                     <thead>
                         <tr>
-                            <th>Name</th>
-                            <th>Phone</th>
-                            <th>Email</th>
-                            <th>Rating</th>
+                            <th>Customer</th>
+                            <th>Contact</th>
+                            <th>Region</th>
+                            <th>Status</th>
+                            <th>Date Joined</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
                     <tbody id="customers-tbody">
-                        <tr><td colspan="4" class="text-center text-muted">Loading customers...</td></tr>
+                        <tr><td colspan="6" style="text-align:center; color: var(--muted-text)">Loading customers...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -47,38 +212,138 @@
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
+        let rawCustomers = [];
+        let currentAdminRole = 'SUPERADMIN';
+
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('customers');
             const admin = await getAdminUser();
             if (admin) {
+                currentAdminRole = admin.role || 'SUPERADMIN';
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadCustomers();
+            loadCustomersData();
         });
 
-        async function loadCustomers() {
+        async function loadCustomersData() {
             try {
-                const customers = await apiFetch('/api/admin/customers');
-                const tbody = document.getElementById('customers-tbody');
-                if (!customers || customers.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No customers registered</td></tr>';
-                    return;
-                }
-
-                tbody.innerHTML = customers.map(c => `
-                    <tr>
-                        <td class="fw-bold">${c.name || 'N/A'}</td>
-                        <td>${c.phone || ''}</td>
-                        <td>${c.email || ''}</td>
-                        <td><i class="fas fa-star text-warning me-1"></i>${c.rating || '5.0'}</td>
-                    </tr>
-                `).join('');
+                rawCustomers = await apiFetch('/api/admin/customers');
+                filterCustomersLocal();
             } catch (e) {
-                showToast('Error loading customers: ' + e.message, 'error');
+                if (typeof showToast === 'function') showToast('Error loading customers: ' + e.message, 'error');
             }
+        }
+
+        function filterCustomersLocal() {
+            const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+            const filtered = (rawCustomers || []).filter(c => {
+                const name = (c.name || '').toLowerCase();
+                const email = (c.email || '').toLowerCase();
+                const phone = (c.phone || '').toLowerCase();
+                const region = (c.region || '').toLowerCase();
+                return !query || name.includes(query) || email.includes(query) || phone.includes(query) || region.includes(query);
+            });
+
+            const tbody = document.getElementById('customers-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--muted-text)">No matching customers found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(c => {
+                const custName = c.name || 'Customer';
+                const initial = custName.length > 0 ? custName.substring(0, 1).toUpperCase() : 'C';
+                const dateJoined = c.date_joined ? c.date_joined.substring(0, 10) : 'N/A';
+                const isActive = c.is_active !== false;
+
+                const picHtml = (c.profile_pic && c.profile_pic.length > 5) ?
+                    `<img src="${escapeHtml(c.profile_pic)}" style="width:100%; height:100%; object-fit:cover; border-radius: 50%;"/>` :
+                    `<span>${initial}</span>`;
+
+                return `
+                    <tr>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 12px">
+                                <div class="user-avatar" style="width: 32px; height: 32px; font-size: 0.7rem; background: var(--light-bg); color: var(--muted-text)">
+                                    ${picHtml}
+                                </div>
+                                <div>
+                                    <div style="font-weight:700; font-size: 0.9rem; color: var(--dark-text)">${escapeHtml(custName)}</div>
+                                    <div style="font-size:0.75rem; color: var(--muted-text)">${escapeHtml(c.email || '')}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>${escapeHtml(c.phone || 'N/A')}</td>
+                        <td>${escapeHtml(c.region || 'Accra')}</td>
+                        <td>
+                            <span class="${isActive ? 'status-badge status-active' : 'status-badge status-inactive'}">${isActive ? 'Active' : 'Inactive'}</span>
+                        </td>
+                        <td>${escapeHtml(dateJoined)}</td>
+                        <td>
+                            <div style="display:flex; gap:8px;">
+                                ${isActive ? `
+                                    <button class="btn btn-reject" onclick="suspendCustomer('${c.id}')" title="Suspend Customer">
+                                        <i class="fas fa-pause"></i> Suspend
+                                    </button>
+                                ` : `
+                                    <button class="btn btn-approve" onclick="activateCustomer('${c.id}')" title="Reactivate Customer">
+                                        <i class="fas fa-play"></i> Reactivate
+                                    </button>
+                                `}
+
+                                ${currentAdminRole === 'SUPERADMIN' ? `
+                                    <button class="btn btn-reject" onclick="confirmTerminate('${c.id}')" title="Terminate Account">
+                                        <i class="fas fa-trash-can"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function suspendCustomer(id) {
+            if (confirm("Are you sure you want to suspend this customer?")) {
+                try {
+                    await apiFetch('/api/admin/customers/' + id + '/suspend', { method: 'POST' });
+                    if (typeof showToast === 'function') showToast('Customer account suspended', 'info');
+                    loadCustomersData();
+                } catch (e) {
+                    if (typeof showToast === 'function') showToast('Failed to suspend customer: ' + e.message, 'error');
+                }
+            }
+        }
+
+        async function activateCustomer(id) {
+            try {
+                await apiFetch('/api/admin/customers/' + id + '/activate', { method: 'POST' });
+                if (typeof showToast === 'function') showToast('Customer account reactivated', 'success');
+                loadCustomersData();
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Failed to activate customer: ' + e.message, 'error');
+            }
+        }
+
+        async function confirmTerminate(id) {
+            if (confirm("CRITICAL ACTION: This will PERMANENTLY deactivate the customer account and revoke authentication. \n\nAre you absolutely sure?")) {
+                try {
+                    await apiFetch('/api/admin/customers/' + id + '/terminate', { method: 'POST' });
+                    if (typeof showToast === 'function') showToast('Customer account terminated', 'info');
+                    loadCustomersData();
+                } catch (e) {
+                    if (typeof showToast === 'function') showToast('Failed to terminate customer: ' + e.message, 'error');
+                }
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
     </script>
 </body>

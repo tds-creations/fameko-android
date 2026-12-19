@@ -3,61 +3,483 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - System Settings</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Fameko Admin - Settings</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+            transition: background 0.3s, border 0.3s;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--dark-text);
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+            padding: 0 20px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 0.75rem;
+            color: var(--muted-text);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            outline: none;
+            font-family: inherit;
+            font-size: 0.85rem;
+            box-sizing: border-box;
+            background-color: var(--input-bg);
+            color: var(--input-text);
+            transition: background 0.3s, border 0.3s, color 0.3s;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.85rem;
+            background-color: var(--primary-color);
+            color: white;
+            transition: var(--transition);
+        }
+
+        .btn:hover {
+            background-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        .success-msg {
+            display: none;
+            background-color: #D1FAE5;
+            color: #065F46;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .error-msg {
+            display: none;
+            background-color: #FEE2E2;
+            color: #991B1B;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        .theme-switch {
+            display: inline-block;
+            height: 24px;
+            position: relative;
+            width: 44px;
+        }
+
+        .theme-switch input {
+            display: none;
+        }
+
+        .slider {
+            background-color: #ccc;
+            bottom: 0;
+            cursor: pointer;
+            left: 0;
+            position: absolute;
+            right: 0;
+            top: 0;
+            transition: .4s;
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            background-color: #fff;
+            bottom: 4px;
+            content: "";
+            height: 16px;
+            left: 4px;
+            position: absolute;
+            transition: .4s;
+            width: 16px;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--primary-color);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-gear text-primary me-2"></i>System Settings</h1>
-                <p class="text-muted small m-0">Platform configuration & preferences</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div class="header">
+            <h1>System Settings</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color:var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="card p-4">
-            <h5 class="fw-bold mb-3">General Configuration</h5>
-            <form id="settingsForm" onsubmit="handleSaveSettings(event)">
-                <div class="mb-3">
-                    <label for="appName" class="form-label fw-bold">Platform Name</label>
-                    <input type="text" class="form-control" id="appName" value="Fameko Mobility Services">
+        <div id="success-msg" class="success-msg">
+            <i class="fas fa-check-circle"></i> <span id="success-text">Settings updated successfully!</span>
+        </div>
+
+        <div id="error-msg" class="error-msg">
+            <i class="fas fa-exclamation-circle"></i> <span id="error-text">Error updating settings</span>
+        </div>
+
+        <!-- Admin Account & Credentials Update Card -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-user-shield" style="color: var(--primary-color)"></i> My Account &amp; Login Credentials
                 </div>
-                <div class="mb-3">
-                    <label for="supportEmail" class="form-label fw-bold">Support Email</label>
-                    <input type="email" class="form-control" id="supportEmail" value="support@fameko.com">
+            </div>
+            <form id="adminAccountForm" onsubmit="updateAdminAccount(event)" style="padding: 20px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="form-group" style="padding:0;">
+                        <label>Username</label>
+                        <input type="text" id="accountUsername" name="username" required>
+                    </div>
+                    <div class="form-group" style="padding:0;">
+                        <label>Email Address</label>
+                        <input type="email" id="accountEmail" name="email" placeholder="admin@fameko.com" required>
+                    </div>
                 </div>
-                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Save Settings</button>
+                <div style="font-size: 0.8rem; font-weight: 700; color: var(--muted-text); margin: 16px 0 8px 0; text-transform: uppercase;">
+                    Change Password (Leave blank to keep current password)
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="form-group" style="padding:0;">
+                        <label>Current Password</label>
+                        <input type="password" id="oldPassword" name="oldPassword" placeholder="Required to change password">
+                    </div>
+                    <div class="form-group" style="padding:0;">
+                        <label>New Password</label>
+                        <input type="password" id="newPassword" name="newPassword" placeholder="Minimum 6 characters">
+                    </div>
+                </div>
+                <div style="margin-top: 16px;">
+                    <button type="submit" class="btn"><i class="fas fa-key"></i> Update My Credentials</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Appearance Card -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-palette" style="color: var(--primary-color)"></i> Appearance
+                </div>
+            </div>
+            <div style="padding: 20px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <div style="font-weight: 700; font-size: 0.9rem; color: var(--dark-text);">Dark Mode</div>
+                    <div style="font-size: 0.75rem; color: var(--muted-text);">Toggle between light and dark system themes</div>
+                </div>
+                <label class="theme-switch">
+                    <input type="checkbox" id="dark-mode-toggle">
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- System Settings Card -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fas fa-headset" style="color: var(--primary-color)"></i> Support &amp; Contact Info
+                </div>
+            </div>
+            <form id="systemSettingsForm" onsubmit="updateSystemSettings(event)">
+                <div style="padding-top: 16px;">
+                    <div class="form-group">
+                        <label>Support Phone Number</label>
+                        <input type="text" id="supportPhone" name="supportPhone">
+                    </div>
+                    <div class="form-group">
+                        <label>Support Email Address</label>
+                        <input type="email" id="supportEmail" name="supportEmail">
+                    </div>
+                    <div class="form-group">
+                        <label>Support WhatsApp Number</label>
+                        <input type="text" id="supportWhatsApp" name="supportWhatsApp">
+                    </div>
+
+                    <div style="padding: 10px 20px; font-weight: 700; border-top: 1px solid var(--border-color); font-size: 0.85rem; color: var(--dark-text); margin-top: 10px;">
+                        <i class="fas fa-mobile-screen-button"></i> App Management
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px;">
+                        <label>Customer App Version</label>
+                        <input type="text" id="versionCustomer" name="versionCustomer">
+                    </div>
+                    <div class="form-group">
+                        <label>Driver App Version</label>
+                        <input type="text" id="versionDriver" name="versionDriver">
+                    </div>
+                    <div class="form-group" style="display: flex; align-items: center; gap: 10px; padding-bottom: 10px;">
+                        <input type="checkbox" id="maintenanceMode" name="maintenanceMode" style="width:auto;">
+                        <label for="maintenanceMode" style="margin-bottom: 0; cursor: pointer; text-transform: none; color: var(--dark-text); font-size: 0.85rem;">Enable Maintenance Mode</label>
+                    </div>
+
+                    <div style="padding: 10px 20px; font-weight: 700; border-top: 1px solid var(--border-color); font-size: 0.85rem; color: var(--dark-text); margin-top: 10px;">
+                        <i class="fas fa-credit-card"></i> Paystack Configuration
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px;">
+                        <label>Payment Mode</label>
+                        <select id="paystackMode" name="paystackMode">
+                            <option value="TEST">TEST MODE</option>
+                            <option value="LIVE">LIVE MODE</option>
+                        </select>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0;">
+                        <div class="form-group">
+                            <label>Test Secret Key</label>
+                            <input type="password" id="paystackTestSecret" name="paystackTestSecret" placeholder="sk_test_...">
+                        </div>
+                        <div class="form-group">
+                            <label>Test Public Key</label>
+                            <input type="text" id="paystackTestPublic" name="paystackTestPublic" placeholder="pk_test_...">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0;">
+                        <div class="form-group">
+                            <label>Live Secret Key</label>
+                            <input type="password" id="paystackLiveSecret" name="paystackLiveSecret" placeholder="sk_live_...">
+                        </div>
+                        <div class="form-group">
+                            <label>Live Public Key</label>
+                            <input type="text" id="paystackLivePublic" name="paystackLivePublic" placeholder="pk_live_...">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="padding-top: 10px; padding-bottom: 20px;">
+                        <button type="submit" class="btn">Save Configuration</button>
+                    </div>
+                </div>
             </form>
         </div>
     </div>
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('settings');
             const admin = await getAdminUser();
             if (admin) {
+                if (admin.role !== 'SUPERADMIN') {
+                    window.location.href = '/admin/dashboard';
+                    return;
+                }
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
+
+                document.getElementById('accountUsername').value = admin.username || '';
+                document.getElementById('accountEmail').value = admin.email || '';
             }
+
+            initThemeToggle();
+            loadSettingsData();
         });
 
-        async function handleSaveSettings(e) {
+        function initThemeToggle() {
+            const toggle = document.getElementById('dark-mode-toggle');
+            const currentTheme = localStorage.getItem('theme') || 'light';
+            if (currentTheme === 'dark') {
+                toggle.checked = true;
+            }
+
+            toggle.addEventListener('change', function() {
+                if (this.checked) {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                    localStorage.setItem('theme', 'dark');
+                } else {
+                    document.documentElement.setAttribute('data-theme', 'light');
+                    localStorage.setItem('theme', 'light');
+                }
+            });
+        }
+
+        async function loadSettingsData() {
+            try {
+                const s = await apiFetch('/api/admin/settings');
+                if (!s) return;
+
+                document.getElementById('supportPhone').value = s.support_phone || '';
+                document.getElementById('supportEmail').value = s.support_email || '';
+                document.getElementById('supportWhatsApp').value = s.support_whatsapp || '';
+                document.getElementById('versionCustomer').value = s.app_version_customer || '1.0.0';
+                document.getElementById('versionDriver').value = s.app_version_driver || '1.0.0';
+                document.getElementById('maintenanceMode').checked = !!s.maintenance_mode;
+                document.getElementById('paystackMode').value = s.paystack_mode || 'TEST';
+                document.getElementById('paystackTestSecret').value = s.paystack_test_secret || '';
+                document.getElementById('paystackTestPublic').value = s.paystack_test_public || '';
+                document.getElementById('paystackLiveSecret').value = s.paystack_live_secret || '';
+                document.getElementById('paystackLivePublic').value = s.paystack_live_public || '';
+            } catch (e) {
+                showError('Failed to load system settings: ' + e.message);
+            }
+        }
+
+        async function updateAdminAccount(e) {
             e.preventDefault();
-            showToast('Settings saved successfully', 'success');
+            const form = e.target;
+            const formData = new FormData(form);
+            const params = new URLSearchParams(formData);
+
+            try {
+                const resp = await apiFetch('/api/admin/account/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                if (resp && resp.csrfToken) {
+                    cachedCsrfToken = resp.csrfToken;
+                }
+                showSuccess('Credentials updated successfully!');
+                document.getElementById('oldPassword').value = '';
+                document.getElementById('newPassword').value = '';
+            } catch (err) {
+                showError('Failed to update credentials: ' + err.message);
+            }
+        }
+
+        async function updateSystemSettings(e) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+
+            // Checkbox value normalization
+            const maintenanceChecked = document.getElementById('maintenanceMode').checked;
+            formData.set('maintenanceMode', maintenanceChecked ? 'true' : 'false');
+
+            const params = new URLSearchParams(formData);
+
+            try {
+                await apiFetch('/api/admin/settings/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                showSuccess('System settings configuration saved successfully!');
+            } catch (err) {
+                showError('Failed to save settings: ' + err.message);
+            }
+        }
+
+        function showSuccess(msg) {
+            const el = document.getElementById('success-msg');
+            document.getElementById('success-text').innerText = msg;
+            document.getElementById('error-msg').style.display = 'none';
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 4000);
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('error-msg');
+            document.getElementById('error-text').innerText = msg;
+            document.getElementById('success-msg').style.display = 'none';
+            el.style.display = 'block';
         }
     </script>
 </body>

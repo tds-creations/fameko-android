@@ -7,151 +7,593 @@
   <meta name="description" content="Secure live trip tracking by Fameko.">
   <title>Live Trip Tracking | Fameko</title>
 
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
   <style>
-    :root{--bg:#101c30;--panel:#19283e;--card:#1d2d44;--ink:#f5f8fc;--muted:#9aacc2;--line:#30435d;--blue:#39bdf8;--green:#27c997;--red:#f87171;--amber:#fbbf24;--shadow:0 8px 28px rgba(0,0,0,.2)}
-    *{box-sizing:border-box;margin:0}
-    html,body{width:100%;min-height:100%;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
-    body{overflow-x:hidden}
-    button,input{font:inherit}
-    button{cursor:pointer}
+    :root {
+      --bg: #101c30;
+      --panel: #19283e;
+      --card: #1d2d44;
+      --ink: #f5f8fc;
+      --muted: #9aacc2;
+      --line: #30435d;
+      --blue: #39bdf8;
+      --green: #27c997;
+      --red: #f87171;
+      --amber: #fbbf24;
+      --shadow: 0 8px 28px rgba(0,0,0,.2);
+    }
 
-    .top{height:64px;padding:0 22px;display:flex;align-items:center;gap:12px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:1000}
-    .logo{display:flex;align-items:center;gap:10px;color:var(--blue);font-size:20px;font-weight:850}
-    .logo-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--blue);color:#08243a;font-weight:900}
-    .top-subtitle{color:var(--muted);font-size:13px}
-    .top-spacer{flex:1}
-    .connection{display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:30px;background:rgba(39,201,151,.13);color:var(--green);font-size:11px;font-weight:800;letter-spacing:.5px}
-    .connection i{width:8px;height:8px;border-radius:50%;background:currentColor}
+    * { box-sizing: border-box; margin: 0; }
+    html, body { width: 100%; min-height: 100%; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+    body { overflow-x: hidden; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
 
-    .layout{display:grid;grid-template-columns:390px minmax(0,1fr);height:calc(100vh - 64px);min-height:500px}
-    .sidebar{overflow-y:auto;padding:18px;background:var(--bg)}
-    .card{padding:19px;margin-bottom:14px;border:1px solid var(--line);border-radius:17px;background:var(--panel);box-shadow:var(--shadow)}
-    .eyebrow{color:var(--blue);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px}
-    h1{margin:7px 0 5px;font-size:21px;line-height:1.3}
+    .top { height: 64px; padding: 0 22px; display: flex; align-items: center; gap: 12px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; z-index: 1000; }
+    .logo { display: flex; align-items: center; gap: 10px; color: var(--blue); font-size: 20px; font-weight: 850; text-decoration: none; }
+    .logo-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--blue); color: #08243a; font-weight: 900; }
+    .top-subtitle { color: var(--muted); font-size: 13px; }
+    .top-spacer { flex: 1; }
+    .connection { display: flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 30px; background: rgba(39,201,151,.13); color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .5px; }
+    .connection i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .connection.warn { color: var(--amber); background: rgba(251,191,36,.12); }
+    .connection.off { color: var(--red); background: rgba(248,113,113,.12); }
 
-    .status-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:15px;margin-top:15px;border-top:1px solid var(--line)}
-    .status-item small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;font-weight:700;margin-bottom:5px}
+    .layout { display: grid; grid-template-columns: 390px minmax(0,1fr); height: calc(100vh - 64px); height: calc(100dvh - 64px); min-height: 500px; }
+    .sidebar { overflow-y: auto; padding: 18px; background: var(--bg); }
+    .card { padding: 19px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--panel); box-shadow: var(--shadow); }
+    .eyebrow { color: var(--blue); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+    h1 { margin: 7px 0 5px; font-size: 21px; line-height: 1.3; }
+    .subtitle { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .section-title { margin-bottom: 15px; font-size: 15px; font-weight: 750; }
 
-    .map-container{position:relative;width:100%;height:100%;min-width:0;background:#dbe4ec}
-    #map{width:100%;height:100%}
+    .status-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 15px; margin-top: 15px; border-top: 1px solid var(--line); }
+    .status-item small { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; font-weight: 700; margin-bottom: 5px; }
+    .status-item strong { font-size: 14px; }
+    .status-item:last-child { text-align: right; }
 
-    @media (max-width:850px){
-      .layout{display:flex;flex-direction:column;height:auto;}
-      .map-container{height:400px;}
+    .progress { display: flex; margin-top: 23px; }
+    .progress-step { flex: 1; position: relative; text-align: center; color: var(--muted); font-size: 10px; font-weight: 650; }
+    .progress-step:not(:first-child)::before { content: ""; position: absolute; height: 3px; background: var(--line); top: 7px; right: 50%; width: 100%; z-index: 0; }
+    .progress-step.done:not(:first-child)::before { background: var(--green); }
+    .progress-step .circle { width: 16px; height: 16px; border-radius: 50%; margin: 0 auto 7px; position: relative; z-index: 1; background: var(--line); border: 3px solid var(--panel); }
+    .progress-step.done .circle, .progress-step.current .circle { background: var(--green); }
+    .progress-step.current .circle { box-shadow: 0 0 0 4px rgba(39,201,151,.17); }
+    .progress.cancelled .progress-step.current .circle { background: var(--red); box-shadow: 0 0 0 4px rgba(248,113,113,.17); }
+
+    .route-stop { display: flex; gap: 13px; margin-bottom: 22px; }
+    .route-stop:last-child { margin-bottom: 0; }
+    .route-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; margin-top: 4px; background: var(--green); }
+    .route-dot.destination { border-radius: 3px; background: var(--red); }
+    .route-stop small { display: block; color: var(--muted); font-size: 10px; font-weight: 750; text-transform: uppercase; margin-bottom: 5px; }
+    .route-stop p { font-size: 14px; line-height: 1.5; font-weight: 650; overflow-wrap: anywhere; }
+    .missing { color: var(--muted)!important; font-weight: 450!important; font-style: italic; }
+
+    .driver-row { display: flex; align-items: center; gap: 13px; }
+    .avatar { width: 52px; height: 52px; border-radius: 50%; background: #234b69; color: var(--blue); display: grid; place-items: center; font-size: 19px; font-weight: 800; flex: none; }
+    .driver-name { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+    .driver-meta { margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .vehicle { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 15px; }
+    .vehicle small { color: var(--muted); display: block; font-size: 10px; text-transform: uppercase; font-weight: 750; margin-bottom: 5px; }
+    .vehicle-name { font-size: 14px; font-weight: 700; }
+    .plate { border: 2px solid #d7dce5; background: #f9e77c; color: #172033; border-radius: 7px; padding: 6px 10px; font-weight: 850; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+
+    .info-row { display: flex; justify-content: space-between; gap: 15px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .info-row:last-child { border: 0; }
+    .info-row span { color: var(--muted); }
+    .info-row strong { text-align: right; overflow-wrap: anywhere; }
+
+    .link-box { display: flex; gap: 8px; }
+    .link-box input { min-width: 0; flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 11px; color: var(--ink); font-size: 11px; }
+    .link-box button { border: 0; border-radius: 9px; background: var(--blue); color: #08243a; padding: 0 14px; font-weight: 800; }
+    .note { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 11px; }
+
+    .map-container { position: relative; width: 100%; height: 100%; min-width: 0; background: #101c30; }
+    #map { width: 100%; height: 100%; }
+    .map-status { position: absolute; top: 18px; left: 18px; z-index: 500; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 16px; box-shadow: var(--shadow); max-width: calc(100% - 36px); }
+    .map-status small { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; font-weight: 750; margin-bottom: 4px; }
+    .map-status strong { font-size: 14px; }
+    .map-controls { position: absolute; right: 18px; bottom: 22px; display: flex; flex-direction: column; gap: 9px; z-index: 500; }
+    .map-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); display: grid; place-items: center; box-shadow: var(--shadow); font-size: 16px; }
+
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 12px 20px; border-radius: 30px; font-size: 13px; font-weight: 700; box-shadow: var(--shadow); opacity: 0; transition: all .3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 9999; }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 1fr 340px; height: auto; }
+      .map-container { height: 340px; order: -1; }
     }
   </style>
 </head>
 <body>
+
   <header class="top">
-    <div class="logo">
-      <div class="logo-icon">F</div>
+    <a href="/" class="logo">
+      <div class="logo-icon"><i class="fas fa-shield-halved"></i></div>
       <span>FAMEKO</span>
-    </div>
-    <span class="top-subtitle">Live Public Trip Tracker</span>
+    </a>
+    <span class="top-subtitle">Live Trip Tracking</span>
     <div class="top-spacer"></div>
-    <div class="connection" id="status-pill">
-      <i></i> <span id="status-text">Connecting...</span>
+    <div id="connectionBadge" class="connection warn">
+      <i></i> <span id="connectionText">CONNECTING</span>
     </div>
   </header>
 
   <div class="layout">
-    <aside class="sidebar">
+    <div class="sidebar">
+
+      <!-- Card 1: Trip Overview & Progress -->
       <div class="card">
-        <div class="eyebrow">Trip Information</div>
-        <h1 id="trip-id">Loading Trip...</h1>
+        <div class="eyebrow">Public Safety Tracking</div>
+        <h1 id="headline">Live trip tracking</h1>
+        <div class="subtitle" id="subtitle">Initializing secure tracking link...</div>
+
+        <div class="progress" id="progressBar">
+          <div class="progress-step" id="step-requested">
+            <div class="circle"></div> Requested
+          </div>
+          <div class="progress-step" id="step-assigned">
+            <div class="circle"></div> Assigned
+          </div>
+          <div class="progress-step" id="step-active">
+            <div class="circle"></div> En Route
+          </div>
+          <div class="progress-step" id="step-completed">
+            <div class="circle"></div> Completed
+          </div>
+        </div>
+
         <div class="status-row">
           <div class="status-item">
             <small>Status</small>
-            <strong id="trip-status">EN_ROUTE</strong>
+            <strong id="tripStatus">CONNECTING</strong>
           </div>
           <div class="status-item">
-            <small>ETA</small>
-            <strong id="trip-eta">Calculating...</strong>
+            <small>GPS Status</small>
+            <strong id="gpsStatus">Waiting</strong>
+          </div>
+          <div class="status-item">
+            <small>Last Update</small>
+            <strong id="lastUpdated" class="empty-value">Unavailable</strong>
           </div>
         </div>
       </div>
 
+      <!-- Card 2: Route Locations -->
       <div class="card">
-        <div class="eyebrow" style="margin-bottom:12px">Route Details</div>
-        <div><strong>Pickup:</strong> <span id="trip-pickup">Loading...</span></div>
-        <div style="margin-top:8px"><strong>Destination:</strong> <span id="trip-dropoff">Loading...</span></div>
+        <div class="section-title">Route Locations</div>
+        <div class="route-stop">
+          <div class="route-dot"></div>
+          <div>
+            <small>Pickup Address</small>
+            <p id="pickupLocation">Loading address...</p>
+          </div>
+        </div>
+        <div class="route-stop">
+          <div class="route-dot destination"></div>
+          <div>
+            <small>Destination Address</small>
+            <p id="dropoffLocation">Loading address...</p>
+          </div>
+        </div>
       </div>
 
+      <!-- Card 3: Driver & Vehicle -->
       <div class="card">
-        <div class="eyebrow" style="margin-bottom:12px">Driver Details</div>
-        <div><strong>Driver:</strong> <span id="driver-name">Unassigned</span></div>
-        <div style="margin-top:8px"><strong>Vehicle:</strong> <span id="driver-vehicle">N/A</span></div>
-      </div>
-    </aside>
+        <div class="section-title">Driver &amp; Vehicle</div>
+        <div class="driver-row">
+          <div class="avatar" id="driverAvatar">?</div>
+          <div>
+            <div class="driver-name" id="driverName">Driver Loading...</div>
+            <div class="driver-meta" id="driverMeta">Assigned driver</div>
+          </div>
+        </div>
 
-    <main class="map-container">
+        <div class="vehicle">
+          <div>
+            <small>Vehicle</small>
+            <div class="vehicle-name" id="vehicleName">Vehicle Loading...</div>
+          </div>
+          <div class="plate" id="vehiclePlate" hidden>GH-0000</div>
+        </div>
+      </div>
+
+      <!-- Card 4: Trip Information -->
+      <div class="card">
+        <div class="section-title">Trip Information</div>
+        <div class="info-row">
+          <span>Service Type</span>
+          <strong id="serviceType">LIVE_TRACKING</strong>
+        </div>
+        <div class="info-row">
+          <span>Estimated Arrival</span>
+          <strong id="eta" class="empty-value">Calculating...</strong>
+        </div>
+        <div class="info-row">
+          <span>Customer</span>
+          <strong id="customerName">Shared Link</strong>
+        </div>
+      </div>
+
+      <!-- Card 5: Share Link -->
+      <div class="card">
+        <div class="section-title">Shareable Tracking Link</div>
+        <div class="link-box">
+          <input type="text" id="trackingLinkInput" readonly>
+          <button type="button" id="copyLinkBtn"><i class="fas fa-copy"></i> Copy</button>
+        </div>
+        <div class="note">Anyone with this link can view this live trip location until it completes or expires.</div>
+      </div>
+
+    </div>
+
+    <!-- Map Area -->
+    <div class="map-container">
+      <div class="map-status">
+        <small>Map Status</small>
+        <strong id="mapStatus">Initializing map...</strong>
+      </div>
+
       <div id="map"></div>
-    </main>
+
+      <div class="map-controls">
+        <button class="map-btn" id="recenterBtn" title="Recenter Map"><i class="fas fa-crosshairs"></i></button>
+        <button class="map-btn" id="zoomInBtn" title="Zoom In"><i class="fas fa-plus"></i></button>
+        <button class="map-btn" id="zoomOutBtn" title="Zoom Out"><i class="fas fa-minus"></i></button>
+      </div>
+    </div>
   </div>
 
+  <div id="toast" class="toast"></div>
+
   <script>
-    const token = window.location.pathname.split('/').pop();
-    let map, driverMarker;
+    (function() {
+      // Token Extraction
+      const pathParts = window.location.pathname.split('/');
+      let token = '';
+      if (pathParts.length >= 3 && pathParts[1] === 'track') {
+        token = pathParts[2];
+      } else {
+        const urlParams = new URLSearchParams(window.location.search);
+        token = urlParams.get('token') || '';
+      }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      map = L.map('map').setView([5.6037, -0.1870], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      let map = null;
+      let driverMarker = null;
+      let pickupMarker = null;
+      let destinationMarker = null;
+      let followDriver = true;
+      let hasCentered = false;
 
-      fetchTripData();
-      connectTrackerWebSocket();
-    });
+      let ws = null;
+      let reconnectTimer = null;
+      let lastGpsTimestamp = null;
+      let isTerminal = false;
+      let currentTripData = null;
 
-    async function fetchTripData() {
-      try {
-        const res = await fetch('/api/track/' + token);
-        if (res.ok) {
-          const data = await res.json();
-          document.getElementById('trip-id').innerText = '#' + (data.id || 'Trip');
-          document.getElementById('trip-status').innerText = data.status || 'ACTIVE';
-          document.getElementById('trip-pickup').innerText = data.pickup || 'Pickup Location';
-          document.getElementById('trip-dropoff').innerText = data.dropoff || 'Destination';
-          document.getElementById('driver-name').innerText = data.driverName || 'Driver';
-          document.getElementById('driver-vehicle').innerText = (data.vehicle || '') + ' (' + (data.plateNumber || '') + ')';
+      document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('trackingLinkInput').value = window.location.href;
+        document.getElementById('copyLinkBtn').addEventListener('click', copyLink);
 
-          if (data.lat && data.lng) {
-            updateDriverLocation(data.lat, data.lng);
+        initMap();
+
+        if (!token) {
+          handleAccessFailure('Invalid or missing tracking link.');
+          return;
+        }
+
+        loadTripSnapshot();
+      });
+
+      window.addEventListener('beforeunload', () => {
+        cleanup();
+      });
+
+      function initMap() {
+        if (typeof L === 'undefined') {
+          document.getElementById('mapStatus').textContent = 'Map library unavailable';
+          return;
+        }
+
+        map = L.map('map', { zoomControl: false }).setView([5.6037, -0.1870], 12); // Default Accra view
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        map.on('dragstart', () => { followDriver = false; });
+
+        document.getElementById('zoomInBtn').addEventListener('click', () => map.zoomIn());
+        document.getElementById('zoomOutBtn').addEventListener('click', () => map.zoomOut());
+        document.getElementById('recenterBtn').addEventListener('click', () => {
+          followDriver = true;
+          if (driverMarker) {
+            map.setView(driverMarker.getLatLng(), 16);
+            showToast('Following driver location');
+          } else {
+            showToast('Waiting for driver location');
+          }
+        });
+      }
+
+      async function loadTripSnapshot() {
+        try {
+          const resp = await fetch('/api/public-track/' + encodeURIComponent(token));
+          if (!resp.ok) {
+            handleAccessFailure('Tracking link expired, revoked, or invalid.');
+            return;
+          }
+
+          const data = await resp.json();
+          if (data.success === false || data.isValid === false || data.isRevoked === true) {
+            handleAccessFailure(data.error || 'Tracking link is unavailable.');
+            return;
+          }
+
+          updateUI(data);
+          connectWebSocket();
+        } catch (e) {
+          updateConnectionState('warn', 'RETRYING');
+          document.getElementById('mapStatus').textContent = 'Connecting...';
+          setTimeout(loadTripSnapshot, 5000);
+        }
+      }
+
+      function connectWebSocket() {
+        if (isTerminal || !token || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
+
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = protocol + '//' + window.location.host + '/ws/track/' + encodeURIComponent(token);
+
+        try {
+          ws = new WebSocket(wsUrl);
+
+          ws.onopen = () => {
+            updateConnectionState('connected', 'CONNECTED');
+            document.getElementById('mapStatus').textContent = 'Live updates connected';
+          };
+
+          ws.onmessage = (event) => {
+            try {
+              let msg = JSON.parse(event.data);
+              if (typeof msg === 'string') msg = JSON.parse(msg);
+
+              const type = (msg.type || msg.event || '').toUpperCase();
+
+              if (type === 'TRIP_TERMINATED' || type === 'TRIP_COMPLETED') {
+                const payload = msg.payload || msg.data || {};
+                updateUI({ ...payload, isTerminal: true, status: payload.status || 'COMPLETED' });
+                return;
+              }
+
+              if (['INITIAL_LOCATION', 'TRIP_LOCATION_UPDATED', 'LOCATION_UPDATE'].includes(type)) {
+                let payload = msg.payload || msg.data || msg;
+                if (typeof payload === 'string') payload = JSON.parse(payload);
+                updateUI(payload);
+              }
+            } catch (e) { /* Ignore */ }
+          };
+
+          ws.onclose = (event) => {
+            ws = null;
+            if (isTerminal) return;
+
+            updateConnectionState('warn', 'RECONNECTING');
+            reconnectTimer = setTimeout(connectWebSocket, 5000);
+          };
+
+          ws.onerror = () => {
+            updateConnectionState('warn', 'RECONNECTING');
+          };
+        } catch (e) {
+          reconnectTimer = setTimeout(connectWebSocket, 5000);
+        }
+      }
+
+      function updateUI(data) {
+        if (!data) return;
+        currentTripData = { ...currentTripData, ...data };
+        const d = currentTripData;
+
+        // Safe DOM updates
+        setText('headline', 'Live trip tracking');
+        setText('subtitle', d.customerName ? `Customer: ${d.customerName}` : 'Live trip details received');
+        setText('customerName', d.customerName || 'Shared Link');
+        setText('driverName', d.driverName || 'Assigned Driver');
+        setText('driverMeta', d.driverName ? 'Assigned driver' : 'Driver information pending');
+
+        const avatarEl = document.getElementById('driverAvatar');
+        avatarEl.textContent = d.driverName ? d.driverName.trim().charAt(0).toUpperCase() : '?';
+
+        setText('vehicleName', d.vehicleName || d.vehicle_name || 'Fameko Vehicle');
+
+        const plateEl = document.getElementById('vehiclePlate');
+        if (d.plateNumber || d.vehicle_number) {
+          plateEl.textContent = d.plateNumber || d.vehicle_number;
+          plateEl.hidden = false;
+        } else {
+          plateEl.hidden = true;
+        }
+
+        setText('pickupLocation', d.pickupLocation || d.pickup_location || 'Pickup address unavailable');
+        setText('dropoffLocation', d.dropoffLocation || d.dropoff_location || 'Destination address unavailable');
+        setText('serviceType', d.tripType || d.service_type || 'RIDE_HAILING');
+        setText('eta', d.etaMins ? `${d.etaMins} minutes` : (d.eta ? d.eta : 'Calculating...'));
+
+        const statusStr = (d.status || d.verificationStatus || 'ACTIVE').toUpperCase();
+        setText('tripStatus', statusStr.replace(/_/g, ' '));
+        updateProgress(statusStr);
+
+        // Update Map & Markers
+        updateMapMarkers(d);
+
+        if (d.isTerminal === true || ['COMPLETED', 'CANCELLED', 'DELIVERED', 'REJECTED'].includes(statusStr)) {
+          handleTerminalState(statusStr);
+        }
+      }
+
+      function updateMapMarkers(d) {
+        if (!map) return;
+
+        const pLat = parseFloat(d.pickupLat || d.pickup_lat);
+        const pLng = parseFloat(d.pickupLng || d.pickup_lng);
+        if (!isNaN(pLat) && !isNaN(pLng) && pLat !== 0 && pLng !== 0) {
+          const pPos = [pLat, pLng];
+          if (!pickupMarker) {
+            pickupMarker = L.marker(pPos, { title: 'Pickup' }).addTo(map).bindPopup('Pickup Location');
+          } else {
+            pickupMarker.setLatLng(pPos);
           }
         }
-      } catch (e) { console.error('Error fetching trip details', e); }
-    }
 
-    function updateDriverLocation(lat, lng) {
-      if (driverMarker) {
-        driverMarker.setLatLng([lat, lng]);
-      } else {
-        driverMarker = L.marker([lat, lng]).addTo(map).bindPopup('Driver Location');
-      }
-      map.setView([lat, lng], 15);
-    }
-
-    function connectTrackerWebSocket() {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws/track/${token}`);
-
-      ws.onopen = () => {
-        document.getElementById('status-text').innerText = 'LIVE UPDATING';
-      };
-      ws.onmessage = (e) => {
-        try {
-          const msg = JSON.parse(e.data);
-          if (msg.lat && msg.lng) {
-            updateDriverLocation(msg.lat, msg.lng);
+        const dLat = parseFloat(d.dropoffLat || d.dropoff_lat);
+        const dLng = parseFloat(d.dropoffLng || d.dropoff_lng);
+        if (!isNaN(dLat) && !isNaN(dLng) && dLat !== 0 && dLng !== 0) {
+          const dPos = [dLat, dLng];
+          if (!destinationMarker) {
+            destinationMarker = L.marker(dPos, { title: 'Destination' }).addTo(map).bindPopup('Destination Location');
+          } else {
+            destinationMarker.setLatLng(dPos);
           }
-        } catch (err) {}
-      };
-      ws.onclose = () => {
-        document.getElementById('status-text').innerText = 'RECONNECTING';
-        setTimeout(connectTrackerWebSocket, 5000);
-      };
-    }
+        }
+
+        const lat = parseFloat(d.latitude || d.lat || d.current_lat);
+        const lng = parseFloat(d.longitude || d.lng || d.current_lng);
+
+        if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+          const driverPos = [lat, lng];
+          if (!driverMarker) {
+            const carIcon = L.divIcon({
+              className: 'custom-driver-pin',
+              html: '<div style="background:#39bdf8;color:#08243a;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:16px;box-shadow:0 4px 12px rgba(0,0,0,0.3);border:2px solid white;"><i class="fas fa-car"></i></div>',
+              iconSize: [32, 32],
+              iconAnchor: [16, 16]
+            });
+            driverMarker = L.marker(driverPos, { icon: carIcon }).addTo(map).bindPopup('Driver Location');
+          } else {
+            driverMarker.setLatLng(driverPos);
+          }
+
+          setText('gpsStatus', 'Live');
+          setText('lastUpdated', 'Just now');
+          document.getElementById('lastUpdated').classList.remove('empty-value');
+          document.getElementById('mapStatus').textContent = 'Driver location received';
+
+          if (!hasCentered) {
+            const points = [];
+            if (driverMarker) points.push(driverMarker.getLatLng());
+            if (pickupMarker) points.push(pickupMarker.getLatLng());
+            if (destinationMarker) points.push(destinationMarker.getLatLng());
+            if (points.length > 1) {
+              map.fitBounds(L.latLngBounds(points), { padding: [50, 50] });
+            } else {
+              map.setView(driverPos, 16);
+            }
+            hasCentered = true;
+          } else if (followDriver) {
+            map.panTo(driverPos);
+          }
+        }
+      }
+
+      function updateProgress(status) {
+        const s = (status || '').toUpperCase();
+        const steps = ['requested', 'assigned', 'active', 'completed'];
+        steps.forEach(st => {
+          const el = document.getElementById('step-' + st);
+          if (el) el.classList.remove('done', 'current');
+        });
+
+        const bar = document.getElementById('progressBar');
+        bar.classList.remove('cancelled');
+
+        if (['CANCELLED', 'REJECTED'].includes(s)) {
+          bar.classList.add('cancelled');
+          document.getElementById('step-requested').classList.add('done', 'current');
+        } else if (['COMPLETED', 'DELIVERED'].includes(s)) {
+          steps.forEach(st => document.getElementById('step-' + st).classList.add('done'));
+          document.getElementById('step-completed').classList.add('current');
+        } else if (['ON_TRIP', 'STARTED', 'IN_TRANSIT', 'EN_ROUTE'].includes(s)) {
+          document.getElementById('step-requested').classList.add('done');
+          document.getElementById('step-assigned').classList.add('done');
+          document.getElementById('step-active').classList.add('done', 'current');
+        } else if (['ACCEPTED', 'ASSIGNED', 'ARRIVED'].includes(s)) {
+          document.getElementById('step-requested').classList.add('done');
+          document.getElementById('step-assigned').classList.add('done', 'current');
+        } else {
+          document.getElementById('step-requested').classList.add('done', 'current');
+        }
+      }
+
+      function handleAccessFailure(reason) {
+        isTerminal = true;
+        cleanup();
+        updateConnectionState('off', 'UNAVAILABLE');
+        setText('headline', 'Tracking Link Unavailable');
+        setText('subtitle', reason || 'This link is invalid, expired, or has been revoked.');
+        setText('tripStatus', 'UNAVAILABLE');
+        setText('gpsStatus', 'Unavailable');
+        document.getElementById('mapStatus').textContent = 'Tracking unavailable';
+      }
+
+      function handleTerminalState(status) {
+        if (isTerminal) return;
+        isTerminal = true;
+        cleanup();
+        updateConnectionState('warn', 'TRIP COMPLETED');
+        document.getElementById('mapStatus').textContent = 'Trip completed';
+      }
+
+      function updateConnectionState(stateClass, text) {
+        const badge = document.getElementById('connectionBadge');
+        badge.className = 'connection ' + stateClass;
+        document.getElementById('connectionText').textContent = text;
+      }
+
+      function setText(id, text) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text || '';
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 3000);
+      }
+
+      async function copyLink() {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(window.location.href);
+            showToast('Tracking link copied to clipboard!');
+          } else {
+            const input = document.getElementById('trackingLinkInput');
+            input.select();
+            document.execCommand('copy');
+            showToast('Tracking link copied!');
+          }
+        } catch (e) {
+          showToast('Copy link failed');
+        }
+      }
+
+      function cleanup() {
+        if (ws) {
+          ws.onclose = null;
+          ws.close();
+          ws = null;
+        }
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+      }
+    })();
   </script>
 </body>
 </html>

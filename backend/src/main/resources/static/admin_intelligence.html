@@ -3,44 +3,246 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - Intelligence & Simulation</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Fameko Admin - Intelligence &amp; Simulation</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link href="/static/css/admin.css" rel="stylesheet">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .tabs { display: flex; gap: 20px; border-bottom: 2px solid var(--border-color); margin-bottom: 24px; }
+        .tab { padding: 12px 20px; cursor: pointer; font-weight: 600; color: var(--muted-text); border-bottom: 2px solid transparent; margin-bottom: -2px; }
+        .tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .card { background: var(--card-bg); border-radius: 12px; border: var(--card-border); padding: 20px; margin-bottom: 20px; transition: background 0.3s, border 0.3s; position: relative; }
+
+        #map { height: 600px; border-radius: 12px; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: var(--muted-text); }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; box-sizing: border-box; background-color: var(--input-bg, #ffffff); color: var(--input-text, #2D333A); }
+
+        .btn-run { background: var(--primary-color); color: white; padding: 12px; border: none; border-radius: 8px; cursor: pointer; width: 100%; font-weight: 700; margin-top: 10px; }
+
+        .result-item { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border-color); }
+        .result-label { color: var(--muted-text); font-size: 0.9rem; }
+        .result-value { font-weight: 700; color: var(--dark-text); }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        .tag { padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
+        .tag-danger { background: rgba(220, 53, 69, 0.1); color: #C53030; }
+
+        .stat-card { text-align: center; }
+        .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--primary-color); display: block; }
+        .stat-label { font-size: 0.75rem; color: var(--muted-text); text-transform: uppercase; letter-spacing: 0.5px; }
+
+        canvas { max-height: 250px; }
+
+        @media (max-width: 850px) {
+            .grid-2, .grid-3 { grid-template-columns: 1fr; }
+        }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h4 fw-bold m-0"><i class="fas fa-chart-pie text-primary me-2"></i>Intelligence & Analytics</h1>
-                <p class="text-muted small m-0">Demand forecasting & simulation engine</p>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <div class="main-content" id="main-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+            <h1 style="margin:0; font-size: 1.5rem; color: var(--header-text);">Intelligence &amp; Simulation</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div style="font-size: 0.85rem; color: var(--muted-text);">
+                    System Status: <span class="tag" style="background: #C6F6D5; color: #22543D;">Analyzing Data</span>
+                </div>
+
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color:var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="card p-4">
-            <h5 class="fw-bold mb-3"><i class="fas fa-brain text-info me-2"></i>Analytics Summary</h5>
-            <div id="report-container" class="row text-center">
-                <div class="col-md-4">
-                    <div class="text-muted small">Total System Trips</div>
-                    <div class="h3 fw-bold text-primary" id="total-trips">0</div>
+        <div class="tabs">
+            <div class="tab active" data-tab="movement" onclick="switchTab('movement')">Movement History</div>
+            <div class="tab" data-tab="simulation" onclick="switchTab('simulation')">Market Simulation</div>
+            <div class="tab" data-tab="analytics" onclick="switchTab('analytics')">ML Analytics</div>
+        </div>
+
+        <!-- Tab: Movement History -->
+        <div id="movement" class="tab-content active">
+            <div class="grid-3" style="margin-bottom: 20px;">
+                <div class="card stat-card">
+                    <span class="stat-label">Movement Nodes</span>
+                    <span class="stat-value" id="totalLogs">0</span>
                 </div>
-                <div class="col-md-4">
-                    <div class="text-muted small">Active Drivers Monitored</div>
-                    <div class="h3 fw-bold text-success" id="active-drivers">0</div>
+                <div class="card stat-card">
+                    <span class="stat-label">Active Drivers</span>
+                    <span class="stat-value" id="activeDrivers">0</span>
                 </div>
-                <div class="col-md-4">
-                    <div class="text-muted small">Efficiency Index</div>
-                    <div class="h3 fw-bold text-warning" id="efficiency-score">100%</div>
+                <div class="card stat-card">
+                    <span class="stat-label">Active Customers</span>
+                    <span class="stat-value" id="activeCustomers">0</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div id="map"></div>
+                <div style="margin-top: 15px; display: flex; gap: 20px; align-items: center;">
+                    <button class="btn-run" style="width: auto; padding: 8px 20px;" onclick="loadMovementHistory()">
+                        <i class="fas fa-sync"></i> Refresh Data
+                    </button>
+                    <span id="movement-stats" style="font-size: 0.85rem; color: #718096;">Aggregating latest movement trends across the platform</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Simulation -->
+        <div id="simulation" class="tab-content">
+            <div class="grid-2">
+                <div class="card">
+                    <h3 style="margin-top:0">Simulation Parameters</h3>
+                    <form id="simulationForm">
+                        <div class="form-group">
+                            <label>Simulated Drivers (Supply)</label>
+                            <input type="number" name="driverCount" value="25" min="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Simulated Customers (Demand)</label>
+                            <input type="number" name="customerCount" value="100" min="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Weather Condition</label>
+                            <select name="weather">
+                                <option value="CLEAR">Clear Sky</option>
+                                <option value="RAIN">Heavy Rain</option>
+                                <option value="STORM">Storm / Flooding</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Time of Day</label>
+                            <select name="timeOfDay">
+                                <option value="MORNING">Morning Rush (7am - 9am)</option>
+                                <option value="AFTERNOON">Afternoon Steady (12pm - 3pm)</option>
+                                <option value="EVENING" selected>Evening Rush (5pm - 8pm)</option>
+                                <option value="NIGHT">Late Night (11pm+)</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn-run" onclick="runSimulation()">RUN SIMULATION</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h3 style="margin-top:0">Projected Results</h3>
+                    <div id="simulationResults" style="display:none">
+                        <div class="result-item">
+                            <span class="result-label">Estimated Revenue</span>
+                            <span class="result-value" id="resRevenue">GH₵0</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="result-label">Average ETA</span>
+                            <span class="result-value" id="resETA">0.0 min</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="result-label">Demand Coverage</span>
+                            <span class="result-value" id="resCoverage">0%</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="result-label">Auto-Surge Recommendation</span>
+                            <span class="result-value" id="resSurge">1.0x</span>
+                        </div>
+
+                        <div style="margin-top: 20px;">
+                            <h4 style="margin-bottom:10px; font-size: 0.85rem; color: var(--danger-color);">Potential Bottlenecks</h4>
+                            <div id="bottleneckList" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+                        </div>
+                    </div>
+                    <div id="simPlaceholder" style="text-align:center; padding: 40px; color: #A0AEC0;">
+                        <i class="fas fa-robot" style="font-size: 3rem; opacity: 0.2; margin-bottom: 10px;"></i>
+                        <p>Configure parameters and run to generate predictions.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Analytics -->
+        <div id="analytics" class="tab-content">
+            <div class="grid-2">
+                <div class="card">
+                    <h3 style="margin-top:0">Busy Hours (Historical)</h3>
+                    <canvas id="hoursChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0">Revenue Trend (Last 7 Days)</h3>
+                    <canvas id="revenueChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0">Entity Distribution</h3>
+                    <div style="display: flex; justify-content: center;">
+                        <div style="width: 250px;">
+                            <canvas id="distributionChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0">Actions &amp; Export</h3>
+                    <div class="result-item">
+                        <span class="result-label">Active Training Models</span>
+                        <span class="result-value">Demand_v1.0 (Alpha)</span>
+                    </div>
+
+                    <button class="btn-run" style="background: #2D333A; margin-top: 20px;" onclick="window.location='/admin/intelligence/export'">
+                        <i class="fas fa-file-csv"></i> DOWNLOAD DATA FOR ML TRAINING
+                    </button>
+
+                    <div style="margin-top: 20px; padding: 15px; background: #EBF8FF; border-radius: 8px;">
+                        <p style="margin:0; font-size: 0.8rem; color: #2B6CB0;">
+                            <i class="fas fa-info-circle"></i>
+                            Historical movement and payment data is used to automatically adjust the global `peak_multiplier`.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -48,28 +250,231 @@
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
+        let map = null;
+        let markers = [];
+        let currentMovementData = [];
+        let hoursChartInstance = null;
+        let revenueChartInstance = null;
+        let distributionChartInstance = null;
+
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('intelligence');
             const admin = await getAdminUser();
             if (admin) {
+                if (admin.canViewAnalytics === false) {
+                    window.location.href = '/admin/dashboard';
+                    return;
+                }
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadIntelligenceReport();
+
+            initMap();
+            loadAnalyticsReport();
+            loadMovementHistory();
         });
 
-        async function loadIntelligenceReport() {
+        function initMap() {
+            const mapContainer = document.getElementById('map');
+            if (!mapContainer) return;
+            map = L.map('map').setView([5.6037, -0.1870], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+
+            const contentEl = document.getElementById(tabId);
+            if (contentEl) contentEl.classList.add('active');
+
+            const activeTab = document.querySelector('.tab[data-tab="' + tabId + '"]');
+            if (activeTab) activeTab.classList.add('active');
+
+            if (tabId === 'movement' && map) {
+                setTimeout(() => {
+                    map.invalidateSize();
+                    renderMapData(currentMovementData);
+                }, 200);
+            }
+        }
+
+        async function loadAnalyticsReport() {
             try {
                 const report = await apiFetch('/api/admin/intelligence/report');
-                if (report) {
-                    document.getElementById('total-trips').innerText = report.totalTrips || 0;
-                    document.getElementById('active-drivers').innerText = report.activeDrivers || 0;
-                    document.getElementById('efficiency-score').innerText = (report.efficiencyIndex || 100) + '%';
-                }
+                if (!report) return;
+
+                document.getElementById('totalLogs').innerText = report.totalLogs || 0;
+                document.getElementById('activeDrivers').innerText = (report.distribution && report.distribution.DRIVER) ? report.distribution.DRIVER : 0;
+                document.getElementById('activeCustomers').innerText = (report.distribution && report.distribution.CUSTOMER) ? report.distribution.CUSTOMER : 0;
+
+                renderCharts(report);
             } catch (e) {
-                console.error('Error loading report', e);
+                if (typeof showToast === 'function') showToast('Error loading analytics report: ' + e.message, 'error');
+            }
+        }
+
+        function renderCharts(reportData) {
+            if (typeof Chart === 'undefined') return;
+
+            // Destroy old chart instances to avoid canvas reuse errors
+            if (hoursChartInstance) hoursChartInstance.destroy();
+            if (revenueChartInstance) revenueChartInstance.destroy();
+            if (distributionChartInstance) distributionChartInstance.destroy();
+
+            // 1. Busy Hours Chart
+            const ctxHours = document.getElementById('hoursChart');
+            if (ctxHours && reportData.busyHours) {
+                hoursChartInstance = new Chart(ctxHours.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: reportData.busyHours.map(h => h.hour + ':00'),
+                        datasets: [{
+                            label: 'Platform Activity',
+                            data: reportData.busyHours.map(h => h.count),
+                            backgroundColor: 'rgba(0, 78, 137, 0.1)',
+                            borderColor: '#004E89',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+                });
+            }
+
+            // 2. Revenue Trend Chart
+            const ctxRev = document.getElementById('revenueChart');
+            if (ctxRev && reportData.revenueTrend) {
+                revenueChartInstance = new Chart(ctxRev.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: reportData.revenueTrend.map(r => r.date),
+                        datasets: [{
+                            label: 'Daily Revenue (GH₵)',
+                            data: reportData.revenueTrend.map(r => r.total),
+                            backgroundColor: '#28A745',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+                });
+            }
+
+            // 3. Distribution Chart
+            const ctxDist = document.getElementById('distributionChart');
+            if (ctxDist && reportData.distribution) {
+                distributionChartInstance = new Chart(ctxDist.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Drivers', 'Customers'],
+                        datasets: [{
+                            data: [reportData.distribution['DRIVER'] || 0, reportData.distribution['CUSTOMER'] || 0],
+                            backgroundColor: ['#004E89', '#DC3545'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+                });
+            }
+        }
+
+        async function loadMovementHistory() {
+            const btn = document.querySelector('.btn-run[onclick="loadMovementHistory()"]');
+            const originalText = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Refreshing...';
+                btn.disabled = true;
+            }
+
+            try {
+                currentMovementData = await apiFetch('/admin/intelligence/movement');
+                renderMapData(currentMovementData || []);
+            } catch (e) {
+                console.error("Failed to load movement history:", e);
+            }
+
+            if (btn) {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        function renderMapData(data) {
+            if (!map) return;
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+
+            (data || []).forEach(log => {
+                const color = log.entity_type === 'DRIVER' ? '#004E89' : '#DC3545';
+                const circle = L.circleMarker([log.lat, log.lng], {
+                    radius: 3,
+                    fillColor: color,
+                    color: "white",
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map);
+                markers.push(circle);
+            });
+
+            if (data && data.length > 0 && markers.length > 0) {
+                const group = new L.featureGroup(markers);
+                map.fitBounds(group.getBounds());
+            }
+        }
+
+        async function runSimulation() {
+            const form = document.getElementById('simulationForm');
+            if (!form) return;
+
+            const formData = new FormData(form);
+            const params = new URLSearchParams(formData);
+
+            const btn = form.querySelector('.btn-run');
+            const originalText = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> CALCULATING...';
+                btn.disabled = true;
+            }
+
+            try {
+                const response = await fetch('/admin/intelligence/simulate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params.toString()
+                });
+                const data = await response.json();
+
+                document.getElementById('simPlaceholder').style.display = 'none';
+                document.getElementById('simulationResults').style.display = 'block';
+
+                document.getElementById('resRevenue').innerText = 'GH₵' + Math.round(data.estimatedRevenue || 0);
+                document.getElementById('resETA').innerText = (data.averageETA || 0).toFixed(1) + ' min';
+                document.getElementById('resCoverage').innerText = (data.demandCoverage || 0).toFixed(0) + '%';
+                document.getElementById('resSurge').innerText = (data.recommendedSurge || 1).toFixed(1) + 'x';
+
+                const list = document.getElementById('bottleneckList');
+                list.innerHTML = '';
+                (data.bottleneckAreas || []).forEach(function(area) {
+                    const tag = document.createElement('span');
+                    tag.className = 'tag tag-danger';
+                    tag.innerText = area;
+                    list.appendChild(tag);
+                });
+            } catch (e) {
+                console.error("Simulation error", e);
+                if (typeof showToast === 'function') showToast('Simulation failed', 'error');
+            }
+
+            if (btn) {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
             }
         }
     </script>

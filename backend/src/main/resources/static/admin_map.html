@@ -4,13 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fameko Admin - Live Tracking Map</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link href="/static/css/admin.css" rel="stylesheet">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
-        body { height: 100vh; overflow: hidden; }
+        body {
+            height: 100vh;
+            overflow: hidden;
+        }
+
         .main-content {
             flex: 1;
             display: flex;
@@ -19,6 +22,7 @@
             padding: 0;
             position: relative;
         }
+
         .header {
             display: flex;
             justify-content: space-between;
@@ -28,7 +32,51 @@
             border-bottom: 1px solid var(--border-color);
             z-index: 10;
         }
-        #live-map { flex: 1; width: 100%; z-index: 1; }
+
+        .header h1 {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 28px;
+            height: 28px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.75rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        /* Map Styles */
+        #live-map {
+            flex: 1;
+            width: 100%;
+            z-index: 1;
+        }
+
+        .leaflet-div-icon {
+            background: transparent !important;
+            border: none !important;
+        }
+
         #sos-alert-container {
             display: none;
             position: absolute;
@@ -44,6 +92,7 @@
             overflow: hidden;
             border: 1px solid var(--border-color);
         }
+
         .sos-header {
             display: flex;
             justify-content: space-between;
@@ -51,53 +100,192 @@
             padding: 12px 16px;
             background: #DC3545;
             color: white;
-            font-weight: 700;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
         }
-        .sos-item { padding: 12px 16px; border-bottom: 1px solid var(--border-color); }
-        .btn-sos-action {
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            border: none;
-            background: #0077D3;
+
+        .sos-title {
+            font-size: 0.9rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sos-list {
+            display: flex;
+            flex-direction: column;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .sos-item {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.2s;
+            position: relative;
+        }
+
+        .sos-item:last-child { border-bottom: none; }
+        .sos-item:hover { background: var(--light-bg); }
+
+        .sos-info b { font-size: 1.1rem; display: block; margin-bottom: 4px; color: #DC3545; }
+        .sos-info .sos-meta { font-size: 0.8rem; color: var(--muted-text); display: block; margin-bottom: 8px; font-weight: 500; }
+        .sos-info .sos-type {
+            display: inline-block;
+            background: #DC3545;
             color: white;
-            margin-right: 6px;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            margin-bottom: 10px;
         }
-        .btn-sos-resolve { background: #28A745; }
+
+        .sos-vehicle-info {
+            background: var(--light-bg);
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            margin-bottom: 12px;
+            border: 1px dashed var(--border-color);
+        }
+
+        .sos-vehicle-info div { margin-bottom: 4px; display: flex; justify-content: space-between; }
+        .sos-vehicle-info span { font-weight: 600; color: var(--dark-text); }
+        .sos-vehicle-info label { color: var(--muted-text); }
+
+        .sos-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-sos-action {
+            flex: 1;
+            background: var(--light-bg);
+            color: var(--dark-text);
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            border-radius: 8px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .btn-sos-action:hover {
+            background: white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        .btn-sos-resolve { background: #28A745; color: white; border: none; }
+        .btn-sos-resolve:hover { background: #218838; }
+
+        .map-stats-overlay {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            background: var(--card-bg);
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            z-index: 1000;
+            display: flex;
+            gap: 24px;
+        }
+
+        .map-stat { display: flex; flex-direction: column; }
+        .map-stat .label { font-size: 0.65rem; color: #718096; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+        .map-stat .value { font-size: 1.1rem; font-weight: 800; color: var(--primary-color); }
+
+        .weather-widget {
+            position: absolute;
+            top: 80px;
+            left: 24px;
+            background: var(--card-bg);
+            padding: 10px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .weather-icon { font-size: 1.5rem; color: #FFC107; }
+        .weather-info { display: flex; flex-direction: column; }
+        .weather-temp { font-weight: 800; font-size: 1rem; color: var(--dark-text); }
+        .weather-desc { font-size: 0.7rem; color: var(--muted-text); text-transform: capitalize; }
     </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
+    <div class="main-content" id="main-content">
         <div class="header">
-            <div class="d-flex align-items-center gap-3">
-                <h1 class="h5 m-0 fw-bold">Live Tracking Map</h1>
-                <span class="badge badge-info"><span id="online-drivers-count">0</span> Active Drivers</span>
-            </div>
+            <h1>Live Fleet Tracking</h1>
 
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
+                    <i class="fas fa-chevron-down" style="font-size: 0.7rem; color: #adb5bd"></i>
                 </div>
             </div>
         </div>
 
-        <div id="live-map"></div>
-
         <div id="sos-alert-container">
             <div class="sos-header">
-                <span><i class="fas fa-triangle-exclamation me-2"></i> EMERGENCY ALERTS (<span id="active-sos-count">0</span>)</span>
+                <div class="sos-title">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    SOS ACTIVE
+                </div>
             </div>
-            <div id="sos-list" style="max-height: 300px; overflow-y: auto;"></div>
+            <div id="sos-list" class="sos-list"></div>
+        </div>
+
+        <div id="live-map"></div>
+
+        <div class="weather-widget" id="weather-widget" style="display:none">
+            <div id="weather-icon-container" class="weather-icon">
+                <i class="fas fa-cloud-sun"></i>
+            </div>
+            <div class="weather-info">
+                <span class="weather-temp" id="weather-temp">--°C</span>
+                <span class="weather-desc" id="weather-desc">Loading weather...</span>
+            </div>
+        </div>
+
+        <div class="map-stats-overlay">
+            <div class="map-stat">
+                <span class="label">Online Drivers</span>
+                <span class="value" id="online-drivers-count">0</span>
+            </div>
+            <div class="map-stat">
+                <span class="label">Active SOS</span>
+                <span class="value" id="active-sos-count" style="color: var(--danger-color)">0</span>
+            </div>
         </div>
     </div>
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('map');
@@ -108,19 +296,214 @@
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
 
-            const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
-            const map = L.map('live-map', { center: [5.6037, -0.1870], zoom: 12, layers: [osm] });
+            // Map Layers Configuration
+            const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            });
+
+            const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles © Esri'
+            });
+
+            const darkSimple = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            });
+
+            const precipitation = L.tileLayer('https://tilecache.rainviewer.com/v2/radar/{time}/256/{z}/{x}/{y}/2/1_1.png', {
+                maxZoom: 19,
+                attribution: 'Radar data &copy; RainViewer',
+                opacity: 0.7
+            });
+
+            const apiKey = "b03dab643348ea7b4c96676da9190314";
+            const clouds = L.tileLayer('https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=' + apiKey, {
+                maxZoom: 19,
+                attribution: 'Map data &copy; OpenWeatherMap'
+            });
+
+            // Initialize Map
+            const mapContainer = document.getElementById('live-map');
+            if (!mapContainer) return;
+
+            const map = L.map('live-map', {
+                center: [5.6037, -0.1870],
+                zoom: 12,
+                layers: [osm]
+            });
+
+            const baseMaps = {
+                "Standard View": osm,
+                "Satellite View": satellite,
+                "Dark Monitoring": darkSimple
+            };
+
+            const overlayMaps = {
+                "Cloud Cover": clouds,
+                "Live Rain Radar": precipitation
+            };
+
+            if (savedTheme === 'dark') {
+                map.removeLayer(osm);
+                map.addLayer(darkSimple);
+            }
+
+            L.control.layers(baseMaps, overlayMaps, { position: 'topleft' }).addTo(map);
 
             const markers = {};
+            let liveDriverData = {};
             let activeSosDriverIds = new Set();
+            let lastSosCount = 0;
+
+            function updateRainRadar() {
+                fetch('https://api.rainviewer.com/public/weather-maps.json')
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data && data.radar && data.radar.past && data.radar.past.length > 0) {
+                            const latestTime = data.radar.past[data.radar.past.length - 1].time;
+                            precipitation.setUrl('https://tilecache.rainviewer.com/v2/radar/' + latestTime + '/256/{z}/{x}/{y}/2/1_1.png');
+
+                            setTimeout(() => {
+                                const container = precipitation.getContainer();
+                                if (container) {
+                                    container.style.filter = 'contrast(1.4) brightness(1.1) saturate(1.5)';
+                                }
+                            }, 1000);
+                        }
+                    })
+                    .catch(err => console.error('RainViewer error:', err));
+            }
+
+            updateRainRadar();
+            setInterval(updateRainRadar, 10 * 60 * 1000);
+
+            function updateWeather() {
+                const center = map.getCenter();
+                fetch('/api/weather?lat=' + center.lat + '&lon=' + center.lng)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data && data.main) {
+                            const widget = document.getElementById('weather-widget');
+                            if (widget) widget.style.display = 'flex';
+
+                            const tempEl = document.getElementById('weather-temp');
+                            if (tempEl) tempEl.innerText = Math.round(data.main.temp) + '°C';
+
+                            const descEl = document.getElementById('weather-desc');
+                            if (descEl) descEl.innerText = data.weather[0].description;
+
+                            const iconCode = data.weather[0].icon;
+                            const iconContainer = document.getElementById('weather-icon-container');
+                            if (iconContainer) {
+                                let iconHtml = '<i class="fas fa-cloud-sun"></i>';
+                                if (iconCode.includes('01')) iconHtml = '<i class="fas fa-sun"></i>';
+                                else if (iconCode.includes('02')) iconHtml = '<i class="fas fa-cloud-sun"></i>';
+                                else if (iconCode.includes('03') || iconCode.includes('04')) iconHtml = '<i class="fas fa-cloud"></i>';
+                                else if (iconCode.includes('09') || iconCode.includes('10')) iconHtml = '<i class="fas fa-cloud-showers-heavy"></i>';
+                                else if (iconCode.includes('11')) iconHtml = '<i class="fas fa-bolt"></i>';
+                                else if (iconCode.includes('13')) iconHtml = '<i class="fas fa-snowflake"></i>';
+                                else if (iconCode.includes('50')) iconHtml = '<i class="fas fa-smog"></i>';
+                                iconContainer.innerHTML = iconHtml;
+                            }
+                        }
+                    })
+                    .catch(err => console.log('Weather fetch error:', err));
+            }
+
+            map.on('moveend', updateWeather);
+            updateWeather();
+
+            window.resolveSOS = async function(id) {
+                if (confirm("Are you sure you want to mark this SOS as resolved?")) {
+                    try {
+                        await apiFetch('/api/admin/resolve-sos/' + id, { method: 'POST' });
+                        updateSOSAlerts();
+                    } catch (e) {
+                        if (typeof showToast === 'function') showToast('Failed to resolve SOS', 'error');
+                    }
+                }
+            };
+
+            async function updateSOSAlerts() {
+                try {
+                    const alerts = await apiFetch('/api/admin/active-sos');
+                    const container = document.getElementById('sos-alert-container');
+                    const list = document.getElementById('sos-list');
+                    const countEl = document.getElementById('active-sos-count');
+                    if (countEl) countEl.innerText = (alerts || []).length;
+
+                    activeSosDriverIds = new Set((alerts || []).map(a => a.driverId.toString()));
+
+                    if (alerts && alerts.length > 0) {
+                        if (container) container.style.display = 'block';
+
+                        if (alerts.length > lastSosCount) {
+                            const latest = alerts[alerts.length - 1];
+                            const driverId = latest.driverId.toString();
+
+                            if (liveDriverData[driverId]) {
+                                map.setView([liveDriverData[driverId].lat, liveDriverData[driverId].lng], 16);
+                            } else if (latest.lat !== 0 || latest.lng !== 0) {
+                                map.setView([latest.lat, latest.lng], 16);
+                            }
+                        }
+
+                        let listHtml = '';
+                        for (let i = 0; i < alerts.length; i++) {
+                            const a = alerts[i];
+                            listHtml += '<div class="sos-item" id="sos-item-' + a.id + '">' +
+                                '<div class="sos-info">' +
+                                '<span class="sos-type">' + (a.type || 'General') + '</span>' +
+                                '<b>' + (a.driverName || 'Driver') + '</b>' +
+                                '<span class="sos-meta"><i class="fas fa-phone"></i> ' + (a.driverPhone || '') + ' • ' + new Date(a.time).toLocaleTimeString() + '</span>' +
+                                '</div>' +
+                                '<div class="sos-vehicle-info">' +
+                                '<div><label>Vehicle:</label> <span>' + (a.vehicleModel || 'Unknown') + '</span></div>' +
+                                '<div><label>Plate:</label> <span>' + (a.plateNumber || 'Unknown') + '</span></div>' +
+                                '</div>' +
+                                '<div class="sos-actions">' +
+                                '<button class="btn-sos-action" onclick="focusSOS(\'' + a.driverId + '\', ' + a.lat + ', ' + a.lng + ')">' +
+                                '<i class="fas fa-location-crosshairs"></i> Locate' +
+                                '</button>' +
+                                '<button class="btn-sos-action btn-sos-resolve" onclick="resolveSOS(' + a.id + ')">' +
+                                '<i class="fas fa-check"></i> Resolve' +
+                                '</button>' +
+                                '</div>' +
+                                '</div>';
+                        }
+                        if (list) list.innerHTML = listHtml;
+                    } else {
+                        if (container) container.style.display = 'none';
+                    }
+                    lastSosCount = (alerts || []).length;
+                } catch (e) {
+                    console.error('Error updating SOS alerts', e);
+                }
+            }
+
+            window.focusSOS = function(driverId, lat, lng) {
+                map.setView([lat, lng], 17);
+                if (markers[driverId]) markers[driverId].openPopup();
+            };
 
             function getTopDownCarSvg(bearing, isEmergency) {
                 const mainColor = isEmergency ? '#DC3545' : '#0077D3';
+                const roofColor = isEmergency ? '#991B1B' : '#00569E';
                 const rot = bearing || 0;
-                return `<div style="transform: rotate(${rot}deg); width: 32px; height: 48px;">
-                    <svg width="32" height="48" viewBox="0 0 32 48" fill="none">
+
+                return `<div style="transform: rotate(${rot}deg); transform-origin: center center; width: 32px; height: 48px; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.35)); transition: transform 0.3s ease;">
+                    <svg width="32" height="48" viewBox="0 0 32 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect x="4" y="2" width="24" height="42" rx="7" fill="${mainColor}"/>
-                        <rect x="7.5" y="20" width="17" height="12" rx="2" fill="#00569E"/>
+                        <path d="M7 14 C7 10, 25 10, 25 14 L23 20 C23 20, 9 20, 9 20 Z" fill="#0F172A"/>
+                        <rect x="7.5" y="20" width="17" height="12" rx="2" fill="${roofColor}"/>
+                        <path d="M9 33 L23 33 L24 37 L8 37 Z" fill="#0F172A"/>
+                        <rect x="1" y="14" width="3" height="5" rx="1.5" fill="${roofColor}"/>
+                        <rect x="28" y="14" width="3" height="5" rx="1.5" fill="${roofColor}"/>
+                        <rect x="6" y="2" width="4" height="2" rx="1" fill="#FEF08A"/>
+                        <rect x="22" y="2" width="4" height="2" rx="1" fill="#FEF08A"/>
+                        <rect x="6" y="42" width="4" height="2" rx="1" fill="#EF4444"/>
+                        <rect x="22" y="42" width="4" height="2" rx="1" fill="#EF4444"/>
                     </svg>
                 </div>`;
             }
@@ -128,10 +511,14 @@
             async function updateLiveLocations() {
                 try {
                     const drivers = await apiFetch('/api/admin/live-locations');
-                    document.getElementById('online-drivers-count').innerText = (drivers || []).length;
+                    const countEl = document.getElementById('online-drivers-count');
+                    if (countEl) countEl.innerText = (drivers || []).length;
 
                     (drivers || []).forEach(driver => {
-                        if (!driver.lat || !driver.lng) return;
+                        if (driver.lat === undefined || driver.lng === undefined || driver.lat === 0) return;
+
+                        liveDriverData[driver.id.toString()] = { lat: driver.lat, lng: driver.lng };
+
                         const isEmergency = activeSosDriverIds.has(driver.id.toString());
                         const iconHtml = getTopDownCarSvg(driver.bearing || 0, isEmergency);
                         const customIcon = L.divIcon({ html: iconHtml, className: '', iconSize: [32, 48], iconAnchor: [16, 24] });
@@ -142,46 +529,21 @@
                         } else {
                             markers[driver.id] = L.marker([driver.lat, driver.lng], {icon: customIcon})
                                 .addTo(map)
-                                .bindPopup(`<b>${driver.name}</b><br>${driver.vehicle || ''}`);
+                                .bindPopup('<b>' + (driver.name || 'Driver') + '</b><br>' + (driver.vehicle || '') + (isEmergency ? '<br><b style="color:red">EMERGENCY ACTIVE</b>' : ''));
                         }
                     });
-                } catch (e) { console.error('Map location fetch error', e); }
-            }
 
-            async function updateSOSAlerts() {
-                try {
-                    const alerts = await apiFetch('/api/admin/active-sos');
-                    const container = document.getElementById('sos-alert-container');
-                    const list = document.getElementById('sos-list');
-                    document.getElementById('active-sos-count').innerText = (alerts || []).length;
-
-                    activeSosDriverIds = new Set((alerts || []).map(a => a.driverId.toString()));
-
-                    if (alerts && alerts.length > 0) {
-                        container.style.display = 'block';
-                        list.innerHTML = alerts.map(a => `
-                            <div class="sos-item">
-                                <div class="fw-bold text-danger">${a.type || 'SOS'} - ${a.driverName}</div>
-                                <div class="small text-muted">${a.driverPhone}</div>
-                                <div class="mt-2">
-                                    <button class="btn-sos-action" onclick="focusSOS(${a.lat}, ${a.lng})">Locate</button>
-                                    <button class="btn-sos-action btn-sos-resolve" onclick="resolveSOS('${a.id}')">Resolve</button>
-                                </div>
-                            </div>
-                        `).join('');
-                    } else {
-                        container.style.display = 'none';
-                    }
-                } catch (e) { console.error('SOS alert fetch error', e); }
-            }
-
-            window.focusSOS = (lat, lng) => map.setView([lat, lng], 17);
-            window.resolveSOS = async (id) => {
-                if (confirm("Mark this SOS as resolved?")) {
-                    await apiFetch('/admin/resolve-sos/' + id, { method: 'POST' });
-                    updateSOSAlerts();
+                    const driverIds = (drivers || []).map(d => d.id);
+                    Object.keys(markers).forEach(id => {
+                        if (!driverIds.includes(parseInt(id))) {
+                            map.removeLayer(markers[id]);
+                            delete markers[id];
+                        }
+                    });
+                } catch (e) {
+                    console.error('Error updating live locations', e);
                 }
-            };
+            }
 
             updateLiveLocations();
             updateSOSAlerts();

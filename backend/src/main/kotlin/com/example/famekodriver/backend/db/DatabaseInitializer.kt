@@ -428,11 +428,76 @@ object DatabaseInitializer {
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS rejection_reason TEXT;",
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS order_id INTEGER;",
             "CREATE TABLE IF NOT EXISTS map_feature_audit_logs (id SERIAL PRIMARY KEY, feature_id INTEGER NOT NULL, admin_id INTEGER NOT NULL, admin_username TEXT, action TEXT NOT NULL, previous_status TEXT, new_status TEXT, previous_values TEXT, new_values TEXT, rejection_reason TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
-            "CREATE INDEX IF NOT EXISTS idx_map_feature_audit_feature ON map_feature_audit_logs(feature_id);"
+            "CREATE INDEX IF NOT EXISTS idx_map_feature_audit_feature ON map_feature_audit_logs(feature_id);",
+            "CREATE INDEX IF NOT EXISTS idx_deliveries_order_id ON deliveries(order_id);"
         )
         conn.createStatement().use { stmt ->
-            migrations.forEach { 
-                try { stmt.execute(it) } catch (e: Exception) { /* Ignore */ }
+            migrations.forEach { sql ->
+                try { 
+                    stmt.execute(sql) 
+                } catch (e: Exception) {
+                    if (sql.contains("idx_ghana_map_features_unique", ignoreCase = true)) {
+                        println("CRITICAL MIGRATION FAILURE: Failed to create required unique index idx_ghana_map_features_unique: ${e.message}")
+                        throw IllegalStateException("CRITICAL DATABASE MIGRATION ERROR: Required unique index idx_ghana_map_features_unique could not be created.", e)
+                    }
+                }
+            }
+        }
+
+        val isPostgres = try {
+            conn.metaData.driverName.contains("PostgreSQL", ignoreCase = true)
+        } catch (e: Exception) {
+            throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Failed to inspect database metadata", e)
+        }
+
+        if (isPostgres) {
+            val checkSql = """
+                SELECT n.nspname AS schemaname,
+                       c.relname AS tablename,
+                       ic.relname AS indexname,
+                       i.indisvalid,
+                       i.indisunique,
+                       i.indnkeyatts,
+                       pg_get_indexdef(i.indexrelid, 1, true) AS expr1,
+                       pg_get_indexdef(i.indexrelid, 2, true) AS expr2,
+                       pg_get_indexdef(i.indexrelid, 3, true) AS expr3
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indrelid
+                JOIN pg_class ic ON ic.oid = i.indexrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE (n.nspname = 'public' OR n.nspname = CURRENT_SCHEMA())
+                  AND c.relname = 'ghana_map_features'
+                  AND ic.relname = 'idx_ghana_map_features_unique'
+            """.trimIndent()
+
+            conn.createStatement().use { stmt ->
+                stmt.executeQuery(checkSql).use { rs ->
+                    if (rs.next()) {
+                        val schema = rs.getString("schemaname") ?: "public"
+                        val table = rs.getString("tablename") ?: "ghana_map_features"
+                        val isValid = rs.getBoolean("indisvalid")
+                        val isUnique = rs.getBoolean("indisunique")
+                        val numKeys = rs.getInt("indnkeyatts")
+                        val rawExpr1 = rs.getString("expr1") ?: ""
+                        val rawExpr2 = rs.getString("expr2") ?: ""
+                        val rawExpr3 = rs.getString("expr3") ?: ""
+
+                        fun cleanExpr(e: String) = e.lowercase().replace(" ", "").replace("\"", "").replace("(", "").replace(")", "")
+                        val cExpr1 = cleanExpr(rawExpr1)
+                        val cExpr2 = cleanExpr(rawExpr2)
+                        val cExpr3 = cleanExpr(rawExpr3)
+
+                        val isExpr1Valid = cExpr1 == "normalized_name"
+                        val isExpr2Valid = cExpr2 == "roundlatitude::numeric,4"
+                        val isExpr3Valid = cExpr3 == "roundlongitude::numeric,4"
+
+                        if (!isValid || !isUnique || numKeys != 3 || !isExpr1Valid || !isExpr2Valid || !isExpr3Valid || table != "ghana_map_features") {
+                            throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Index idx_ghana_map_features_unique on $schema.$table does not match expected unique ordered expressions: expr1='$rawExpr1', expr2='$rawExpr2', expr3='$rawExpr3', keys=$numKeys (valid=$isValid, unique=$isUnique)")
+                        }
+                    } else {
+                        throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Required unique index idx_ghana_map_features_unique is missing from PostgreSQL catalog after migration.")
+                    }
+                }
             }
         }
     }

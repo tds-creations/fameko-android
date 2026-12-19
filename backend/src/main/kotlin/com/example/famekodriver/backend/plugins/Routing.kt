@@ -13,6 +13,7 @@ import com.example.famekodriver.backend.services.H3Helper
 import com.example.famekodriver.backend.services.RedisManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
 import com.example.famekodriver.core.domain.model.*
 import com.example.famekodriver.backend.services.IntelligenceService
 import com.example.famekodriver.backend.services.SimulationParams
@@ -89,6 +90,33 @@ private suspend fun ApplicationCall.respondStaticHtml(htmlFileName: String) {
     }
 }
 
+fun generateCsrfToken(): String {
+    val bytes = ByteArray(32)
+    java.security.SecureRandom().nextBytes(bytes)
+    return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
+
+fun validateCsrfToken(call: ApplicationCall, principal: AdminPrincipal): Boolean {
+    val headerToken = call.request.headers["X-CSRF-Token"] ?: call.request.headers["X-CSRF-TOKEN"]
+    if (headerToken.isNullOrBlank()) return false
+    if (principal.csrfToken.isBlank()) return false
+    return java.security.MessageDigest.isEqual(
+        headerToken.toByteArray(Charsets.UTF_8),
+        principal.csrfToken.toByteArray(Charsets.UTF_8)
+    )
+}
+
+fun isSOSAlertAuthorizedForAdmin(alert: com.example.famekodriver.core.domain.model.SOSAlert, principal: AdminPrincipal): Boolean {
+    if (principal.role == "SUPERADMIN") return true
+    if (principal.role != "REGIONAL_ADMIN" || principal.region.isNullOrBlank()) return false
+
+    if (!alert.lat.isFinite() || !alert.lng.isFinite()) return false
+    val detectedRegion = com.example.famekodriver.backend.services.GhanaRegionDetector.detectRegion(alert.lat, alert.lng)
+        ?: return false
+
+    return detectedRegion.equals(principal.region.trim(), ignoreCase = true)
+}
+
 fun Application.configureRouting() {
     install(io.ktor.server.plugins.statuspages.StatusPages) {
         exception<Throwable> { call, cause ->
@@ -102,7 +130,14 @@ fun Application.configureRouting() {
 
         get("/") { call.respondRedirect("/admin/dashboard") }
 
-        get("/admin/login") { call.respondStaticHtml("login.html") }
+        get("/admin/login") {
+            val session = call.sessions.get<AdminSession>()
+            if (session != null) {
+                call.respondRedirect("/admin/dashboard")
+            } else {
+                call.respondStaticHtml("login.html")
+            }
+        }
 
         post("/admin/api-login") {
             try {
@@ -111,11 +146,13 @@ fun Application.configureRouting() {
                 val password = req.password ?: ""
                 val admin = DatabaseRepository.loginAdmin(email, password)
                 if (admin != null) {
+                    val token = generateCsrfToken()
                     val session = AdminSession(
                         admin["username"].toString(),
                         admin["role"].toString(),
                         null,
-                        true
+                        true,
+                        token
                     )
                     call.sessions.set(session)
                     call.respond(AuthResponse(true, "Success", admin["id"].toString(), admin["username"].toString(), user_role = admin["role"].toString()))
@@ -130,7 +167,8 @@ fun Application.configureRouting() {
         authenticate("auth-form") {
             post("/admin/login") {
                 val principal = call.principal<AdminPrincipal>()!!
-                call.sessions.set(AdminSession(principal.username, principal.role, principal.region, principal.canViewAnalytics))
+                val token = generateCsrfToken()
+                call.sessions.set(AdminSession(principal.username, principal.role, principal.region, principal.canViewAnalytics, token))
                 call.respondRedirect("/admin/dashboard")
             }
         }
@@ -154,103 +192,37 @@ fun Application.configureRouting() {
 
         // --- ADMIN PANEL ---
         authenticate("admin-auth") {
-            get("/api/admin/me") {
-                val principal = call.principal<AdminPrincipal>()
-                if (principal == null) {
-                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not authenticated"))
-                } else {
-                    call.respond(mapOf(
-                        "username" to principal.username,
-                        "role" to principal.role,
-                        "region" to principal.region,
-                        "canViewAnalytics" to principal.canViewAnalytics
-                    ))
-                }
-            }
-
-            get("/api/admin/dashboard-stats") {
-                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
-                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
-
-                val drivers = DatabaseRepository.getAllDrivers(region)
-                val fleetOwners = DatabaseRepository.getAllFleetOwners(region)
-                val stats = DatabaseRepository.getPlatformStats()
-                val rentals = DatabaseRepository.getAllRentals(region)
-                val liveDeliveries = DatabaseRepository.getActiveDeliveries()
-                val sosCount = RedisManager.getActiveSOSCount()
-
-                call.respond(mapOf<String, Any>(
-                    "drivers" to drivers.take(10),
-                    "totalDrivers" to drivers.size,
-                    "totalFleetOwners" to fleetOwners.size,
-                    "pendingCount" to drivers.count { it["status"] == "PENDING" || it["status"] == "PENDING_DOCS" },
-                    "pendingFleetOwners" to fleetOwners.count { it["status"] == "PENDING" },
-                    "onlineCount" to drivers.count { it["is_online"] == true },
-                    "totalRevenue" to (stats["totalRevenue"] ?: 0),
-                    "totalDebt" to (stats["totalDebt"] ?: 0),
-                    "totalDeliveries" to liveDeliveries.size,
-                    "pendingRentals" to rentals.count { it["status"] == "PENDING" },
-                    "activeSOSCount" to sosCount,
-                    "deliveries" to liveDeliveries.take(10),
-                    "admin" to mapOf(
-                        "username" to principal.username,
-                        "role" to principal.role,
-                        "region" to (principal.region ?: "All Regions")
-                    )
-                ))
-            }
-
-            post("/api/admin/drivers/{id}/approve") {
-                val idStr = call.parameters["id"]
-                val driverId = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid or missing ID"))
-                DatabaseRepository.updateDriverStatus(driverId, "APPROVED")
-                call.respond(mapOf("success" to true))
-            }
-
-            post("/api/admin/drivers/{id}/reject") {
-                val idStr = call.parameters["id"]
-                val driverId = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid or missing ID"))
-                DatabaseRepository.updateDriverStatus(driverId, "REJECTED")
-                call.respond(mapOf("success" to true))
-            }
-
-            get("/api/admin/region-alerts") {
-                val notifications = DatabaseRepository.getAdminNotifications(50)
-                val activeDrivers = DatabaseRepository.getActiveCrossRegionDrivers()
-                val activeCount = DatabaseRepository.getActiveCrossRegionDriverCount()
-                call.respond(mapOf(
-                    "notifications" to notifications,
-                    "activeDrivers" to activeDrivers,
-                    "activeCount" to activeCount
-                ))
-            }
-
             route("/admin") {
                 get("/dashboard") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_dashboard.html")
                 }
 
                 get("/region-alerts") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_region_alerts.html")
                 }
 
                 get("/location-verification") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_map_features.html")
                 }
 
                 get("/map-features") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_map_features.html")
                 }
 
                 get("/drivers") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_drivers.html")
                 }
 
-                get("/drivers/{id}") {
+                get("/driver/{id}") {
                     call.respondStaticHtml("admin_driver_details.html")
                 }
 
-                get("/driver/{id}") {
+                get("/drivers/{id}") {
                     call.respondStaticHtml("admin_driver_details.html")
                 }
 
@@ -298,11 +270,11 @@ fun Application.configureRouting() {
                     call.respondStaticHtml("admin_fleet_owners.html")
                 }
 
-                get("/fleet-owners/{id}") {
+                get("/fleet-owner/{id}") {
                     call.respondStaticHtml("admin_fleet_owner_details.html")
                 }
 
-                get("/fleet-owner/{id}") {
+                get("/fleet-owners/{id}") {
                     call.respondStaticHtml("admin_fleet_owner_details.html")
                 }
 
@@ -381,7 +353,151 @@ fun Application.configureRouting() {
                     call.respondRedirect("/admin/daily-payments")
                 }
 
-                get("/rentals") {
+                get("/pricing") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val config = DatabaseRepository.getPricingConfig()
+                val rentalRates = DatabaseRepository.getRentalRates()
+                val rideCategories = DatabaseRepository.getRideCategories()
+
+                call.respond(mapOf(
+                    "pricing" to config,
+                    "rentalRates" to rentalRates,
+                    "rideCategories" to rideCategories
+                ))
+            }
+
+            post("/pricing/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+
+                fun parseOptDouble(name: String): Double? {
+                    val str = p[name] ?: return null
+                    if (str.isBlank()) return null
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+
+                val everydayEnabled = p["everydayDiscountEnabled"] == "true" || p["everydayDiscountEnabled"] == "on"
+                val everydayPercentStr = p["everydayDiscountPercent"]
+                val everydayPercent = if (!everydayPercentStr.isNullOrBlank()) {
+                    everydayPercentStr.toIntOrNull() ?: throw IllegalArgumentException("Invalid everydayDiscountPercent: '$everydayPercentStr' is not a valid integer")
+                } else null
+
+                if (everydayPercent != null && (everydayPercent < 10 || everydayPercent > 15)) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Everyday Customer Discount must be between 10% and 15%."))
+                }
+
+                try {
+                    val updatedConfig = DatabaseRepository.updatePricingConfig(
+                        baseFare = parseOptDouble("baseFare"),
+                        perKmRate = parseOptDouble("perKmRate"),
+                        perMinuteRate = parseOptDouble("perMinuteRate"),
+                        minFare = parseOptDouble("minFare"),
+                        milestoneInterval = p["milestoneInterval"]?.toIntOrNull(),
+                        milestoneDiscount = p["milestoneDiscount"]?.toIntOrNull()?.coerceIn(1, 100),
+                        driverCommission = parseOptDouble("driverCommission"),
+                        peakMultiplier = parseOptDouble("peakMultiplier"),
+                        dailyServiceFee = parseOptDouble("dailyServiceFee"),
+                        rentalOwnerComm = parseOptDouble("rentalOwnerCommission"),
+                        rentalGuestFee = parseOptDouble("rentalCustomerFee"),
+                        everydayDiscountEnabled = everydayEnabled,
+                        everydayDiscountPercent = everydayPercent
+                    )
+                    broadcastPricingUpdate(updatedConfig, "GENERAL")
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
+            post("/pricing/category/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+                val serviceId = p["serviceId"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing serviceId"))
+
+                fun parseReqDouble(name: String): Double {
+                    val str = p[name] ?: throw IllegalArgumentException("Missing required parameter: $name")
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+                
+                try {
+                    val updatedConfig = DatabaseRepository.updateRideCategoryPricing(
+                        serviceId = serviceId,
+                        baseFare = parseReqDouble("baseFare"),
+                        perKmRate = parseReqDouble("perKmRate"),
+                        perMinuteRate = parseReqDouble("perMinuteRate"),
+                        minFare = parseReqDouble("minFare"),
+                        commission = parseReqDouble("driverCommission")
+                    )
+                    broadcastPricingUpdate(updatedConfig, serviceId)
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: NoSuchElementException) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to e.message))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
+            post("/pricing/update-rentals") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+
+                fun parseOptDouble(name: String): Double? {
+                    val str = p[name] ?: return null
+                    if (str.isBlank()) return null
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+
+                try {
+                    val ratesMap = mutableMapOf<String, Double>()
+                    p.entries().forEach { (key, values) ->
+                        if (key.startsWith("rate_")) {
+                            val type = key.removePrefix("rate_")
+                            val rawRateStr = values.firstOrNull()
+                            if (rawRateStr.isNullOrBlank()) {
+                                throw IllegalArgumentException("Missing rate for vehicle type: $type")
+                            }
+                            val rate = rawRateStr.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid rate for $type: '$rawRateStr' is not a valid number")
+                            if (rate.isNaN() || rate.isInfinite() || rate < 0.0) {
+                                throw IllegalArgumentException("Invalid daily rate for $type: cannot be negative, NaN, or infinite")
+                            }
+                            ratesMap[type] = rate
+                        }
+                    }
+
+                    val ownerComm = parseOptDouble("rentalOwnerCommission")
+                    val guestFee = parseOptDouble("rentalCustomerFee")
+
+                    val updatedConfig = DatabaseRepository.updateRentalRatesBulk(ownerComm, guestFee, ratesMap)
+                    broadcastPricingUpdate(updatedConfig, "RENTAL")
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: NoSuchElementException) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to e.message))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
+            get("/rentals") {
                     call.respondStaticHtml("admin_rentals.html")
                 }
 
@@ -400,7 +516,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/pricing") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     call.respondStaticHtml("admin_pricing.html")
                 }
@@ -476,7 +592,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/settings") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     call.respondStaticHtml("admin_settings.html")
                 }
@@ -564,6 +680,7 @@ fun Application.configureRouting() {
                 }
 
                 get("/fleet") {
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     call.respondStaticHtml("admin_fleet.html")
                 }
 
@@ -595,34 +712,40 @@ fun Application.configureRouting() {
                 }
 
                 get("/intelligence") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (!principal.canViewAnalytics) return@get call.respondRedirect("/admin/dashboard")
                     call.respondStaticHtml("admin_intelligence.html")
                 }
 
                 post("/intelligence/simulate") {
-                    if (IS_PRODUCTION) return@post call.respond(HttpStatusCode.Forbidden, "Simulations disabled in production")
+                    val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                    if (IS_PRODUCTION) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Simulations disabled in production"))
                     val p = call.receiveParameters()
+                    val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
                     val params = SimulationParams(
                         driverCount = p["driverCount"]?.toIntOrNull() ?: 10,
                         customerCount = p["customerCount"]?.toIntOrNull() ?: 50,
                         weather = p["weather"] ?: "CLEAR",
-                        timeOfDay = p["timeOfDay"] ?: "AFTERNOON"
+                        timeOfDay = p["timeOfDay"] ?: "AFTERNOON",
+                        region = region
                     )
                     val result = IntelligenceService.runSimulation(params)
                     call.respond(result)
                 }
 
                 get("/intelligence/movement") {
-                    val history = IntelligenceService.getMovementHistory()
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                    val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                    val history = IntelligenceService.getMovementHistory(1000, region)
                     call.respond(history)
                 }
 
                 get("/intelligence/export") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (!principal.canViewAnalytics) return@get call.respond(HttpStatusCode.Forbidden)
+                    val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
                     
-                    val logs = IntelligenceService.getMovementHistory(5000)
+                    val logs = IntelligenceService.getMovementHistory(5000, region)
                     val csv = StringBuilder("ID,EntityID,Type,Lat,Lng,Timestamp\n")
                     logs.forEach { log ->
                         csv.append("${log["id"]},${log["entity_id"]},${log["entity_type"]},${log["lat"]},${log["lng"]},${log["created_at"]}\n")
@@ -636,25 +759,24 @@ fun Application.configureRouting() {
                 }
 
                 get("/database") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     call.respondStaticHtml("admin_db_explorer.html")
                 }
 
                 get("/database/{tableName}") {
-                    val principal = call.principal<AdminPrincipal>()!!
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respondRedirect("/admin/login")
                     if (principal.role != "SUPERADMIN") return@get call.respondRedirect("/admin/dashboard")
                     call.respondStaticHtml("admin_db_explorer.html")
                 }
 
                 get("/api/database/{tableName}") {
-                    if (IS_PRODUCTION) return@get call.respond(HttpStatusCode.Forbidden, "API Access disabled in production")
-                    val principal = call.principal<AdminPrincipal>()!!
-                    if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden)
+                    val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                    if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Database Explorer requires SUPERADMIN role"))
                     
-                    val tableName = call.parameters["tableName"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val tableName = call.parameters["tableName"] ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing tableName"))
                     val tables = DatabaseRepository.getAllTables()
-                    if (tableName !in tables) return@get call.respond(HttpStatusCode.NotFound)
+                    if (tables.none { it.equals(tableName, ignoreCase = true) }) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Table not found"))
                     
                     val (columns, rows) = DatabaseRepository.getTableData(tableName)
                     call.respond(mapOf(
@@ -665,20 +787,40 @@ fun Application.configureRouting() {
 
                 webSocket("/ws-sos") {
                     val principal = call.principal<AdminPrincipal>()
-                    if (principal == null || principal.role != "SUPERADMIN") {
+                    if (principal == null) {
                         close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Unauthorized"))
                         return@webSocket
                     }
                     
-                    println("Admin SOS WS: Connected")
+                    println("Admin SOS WS: Connected for ${principal.username} (role=${principal.role}, region=${principal.region})")
                     try {
                         sosFlow.collect { alert ->
-                            send(Frame.Text(com.google.gson.Gson().toJson(alert)))
+                            if (isSOSAlertAuthorizedForAdmin(alert, principal)) {
+                                send(Frame.Text(com.google.gson.Gson().toJson(alert)))
+                            }
                         }
                     } catch (e: Exception) {
                         println("Admin SOS WS Error: ${e.message}")
                     } finally {
                         println("Admin SOS WS: Disconnected")
+                    }
+                }
+
+                webSocket("/admin/ws-sos") {
+                    val principal = call.principal<AdminPrincipal>()
+                    if (principal == null) {
+                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Unauthorized"))
+                        return@webSocket
+                    }
+                    
+                    try {
+                        sosFlow.collect { alert ->
+                            if (isSOSAlertAuthorizedForAdmin(alert, principal)) {
+                                send(Frame.Text(com.google.gson.Gson().toJson(alert)))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        println("Admin SOS WS Error: ${e.message}")
                     }
                 }
 
@@ -690,9 +832,11 @@ fun Application.configureRouting() {
                 }
 
                 get("/support/conversations") {
+                    val principal = call.principal<AdminPrincipal>()
                     val status = call.request.queryParameters["status"]
                     val q = call.request.queryParameters["q"]
-                    val conversations = DatabaseRepository.getSupportConversations(status, q)
+                    val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
+                    val conversations = DatabaseRepository.getSupportConversations(status, q, region)
                     call.respond(conversations)
                 }
 
@@ -711,11 +855,195 @@ fun Application.configureRouting() {
         // --- API ROUTES ---
 
         route("/api/admin") {
+            get("/me") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                call.respond(mapOf(
+                    "username" to principal.username,
+                    "role" to principal.role,
+                    "region" to principal.region,
+                    "csrfToken" to principal.csrfToken
+                ))
+            }
+
+            get("/csrf") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                call.respond(mapOf("csrfToken" to principal.csrfToken))
+            }
+
+            get("/settings") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "System settings management requires SUPERADMIN role"))
+
+                val settings = DatabaseRepository.getSystemSettings()
+                call.respond(settings)
+            }
+
+            post("/settings/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "System settings management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val p = call.receiveParameters()
+                val maintenanceParam = p["maintenanceMode"]
+                val maintenanceOpt = if (maintenanceParam != null) {
+                    maintenanceParam == "true" || maintenanceParam == "on"
+                } else null
+
+                DatabaseRepository.updateSystemSettings(
+                    phone = p["supportPhone"],
+                    email = p["supportEmail"],
+                    whatsapp = p["supportWhatsApp"],
+                    verCustomer = p["versionCustomer"],
+                    verDriver = p["versionDriver"],
+                    maintenance = maintenanceOpt,
+                    psMode = p["paystackMode"],
+                    psTestSec = p["paystackTestSecret"],
+                    psLiveSec = p["paystackLiveSecret"],
+                    psTestPub = p["paystackTestPublic"],
+                    psLivePub = p["paystackLivePublic"]
+                )
+                call.respond(mapOf("success" to true))
+            }
+
+            post("/account/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+                
+                val adminId = DatabaseRepository.getAdminIdByUsername(principal.username) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Admin account not found"))
+                val p = call.receiveParameters()
+                val newUsername = p["username"] ?: principal.username
+                val newEmail = p["email"] ?: ""
+                val oldPassword = p["oldPassword"]
+                val newPassword = p["newPassword"]
+
+                val result = DatabaseRepository.updateAdminOwnCredentials(adminId, newUsername, newEmail, oldPassword, newPassword)
+                if (result.first) {
+                    val activeCsrfToken = if (principal.csrfToken.isNotBlank()) principal.csrfToken else generateCsrfToken()
+                    call.sessions.set(AdminSession(newUsername, principal.role, principal.region, principal.canViewAnalytics, activeCsrfToken))
+                    call.respond(mapOf("success" to true, "message" to "Credentials updated successfully", "csrfToken" to activeCsrfToken))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            get("/admins") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+
+                call.respond(DatabaseRepository.getAllAdmins())
+            }
+
+            post("/admins/create") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val p = call.receiveParameters()
+                val username = p["username"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing username"))
+                val email = p["email"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing email"))
+                val password = p["password"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing password"))
+                val role = p["role"] ?: "REGIONAL_ADMIN"
+                val region = p["region"]
+
+                val result = DatabaseRepository.createAdmin(username, email, password, role, region)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            post("/admins/update/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val p = call.receiveParameters()
+                val username = p["username"] ?: ""
+                val email = p["email"] ?: ""
+                val role = p["role"] ?: "REGIONAL_ADMIN"
+                val region = p["region"]
+                val isActive = p["is_active"] == "true" || p["isActive"] == "true"
+                val newPassword = p["password"]
+
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id && role != "SUPERADMIN") {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot demote your own active Super Administrator account"))
+                }
+                if (currentAdminId == id && !isActive) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot disable your own active Super Administrator account"))
+                }
+
+                val result = DatabaseRepository.updateAdminBySuperAdmin(id, username, email, role, region, isActive, newPassword)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            post("/admins/toggle-status/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot toggle status of your own active account"))
+                }
+
+                val success = DatabaseRepository.toggleAdminActiveStatus(id)
+                if (success) {
+                    call.respond(mapOf("success" to true))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Failed to update admin status"))
+                }
+            }
+
+            post("/admins/delete/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot delete your own active administrator account"))
+                }
+
+                val result = DatabaseRepository.deleteAdminAccount(id)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
             get("/drivers") {
-                val principal = call.principal<AdminPrincipal>()
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
                 val statusFilter = call.parameters["status"]
                 val regionFilter = call.parameters["region"]
-                val principalRegion = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
 
                 val allDrivers = DatabaseRepository.getAllDrivers(principalRegion)
                 val filtered = allDrivers.filter { driver ->
@@ -734,27 +1062,338 @@ fun Application.configureRouting() {
             }
 
             get("/drivers/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
                 val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
                 val driver = DatabaseRepository.getDriverDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Driver not found"))
+                
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val driverRegion = driver["region"]?.toString()
+                    if (driverRegion == null || !driverRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional driver access"))
+                    }
+                }
                 call.respond(driver)
             }
 
             post("/drivers/{id}/{action}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
                 val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val driver = DatabaseRepository.getDriverDetails(id) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Driver not found"))
+                
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val driverRegion = driver["region"]?.toString()
+                    if (driverRegion == null || !driverRegion.equals(principal.region, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional driver action"))
+                    }
+                }
+
                 val action = call.parameters["action"]?.lowercase() ?: ""
+                val p = try { call.receiveParameters() } catch (_: Exception) { Parameters.Empty }
+                val categoryParam = p["category"]
+
+                val allowedCategories = setOf("economy", "comfort", "executive", "okada", "delivery", "truck", "aboboyaa", "taxi")
+                val validatedCategory = if (!categoryParam.isNullOrBlank() && categoryParam.lowercase() in allowedCategories) categoryParam else null
+
                 when (action) {
-                    "approve" -> DatabaseRepository.approveDriver(id, "Economy")
+                    "approve" -> {
+                        val success = DatabaseRepository.approveDriver(id, validatedCategory)
+                        if (!success) {
+                            return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot approve driver with missing mandatory documents"))
+                        }
+                    }
                     "reject" -> DatabaseRepository.updateDriverStatus(id, "REJECTED")
                     "suspend" -> DatabaseRepository.updateDriverStatus(id, "SUSPENDED")
-                    "release" -> DatabaseRepository.updateDriverStatus(id, "APPROVED")
-                    "terminate" -> DatabaseRepository.terminateDriverAccount(id)
+                    "release" -> {
+                        val success = DatabaseRepository.approveDriver(id, validatedCategory)
+                        if (!success) {
+                            return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot release driver with missing mandatory documents"))
+                        }
+                    }
+                    "terminate" -> {
+                        if (principal.role != "SUPERADMIN") {
+                            return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Account termination requires SUPERADMIN privileges"))
+                        }
+                        DatabaseRepository.terminateDriverAccount(id)
+                    }
+                    else -> return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid action"))
+                }
+                call.respond(mapOf("success" to true))
+            }
+
+            get("/fleet-owners") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
+                val statusFilter = call.parameters["status"]
+                val regionFilter = call.parameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val allOwners = DatabaseRepository.getAllFleetOwners(principalRegion)
+                val filtered = allOwners.filter { owner ->
+                    val oStatus = owner["status"]?.toString() ?: ""
+                    val matchesStatus = when {
+                        statusFilter.isNullOrBlank() -> true
+                        statusFilter.equals("PENDING", ignoreCase = true) || statusFilter.equals("PENDING_DOCS", ignoreCase = true) -> {
+                            oStatus.startsWith("PENDING", ignoreCase = true)
+                        }
+                        else -> oStatus.equals(statusFilter, ignoreCase = true)
+                    }
+                    val matchesRegion = regionFilter.isNullOrBlank() || owner["region"]?.toString().equals(regionFilter, ignoreCase = true)
+                    matchesStatus && matchesRegion
+                }
+                call.respond(filtered)
+            }
+
+            get("/fleet-owners/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val owner = DatabaseRepository.getFleetOwnerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Fleet owner not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val ownerRegion = owner["region"]?.toString()
+                    if (ownerRegion == null || !ownerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional fleet owner access"))
+                    }
+                }
+                call.respond(owner)
+            }
+
+            get("/fleet-owners/{id}/document/{docType}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val docType = call.parameters["docType"]?.lowercase() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid docType"))
+
+                val owner = DatabaseRepository.getFleetOwnerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Fleet owner not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val ownerRegion = owner["region"]?.toString()
+                    if (ownerRegion == null || !ownerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional fleet owner document access"))
+                    }
+                }
+
+                val docField = when (docType) {
+                    "profile", "profile_picture" -> "profile_picture"
+                    "id_front", "ghana_card_front", "id_front_image" -> "id_front_image"
+                    "id_back", "ghana_card_back", "id_back_image" -> "id_back_image"
+                    "business_certificate", "business_cert", "cert" -> "business_certificate"
+                    else -> return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid document type"))
+                }
+
+                val rawPath = owner[docField]?.toString()
+                if (rawPath.isNullOrBlank() || rawPath.lowercase() == "null" || rawPath.lowercase() == "undefined" || rawPath.length < 5) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document not uploaded"))
+                }
+
+                val file = DatabaseRepository.resolvePrivateDocumentFile(rawPath)
+                if (file == null || !file.exists() || !file.isFile) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document file not found"))
+                }
+
+                val canonicalFile = file.canonicalFile
+                val allowedDir = DatabaseRepository.getPrivateStorageDir().canonicalFile
+                if (!canonicalFile.path.startsWith(allowedDir.path)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: invalid file path"))
+                }
+
+                call.response.header(HttpHeaders.CacheControl, "private, no-store, no-cache, must-revalidate")
+                call.respondFile(file)
+            }
+
+            get("/customers/{id}/document/{docType}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val docType = call.parameters["docType"]?.lowercase() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid docType"))
+
+                val customer = DatabaseRepository.getCustomerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Customer not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val customerRegion = customer["region"]?.toString()
+                    if (customerRegion == null || !customerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional customer document access"))
+                    }
+                }
+
+                val docField = when (docType) {
+                    "profile", "profile_pic", "profile_picture" -> "profile_pic"
+                    else -> return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid document type"))
+                }
+
+                val rawPath = customer[docField]?.toString()
+                if (rawPath.isNullOrBlank() || rawPath.lowercase() == "null" || rawPath.lowercase() == "undefined" || rawPath.length < 5) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document not uploaded"))
+                }
+
+                val file = DatabaseRepository.resolvePrivateDocumentFile(rawPath)
+                if (file == null || !file.exists() || !file.isFile) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document file not found"))
+                }
+
+                val canonicalFile = file.canonicalFile
+                val allowedDir = DatabaseRepository.getPrivateStorageDir().canonicalFile
+                if (!canonicalFile.path.startsWith(allowedDir.path)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: invalid file path"))
+                }
+
+                call.response.header(HttpHeaders.CacheControl, "private, no-store, no-cache, must-revalidate")
+                call.respondFile(file)
+            }
+
+            get("/drivers/{id}/document/{docType}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val docType = call.parameters["docType"]?.lowercase() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid docType"))
+
+                val driver = DatabaseRepository.getDriverDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Driver not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val driverRegion = driver["region"]?.toString()
+                    if (driverRegion == null || !driverRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional driver document access"))
+                    }
+                }
+
+                val docField = when (docType) {
+                    "profile", "profile_picture" -> "profile_picture"
+                    "license", "license_image", "drivers_license" -> "license_image"
+                    "id_front", "ghana_card", "id_front_image" -> "id_front_image"
+                    "insurance", "insurance_cert" -> "insurance_cert"
+                    "roadworthy", "roadworthy_cert" -> "roadworthy_cert"
+                    "vehicle", "vehicle_image" -> "vehicle_image"
+                    else -> return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid document type"))
+                }
+
+                val rawPath = driver[docField]?.toString()
+                if (rawPath.isNullOrBlank() || rawPath.lowercase() == "null" || rawPath.lowercase() == "undefined" || rawPath.length < 5) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document not uploaded"))
+                }
+
+                val file = DatabaseRepository.resolvePrivateDocumentFile(rawPath)
+                if (file == null || !file.exists() || !file.isFile) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document file not found"))
+                }
+
+                val canonicalFile = file.canonicalFile
+                val allowedDir = DatabaseRepository.getPrivateStorageDir().canonicalFile
+                if (!canonicalFile.path.startsWith(allowedDir.path)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: invalid file path"))
+                }
+
+                call.response.header(HttpHeaders.CacheControl, "private, no-store, no-cache, must-revalidate")
+                call.respondFile(file)
+            }
+
+            get("/customers/{id}/document/{docType}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val docType = call.parameters["docType"]?.lowercase() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid docType"))
+
+                val customer = DatabaseRepository.getCustomerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Customer not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val customerRegion = customer["region"]?.toString()
+                    if (customerRegion == null || !customerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional customer document access"))
+                    }
+                }
+
+                val docField = when (docType) {
+                    "profile", "profile_pic", "profile_picture" -> "profile_pic"
+                    else -> return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid document type"))
+                }
+
+                val rawPath = customer[docField]?.toString()
+                if (rawPath.isNullOrBlank() || rawPath.lowercase() == "null" || rawPath.lowercase() == "undefined" || rawPath.length < 5) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document not uploaded"))
+                }
+
+                val file = DatabaseRepository.resolvePrivateDocumentFile(rawPath)
+                if (file == null || !file.exists() || !file.isFile) {
+                    return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Document file not found"))
+                }
+
+                val canonicalFile = file.canonicalFile
+                val allowedDir = DatabaseRepository.getPrivateStorageDir().canonicalFile
+                if (!canonicalFile.path.startsWith(allowedDir.path)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: invalid file path"))
+                }
+
+                call.response.header(HttpHeaders.CacheControl, "private, no-store, no-cache, must-revalidate")
+                call.respondFile(file)
+            }
+
+            post("/fleet-owners/{id}/{action}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val owner = DatabaseRepository.getFleetOwnerDetails(id) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Fleet owner not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val ownerRegion = owner["region"]?.toString()
+                    if (ownerRegion == null || !ownerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional fleet owner action"))
+                    }
+                }
+
+                val action = call.parameters["action"]?.lowercase() ?: ""
+                when (action) {
+                    "approve" -> {
+                        val success = DatabaseRepository.approveFleetOwner(id)
+                        if (!success) {
+                            return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot approve fleet owner with missing mandatory documents"))
+                        }
+                    }
+                    "reject" -> DatabaseRepository.updateFleetOwnerStatus(id, "REJECTED")
+                    "suspend" -> DatabaseRepository.updateFleetOwnerStatus(id, "SUSPENDED")
+                    "release" -> {
+                        val success = DatabaseRepository.approveFleetOwner(id)
+                        if (!success) {
+                            return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot release fleet owner with missing mandatory documents"))
+                        }
+                    }
+                    "terminate" -> {
+                        if (principal.role != "SUPERADMIN") {
+                            return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Account termination requires SUPERADMIN privileges"))
+                        }
+                        DatabaseRepository.terminateFleetOwnerAccount(id)
+                    }
                     else -> return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid action"))
                 }
                 call.respond(mapOf("success" to true))
             }
 
             get("/intelligence/report") {
-                val report = IntelligenceService.getAnalyticsReport()
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                if (!principal.canViewAnalytics) return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Analytics access denied"))
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val report = IntelligenceService.getAnalyticsReport(region)
                 call.respond(report)
             }
 
@@ -763,7 +1402,10 @@ fun Application.configureRouting() {
             }
 
             get("/active-sos") {
-                call.respond(RedisManager.getAllSOS())
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Unauthorized"))
+                val alerts = RedisManager.getAllSOS()
+                val filtered = alerts.filter { isSOSAlertAuthorizedForAdmin(it, principal) }
+                call.respond(filtered)
             }
 
             get("/pending-drivers") {
@@ -774,84 +1416,287 @@ fun Application.configureRouting() {
                 call.respond(drivers)
             }
 
-            get("/admins") {
-                val principal = call.principal<AdminPrincipal>()
-                if (principal?.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Superadmin required"))
-                call.respond(DatabaseRepository.getAllAdmins())
-            }
-
-            post("/admins/create") {
-                val principal = call.principal<AdminPrincipal>()
-                if (principal?.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Superadmin required"))
-                val req = call.receive<Map<String, String>>()
-                val username = req["username"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing username"))
-                val password = req["password"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing password"))
-                val email = req["email"] ?: "$username@fameko.com"
-                val role = req["role"] ?: "REGIONAL_ADMIN"
-                val region = req["region"]
-                DatabaseRepository.createAdmin(username, email, password, role, region)
-                call.respond(mapOf("success" to true))
-            }
-
             get("/stats") {
                 val drivers = DatabaseRepository.getAllDrivers(null)
                 val stats = DatabaseRepository.getPlatformStats()
                 val liveDeliveries = DatabaseRepository.getActiveDeliveries()
+                val opStats = DatabaseRepository.getOperationalStats(null)
                 
                 call.respond(mapOf(
                     "totalDrivers" to drivers.size,
                     "pendingDrivers" to drivers.count { it["status"] == "PENDING" || it["status"] == "PENDING_DOCS" },
                     "onlineDrivers" to drivers.count { it["is_online"] == true },
                     "liveDeliveries" to liveDeliveries.size,
+                    "totalRides" to (opStats["totalRides"] ?: 0),
+                    "activeRides" to (opStats["activeRides"] ?: 0),
+                    "completedRides" to (opStats["completedRides"] ?: 0),
+                    "totalDeliveries" to (opStats["totalDeliveries"] ?: 0),
+                    "activeDeliveries" to (opStats["activeDeliveries"] ?: 0),
+                    "completedDeliveries" to (opStats["completedDeliveries"] ?: 0),
                     "totalRevenue" to stats["totalRevenue"],
                     "totalDebt" to stats["totalDebt"],
                     "activeSOS" to RedisManager.getActiveSOSCount()
                 ))
             }
 
-            get("/daily-payments") {
-                call.respond(DatabaseRepository.getPendingPayments())
+            get("/dashboard-stats") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val drivers = DatabaseRepository.getAllDrivers(region)
+                val fleetOwners = DatabaseRepository.getAllFleetOwners(region)
+                val platformStats = DatabaseRepository.getPlatformStats()
+                val opStats = DatabaseRepository.getOperationalStats(region)
+                val rentals = DatabaseRepository.getAllRentals(region)
+
+                val liveRides = DatabaseRepository.getActiveRides(region)
+                val liveDeliveries = DatabaseRepository.getActiveDeliveries(region)
+
+                call.respond(mapOf(
+                    "admin" to mapOf(
+                        "username" to principal.username,
+                        "role" to principal.role,
+                        "region" to principal.region
+                    ),
+                    "totalDrivers" to drivers.size,
+                    "pendingCount" to drivers.count { it["status"] == "PENDING" || it["status"] == "PENDING_DOCS" },
+                    "onlineCount" to drivers.count { it["is_online"] == true },
+                    "totalFleetOwners" to fleetOwners.size,
+                    "pendingFleetOwners" to fleetOwners.count { it["status"] == "PENDING" },
+                    "pendingRentals" to rentals.count { it["status"] == "PENDING" },
+                    "activeSOSCount" to RedisManager.getActiveSOSCount(),
+                    "totalRevenue" to platformStats["totalRevenue"],
+                    "totalDebt" to platformStats["totalDebt"],
+
+                    // Independent Ride & Delivery Operational Statistics
+                    "totalRides" to (opStats["totalRides"] ?: 0),
+                    "activeRides" to (opStats["activeRides"] ?: 0),
+                    "completedRides" to (opStats["completedRides"] ?: 0),
+                    "cancelledRides" to (opStats["cancelledRides"] ?: 0),
+
+                    "totalDeliveries" to (opStats["totalDeliveries"] ?: 0),
+                    "activeDeliveries" to (opStats["activeDeliveries"] ?: 0),
+                    "completedDeliveries" to (opStats["completedDeliveries"] ?: 0),
+                    "cancelledDeliveries" to (opStats["cancelledDeliveries"] ?: 0),
+
+                    "drivers" to drivers.take(10),
+                    "liveRides" to liveRides.take(20),
+                    "liveDeliveries" to liveDeliveries.take(20)
+                ))
             }
 
-            post("/daily-payments/approve/{id}") {
-                val idStr = call.parameters["id"]
-                val id = idStr?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
-                DatabaseRepository.approvePayment(id)
+            get("/active-rides") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val status = call.request.queryParameters["status"]
+
+                var rides = DatabaseRepository.getAllRides(region)
+                if (!status.isNullOrBlank() && !status.equals("ALL", ignoreCase = true)) {
+                    rides = rides.filter { item ->
+                        val st = (item["status"] as? String)?.uppercase() ?: ""
+                        val stage = item["operational_stage"] as? String
+                        matchesStatusFilter(st, status, stage)
+                    }
+                }
+                call.respond(rides)
+            }
+
+            get("/active-deliveries") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val status = call.request.queryParameters["status"]
+
+                var deliveries = DatabaseRepository.getAllDeliveries(region)
+                if (!status.isNullOrBlank() && !status.equals("ALL", ignoreCase = true)) {
+                    deliveries = deliveries.filter { item ->
+                        val st = (item["status"] as? String)?.uppercase() ?: ""
+                        val stage = item["operational_stage"] as? String
+                        matchesStatusFilter(st, status, stage)
+                    }
+                }
+                call.respond(deliveries)
+            }
+
+            get("/operational-stats") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val stats = DatabaseRepository.getOperationalStats(region)
+                call.respond(stats)
+            }
+
+            get("/daily-payments") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
+                val regionFilter = call.request.queryParameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val payments = DatabaseRepository.getPendingPayments(principalRegion)
+                val filtered = if (!regionFilter.isNullOrBlank()) {
+                    payments.filter { (it["region"] as? String)?.equals(regionFilter, ignoreCase = true) == true }
+                } else {
+                    payments
+                }
+                call.respond(filtered)
+            }
+
+            post("/payments/approve/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+
+                val allPending = DatabaseRepository.getPendingPayments(null)
+                val payment = allPending.find { (it["id"] as? Int) == id } ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Pending payment not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val pRegion = payment["region"]?.toString()
+                    if (pRegion == null || !pRegion.equals(principal.region, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional payment action"))
+                    }
+                }
+
+                val success = DatabaseRepository.approvePayment(id)
+                if (!success) {
+                    return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "Payment is no longer pending or already processed"))
+                }
                 call.respond(mapOf("success" to true))
             }
 
-            get("/fleet-owners") {
-                val principal = call.principal<AdminPrincipal>()
-                val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
-                call.respond(DatabaseRepository.getAllFleetOwners(region))
-            }
+            post("/payments/reject/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
 
-            get("/fleet-owners/{id}") {
-                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
-                val owner = DatabaseRepository.getFleetOwnerDetails(id)
-                if (owner != null) call.respond(owner) else call.respond(HttpStatusCode.NotFound, mapOf("error" to "Fleet owner not found"))
-            }
+                val allPending = DatabaseRepository.getPendingPayments(null)
+                val payment = allPending.find { (it["id"] as? Int) == id } ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Pending payment not found"))
 
-            get("/rentals") {
-                val principal = call.principal<AdminPrincipal>()
-                val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
-                call.respond(DatabaseRepository.getAllRentals(region))
-            }
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val pRegion = payment["region"]?.toString()
+                    if (pRegion == null || !pRegion.equals(principal.region, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional payment action"))
+                    }
+                }
 
-            get("/pricing") {
-                call.respond(DatabaseRepository.getRideCategories())
-            }
-
-            get("/map-features") {
-                call.respond(DatabaseRepository.getPendingDriverSuggestions(50))
+                val success = DatabaseRepository.rejectPayment(id)
+                if (!success) {
+                    return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "Payment is no longer pending or already processed"))
+                }
+                call.respond(mapOf("success" to true))
             }
 
             get("/customers") {
-                call.respond(DatabaseRepository.getAllCustomers())
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
+                val regionFilter = call.parameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val allCustomers = DatabaseRepository.getAllCustomers(principalRegion)
+                val filtered = if (!regionFilter.isNullOrBlank()) {
+                    allCustomers.filter { (it["region"] as? String)?.equals(regionFilter, ignoreCase = true) == true }
+                } else {
+                    allCustomers
+                }
+                call.respond(filtered)
+            }
+
+            get("/customers/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val customer = DatabaseRepository.getCustomerDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Customer not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val customerRegion = customer["region"]?.toString()
+                    if (customerRegion == null || !customerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional customer access"))
+                    }
+                }
+                call.respond(customer)
+            }
+
+            post("/customers/{id}/{action}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val customer = DatabaseRepository.getCustomerDetails(id) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Customer not found"))
+
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                    val customerRegion = customer["region"]?.toString()
+                    if (customerRegion == null || !customerRegion.equals(principal.region, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional customer action"))
+                    }
+                }
+
+                val action = call.parameters["action"]?.lowercase() ?: ""
+                when (action) {
+                    "suspend" -> DatabaseRepository.updateCustomerStatus(id, false)
+                    "release", "activate" -> DatabaseRepository.updateCustomerStatus(id, true)
+                    "terminate" -> {
+                        if (principal.role != "SUPERADMIN") {
+                            return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Account termination requires SUPERADMIN privileges"))
+                        }
+                        DatabaseRepository.terminateCustomerAccount(id)
+                    }
+                    else -> return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid action"))
+                }
+                call.respond(mapOf("success" to true))
             }
 
             get("/deliveries") {
-                call.respond(DatabaseRepository.getActiveDeliveries())
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN" && principal.region.isNullOrBlank()) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                }
+
+                val filterType = call.request.queryParameters["type"] ?: "RIDE_HAILING"
+                val regionFilter = call.request.queryParameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val allDeliveries = DatabaseRepository.getActiveDeliveries(principalRegion)
+                val filtered = allDeliveries.filter { item ->
+                    val isAuth = isDeliveryAuthorizedForAdmin(item, principal)
+                    val sType = item["service_type"]?.toString() ?: "RIDE_HAILING"
+                    val matchesType = if (filterType.equals("PACKAGE_DELIVERY", ignoreCase = true)) {
+                        sType.equals("PACKAGE_DELIVERY", ignoreCase = true) || sType.equals("PACKAGE", ignoreCase = true)
+                    } else {
+                        !sType.equals("PACKAGE_DELIVERY", ignoreCase = true) && !sType.equals("PACKAGE", ignoreCase = true)
+                    }
+                    val itemRegion = item["region"]?.toString() ?: ""
+                    val matchesRegion = regionFilter.isNullOrBlank() || itemRegion.equals(regionFilter, ignoreCase = true)
+                    isAuth && matchesType && matchesRegion
+                }
+
+                call.respond(filtered)
+            }
+
+            get("/deliveries/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+                val all = DatabaseRepository.getActiveDeliveries(null)
+                val delivery = all.find { (it["id"] as? Int) == id } ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Delivery not found"))
+
+                if (!isDeliveryAuthorizedForAdmin(delivery, principal)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional delivery access"))
+                }
+
+                call.respond(delivery)
             }
 
             get("/driver/{id}") {
@@ -861,15 +1706,35 @@ fun Application.configureRouting() {
             }
 
             get("/financials") {
-                call.respond(DatabaseRepository.getFinancialStats(null, null))
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
+                val month = call.request.queryParameters["month"]
+                val date = call.request.queryParameters["date"]
+                val regionFilter = call.request.queryParameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val targetRegion = principalRegion ?: regionFilter
+
+                val stats = DatabaseRepository.getFinancialStats(month, date, targetRegion)
+                call.respond(stats)
             }
 
             get("/db/tables") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Database Explorer requires SUPERADMIN role"))
                 call.respond(DatabaseRepository.getAllTables())
             }
 
             get("/db/table/{name}") {
-                val name = call.parameters["name"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Database Explorer requires SUPERADMIN role"))
+                val name = call.parameters["name"] ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing table name"))
+                val tables = DatabaseRepository.getAllTables()
+                if (tables.none { it.equals(name, ignoreCase = true) }) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Table not found"))
                 val data = DatabaseRepository.getTableDataAsMaps(name)
                 call.respond(data)
             }
@@ -902,6 +1767,183 @@ fun Application.configureRouting() {
         }
 
         route("/api/admin") {
+            get("/me") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                call.respond(mapOf(
+                    "username" to principal.username,
+                    "role" to principal.role,
+                    "region" to principal.region,
+                    "csrfToken" to principal.csrfToken
+                ))
+            }
+
+            get("/csrf") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                call.respond(mapOf("csrfToken" to principal.csrfToken))
+            }
+
+            get("/settings") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "System settings management requires SUPERADMIN role"))
+
+                val settings = DatabaseRepository.getSystemSettings()
+                call.respond(settings)
+            }
+
+            post("/settings/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "System settings management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val p = call.receiveParameters()
+                val maintenanceParam = p["maintenanceMode"]
+                val maintenanceOpt = if (maintenanceParam != null) {
+                    maintenanceParam == "true" || maintenanceParam == "on"
+                } else null
+
+                DatabaseRepository.updateSystemSettings(
+                    phone = p["supportPhone"],
+                    email = p["supportEmail"],
+                    whatsapp = p["supportWhatsApp"],
+                    verCustomer = p["versionCustomer"],
+                    verDriver = p["versionDriver"],
+                    maintenance = maintenanceOpt,
+                    psMode = p["paystackMode"],
+                    psTestSec = p["paystackTestSecret"],
+                    psLiveSec = p["paystackLiveSecret"],
+                    psTestPub = p["paystackTestPublic"],
+                    psLivePub = p["paystackLivePublic"]
+                )
+                call.respond(mapOf("success" to true))
+            }
+
+            post("/account/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+                
+                val adminId = DatabaseRepository.getAdminIdByUsername(principal.username) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Admin account not found"))
+                val p = call.receiveParameters()
+                val newUsername = p["username"] ?: principal.username
+                val newEmail = p["email"] ?: ""
+                val oldPassword = p["oldPassword"]
+                val newPassword = p["newPassword"]
+
+                val result = DatabaseRepository.updateAdminOwnCredentials(adminId, newUsername, newEmail, oldPassword, newPassword)
+                if (result.first) {
+                    val activeCsrfToken = if (principal.csrfToken.isNotBlank()) principal.csrfToken else generateCsrfToken()
+                    call.sessions.set(AdminSession(newUsername, principal.role, principal.region, principal.canViewAnalytics, activeCsrfToken))
+                    call.respond(mapOf("success" to true, "message" to "Credentials updated successfully", "csrfToken" to activeCsrfToken))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            get("/admins") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+
+                call.respond(DatabaseRepository.getAllAdmins())
+            }
+
+            post("/admins/create") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val p = call.receiveParameters()
+                val username = p["username"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing username"))
+                val email = p["email"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing email"))
+                val password = p["password"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing password"))
+                val role = p["role"] ?: "REGIONAL_ADMIN"
+                val region = p["region"]
+
+                val result = DatabaseRepository.createAdmin(username, email, password, role, region)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            post("/admins/update/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val p = call.receiveParameters()
+                val username = p["username"] ?: ""
+                val email = p["email"] ?: ""
+                val role = p["role"] ?: "REGIONAL_ADMIN"
+                val region = p["region"]
+                val isActive = p["is_active"] == "true" || p["isActive"] == "true"
+                val newPassword = p["password"]
+
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id && role != "SUPERADMIN") {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot demote your own active Super Administrator account"))
+                }
+                if (currentAdminId == id && !isActive) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot disable your own active Super Administrator account"))
+                }
+
+                val result = DatabaseRepository.updateAdminBySuperAdmin(id, username, email, role, region, isActive, newPassword)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            post("/admins/toggle-status/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot toggle status of your own active account"))
+                }
+
+                val success = DatabaseRepository.toggleAdminActiveStatus(id)
+                if (success) {
+                    call.respond(mapOf("success" to true))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Failed to update admin status"))
+                }
+            }
+
+            post("/admins/delete/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Admin management requires SUPERADMIN role"))
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid admin ID"))
+                val currentAdminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                if (currentAdminId == id) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Cannot delete your own active administrator account"))
+                }
+
+                val result = DatabaseRepository.deleteAdminAccount(id)
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
             get("/active-cross-region-drivers") {
                 val principal = call.principal<AdminPrincipal>()
                 if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
@@ -923,7 +1965,10 @@ fun Application.configureRouting() {
 
             get("/map-features") {
                 val principal = call.principal<AdminPrincipal>()
-                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                    ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                if (principal.role !in setOf("SUPERADMIN", "REGIONAL_ADMIN")) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Access denied: Unauthorized admin role"))
+                }
                 val region = call.request.queryParameters["region"] ?: if (principal.role == "REGIONAL_ADMIN") principal.region else null
                 val category = call.request.queryParameters["category"]
                 val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
@@ -932,45 +1977,151 @@ fun Application.configureRouting() {
                 call.respond(features)
             }
 
-            post("/map-features/update/{id}") {
-                val principal = call.principal<AdminPrincipal>()
-                if (principal == null) return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
-                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
-                val p = call.receiveParameters()
-                val status = p["status"] ?: "VERIFIED"
-                val success = DatabaseRepository.updateMapFeatureStatus(id, status)
-                call.respond(mapOf("success" to success))
-            }
-
             get("/map-features/pending") {
                 val principal = call.principal<AdminPrincipal>()
-                if (principal == null) return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                    ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                if (principal.role !in setOf("SUPERADMIN", "REGIONAL_ADMIN")) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Access denied: Unauthorized admin role"))
+                }
                 val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
-                val pending = DatabaseRepository.getPendingDriverSuggestions(limit)
+                val regionFilter = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+                val pending = DatabaseRepository.getPendingDriverSuggestions(regionFilter, limit)
                 call.respond(pending)
             }
 
             post("/map-features/review/{id}") {
                 val principal = call.principal<AdminPrincipal>()
-                if (principal == null) return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Unauthorized admin access"))
-                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "Unauthorized admin access"))
+
+                if (principal.role !in setOf("SUPERADMIN", "REGIONAL_ADMIN")) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Access denied: Unauthorized admin role"))
+                }
+
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("success" to false, "error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "error" to "Invalid feature ID"))
+
                 val p = call.receiveParameters()
-                val action = p["action"] ?: "APPROVE"
-                val isApproved = action.equals("APPROVE", ignoreCase = true)
+                val rawAction = p["action"]?.trim()?.uppercase()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "error" to "Explicit review action (APPROVE or REJECT) is required"))
+
+                if (rawAction !in setOf("APPROVE", "REJECT")) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "error" to "Invalid review action. Must be APPROVE or REJECT."))
+                }
+
+                val isApproved = (rawAction == "APPROVE")
                 val rejectionReason = p["rejection_reason"] ?: p["reason"]
                 val name = p["name"]
                 val category = p["category"]
 
-                val success = DatabaseRepository.reviewDriverSuggestion(
-                    adminId = 1,
+                val adminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("success" to false, "error" to "Authenticated administrator account not found in database"))
+
+                val requiredRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val result = DatabaseRepository.reviewDriverSuggestion(
+                    adminId = adminId,
                     adminUsername = principal.username,
                     featureId = id,
                     isApproved = isApproved,
+                    requiredRegion = requiredRegion,
                     rejectionReason = rejectionReason,
                     name = name,
                     category = category
                 )
-                call.respond(mapOf("success" to success))
+
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("success" to false, "error" to result.second))
+                }
+            }
+
+            post("/map-features/create") {
+                val principal = call.principal<AdminPrincipal>()
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                if (principal.role !in setOf("SUPERADMIN", "REGIONAL_ADMIN")) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: Unauthorized admin role"))
+                }
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val p = call.receiveParameters()
+                val name = p["name"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Location name is required"))
+                val category = p["category"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Category is required"))
+                val lat = p["latitude"]?.toDoubleOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Valid latitude is required"))
+                val lng = p["longitude"]?.toDoubleOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Valid longitude is required"))
+
+                if (!lat.isFinite() || lat < -90.0 || lat > 90.0) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Latitude must be a finite number between -90.0 and 90.0 degrees"))
+                if (!lng.isFinite() || lng < -180.0 || lng > 180.0) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Longitude must be a finite number between -180.0 and 180.0 degrees"))
+
+                val region = if (principal.role == "REGIONAL_ADMIN") principal.region else p["region"]
+                val description = p["description"]
+                val subcategory = p["subcategory"]
+
+                val result = DatabaseRepository.createMapFeature(
+                    name = name,
+                    category = category,
+                    subcategory = subcategory,
+                    latitude = lat,
+                    longitude = lng,
+                    region = region,
+                    description = description,
+                    source = "ADMIN"
+                )
+
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
+            }
+
+            post("/map-features/update/{id}") {
+                val principal = call.principal<AdminPrincipal>()
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("success" to false, "error" to "Unauthorized admin access"))
+                if (principal.role !in setOf("SUPERADMIN", "REGIONAL_ADMIN")) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Access denied: Unauthorized admin role"))
+                }
+                if (principal.role == "REGIONAL_ADMIN" && principal.region.isNullOrBlank()) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                }
+                if (!validateCsrfToken(call, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Invalid or missing CSRF token"))
+                }
+
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid feature ID"))
+                val p = call.receiveParameters()
+                val rawStatus = p["status"]?.trim()?.uppercase()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Explicit status parameter is required"))
+
+                val ALLOWED_MAP_STATUSES = setOf("VERIFIED", "ADMIN_APPROVED", "NEEDS_REVIEW", "REJECTED", "INACTIVE")
+                if (rawStatus !in ALLOWED_MAP_STATUSES) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid status. Must be one of: ${ALLOWED_MAP_STATUSES.joinToString()}"))
+                }
+
+                val adminId = DatabaseRepository.getAdminIdByUsername(principal.username)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Authenticated administrator account not found in database"))
+
+                val requiredRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val result = DatabaseRepository.updateMapFeatureStatus(
+                    featureId = id,
+                    status = rawStatus,
+                    adminId = adminId,
+                    adminUsername = principal.username,
+                    requiredRegion = requiredRegion
+                )
+
+                if (result.first) {
+                    call.respond(mapOf("success" to true, "message" to result.second))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.second))
+                }
             }
 
             post("/notifications/read/{id}") {
@@ -984,10 +2135,219 @@ fun Application.configureRouting() {
                 call.respond(mapOf("success" to success))
             }
 
+            get("/pricing") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val config = DatabaseRepository.getPricingConfig()
+                val rentalRates = DatabaseRepository.getRentalRates()
+                val rideCategories = DatabaseRepository.getRideCategories()
+
+                call.respond(mapOf(
+                    "pricing" to config,
+                    "rentalRates" to rentalRates,
+                    "rideCategories" to rideCategories
+                ))
+            }
+
+            post("/pricing/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+
+                fun parseOptDouble(name: String): Double? {
+                    val str = p[name] ?: return null
+                    if (str.isBlank()) return null
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+
+                val everydayEnabled = p["everydayDiscountEnabled"] == "true" || p["everydayDiscountEnabled"] == "on"
+                val everydayPercentStr = p["everydayDiscountPercent"]
+                val everydayPercent = if (!everydayPercentStr.isNullOrBlank()) {
+                    everydayPercentStr.toIntOrNull() ?: throw IllegalArgumentException("Invalid everydayDiscountPercent: '$everydayPercentStr' is not a valid integer")
+                } else null
+
+                if (everydayPercent != null && (everydayPercent < 10 || everydayPercent > 15)) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Everyday Customer Discount must be between 10% and 15%."))
+                }
+
+                try {
+                    val updatedConfig = DatabaseRepository.updatePricingConfig(
+                        baseFare = parseOptDouble("baseFare"),
+                        perKmRate = parseOptDouble("perKmRate"),
+                        perMinuteRate = parseOptDouble("perMinuteRate"),
+                        minFare = parseOptDouble("minFare"),
+                        milestoneInterval = p["milestoneInterval"]?.toIntOrNull(),
+                        milestoneDiscount = p["milestoneDiscount"]?.toIntOrNull()?.coerceIn(1, 100),
+                        driverCommission = parseOptDouble("driverCommission"),
+                        peakMultiplier = parseOptDouble("peakMultiplier"),
+                        dailyServiceFee = parseOptDouble("dailyServiceFee"),
+                        rentalOwnerComm = parseOptDouble("rentalOwnerCommission"),
+                        rentalGuestFee = parseOptDouble("rentalCustomerFee"),
+                        everydayDiscountEnabled = everydayEnabled,
+                        everydayDiscountPercent = everydayPercent
+                    )
+                    broadcastPricingUpdate(updatedConfig, "GENERAL")
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
+            post("/pricing/category/update") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+                val serviceId = p["serviceId"] ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing serviceId"))
+
+                fun parseReqDouble(name: String): Double {
+                    val str = p[name] ?: throw IllegalArgumentException("Missing required parameter: $name")
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+                
+                try {
+                    val updatedConfig = DatabaseRepository.updateRideCategoryPricing(
+                        serviceId = serviceId,
+                        baseFare = parseReqDouble("baseFare"),
+                        perKmRate = parseReqDouble("perKmRate"),
+                        perMinuteRate = parseReqDouble("perMinuteRate"),
+                        minFare = parseReqDouble("minFare"),
+                        commission = parseReqDouble("driverCommission")
+                    )
+                    broadcastPricingUpdate(updatedConfig, serviceId)
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: NoSuchElementException) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to e.message))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
+            post("/pricing/update-rentals") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role != "SUPERADMIN") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pricing management requires SUPERADMIN role"))
+
+                val p = call.receiveParameters()
+
+                fun parseOptDouble(name: String): Double? {
+                    val str = p[name] ?: return null
+                    if (str.isBlank()) return null
+                    val d = str.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid $name: '$str' is not a valid number")
+                    if (d.isNaN() || d.isInfinite() || d < 0.0) {
+                        throw IllegalArgumentException("Invalid $name: value cannot be negative, NaN, or infinite")
+                    }
+                    return d
+                }
+
+                try {
+                    val ratesMap = mutableMapOf<String, Double>()
+                    p.entries().forEach { (key, values) ->
+                        if (key.startsWith("rate_")) {
+                            val type = key.removePrefix("rate_")
+                            val rawRateStr = values.firstOrNull()
+                            if (rawRateStr.isNullOrBlank()) {
+                                throw IllegalArgumentException("Missing rate for vehicle type: $type")
+                            }
+                            val rate = rawRateStr.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid rate for $type: '$rawRateStr' is not a valid number")
+                            if (rate.isNaN() || rate.isInfinite() || rate < 0.0) {
+                                throw IllegalArgumentException("Invalid daily rate for $type: cannot be negative, NaN, or infinite")
+                            }
+                            ratesMap[type] = rate
+                        }
+                    }
+
+                    val ownerComm = parseOptDouble("rentalOwnerCommission")
+                    val guestFee = parseOptDouble("rentalCustomerFee")
+
+                    val updatedConfig = DatabaseRepository.updateRentalRatesBulk(ownerComm, guestFee, ratesMap)
+                    broadcastPricingUpdate(updatedConfig, "RENTAL")
+                    call.respond(mapOf("success" to true, "pricing" to updatedConfig))
+                } catch (e: NoSuchElementException) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to e.message))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message))
+                }
+            }
+
             get("/rentals") {
-                val principal = call.principal<AdminPrincipal>()
-                val region = if (principal?.role == "REGIONAL_ADMIN") principal.region else null
-                call.respond(DatabaseRepository.getAllRentals(region))
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                if (principal.role == "REGIONAL_ADMIN") {
+                    if (principal.region.isNullOrBlank()) {
+                        return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Regional admin has no assigned region"))
+                    }
+                }
+
+                val statusFilter = call.request.queryParameters["status"]
+                val regionFilter = call.request.queryParameters["region"]
+                val principalRegion = if (principal.role == "REGIONAL_ADMIN") principal.region else null
+
+                val allRentals = DatabaseRepository.getAllRentals(principalRegion)
+                val filtered = allRentals.filter { r ->
+                    val rStatus = r["status"]?.toString() ?: ""
+                    val matchesStatus = statusFilter.isNullOrBlank() || rStatus.equals(statusFilter, ignoreCase = true)
+                    val rRegion = r["region"]?.toString() ?: ""
+                    val matchesRegion = regionFilter.isNullOrBlank() || rRegion.equals(regionFilter, ignoreCase = true)
+                    matchesStatus && matchesRegion
+                }
+                call.respond(filtered)
+            }
+
+            get("/rentals/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@get call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+
+                val rental = DatabaseRepository.getRentalDetails(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Rental booking not found"))
+
+                if (!isRentalAuthorizedForAdmin(rental, principal)) {
+                    return@get call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional rental access"))
+                }
+                call.respond(rental)
+            }
+
+            post("/rentals/approve/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+
+                val rental = DatabaseRepository.getRentalDetails(id) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Rental booking not found"))
+
+                if (!isRentalAuthorizedForAdmin(rental, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional rental action"))
+                }
+
+                val success = DatabaseRepository.updateRentalStatus(id, "ACTIVE", expectedStatus = "PENDING")
+                if (!success) {
+                    return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "Rental booking is no longer pending or already processed"))
+                }
+                notifyRentalStatusUpdate(id, "ACTIVE")
+                call.respond(mapOf("success" to true))
+            }
+
+            post("/rentals/reject/{id}") {
+                val principal = call.principal<AdminPrincipal>() ?: return@post call.respond(HttpStatusCode.Unauthorized)
+                val id = call.parameters["id"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid ID"))
+
+                val rental = DatabaseRepository.getRentalDetails(id) ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Rental booking not found"))
+
+                if (!isRentalAuthorizedForAdmin(rental, principal)) {
+                    return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Unauthorized regional rental action"))
+                }
+
+                val success = DatabaseRepository.updateRentalStatus(id, "REJECTED", expectedStatus = "PENDING")
+                if (!success) {
+                    return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "Rental booking is no longer pending or already processed"))
+                }
+                notifyRentalStatusUpdate(id, "REJECTED")
+                call.respond(mapOf("success" to true))
             }
 
             post("/payments/approve/{id}") {
@@ -1515,6 +2875,7 @@ fun Application.configureRouting() {
                     val orderData = DatabaseRepository.createOrder(req, pin)
                     if (orderData != null) {
                         val (orderId, deliveryId) = orderData
+                        broadcastOrderUpdateToAdmins(orderId)
                         val isScheduled = !req.scheduledTime.isNullOrBlank()
                         val initialStatus = if (isScheduled) "SCHEDULED" else "PENDING"
 
@@ -1637,6 +2998,7 @@ fun Application.configureRouting() {
                 
                 DatabaseRepository.cancelOrder(orderId)
                 RedisManager.setChatRetention(orderId)
+                broadcastOrderUpdateToAdmins(orderId)
                 
                 val cancelPayload = mapOf("orderId" to orderId, "status" to "CANCELLED")
 
@@ -2182,6 +3544,7 @@ fun Application.configureRouting() {
                 if (response.success) {
                     val orderId = response.user_id?.toInt()
                     if (orderId != null) {
+                        broadcastOrderUpdateToAdmins(orderId)
                         val customerId = DatabaseRepository.getCustomerIdForOrder(orderId)
                         if (customerId != null) {
                             sendToUser("CUSTOMER_$customerId", "ORDER_ACCEPTED", mapOf("orderId" to orderId, "deliveryId" to deliveryId))
@@ -2232,6 +3595,7 @@ fun Application.configureRouting() {
                 val result = DatabaseRepository.updateDeliveryStatus(deliveryId, status)
                 if (result != null) {
                     val (orderId, _) = result
+                    broadcastOrderUpdateToAdmins(orderId)
                     if (status == "DELIVERED" || status == "CANCELLED") {
                         RedisManager.setChatRetention(orderId)
                     }
@@ -2466,13 +3830,6 @@ fun Application.configureRouting() {
 
         get("/track/{driverId}/{deliveryId}") {
             call.respondStaticHtml("track.html")
-        }
-
-        get("/api/track/{token}") {
-            val token = call.parameters["token"] ?: ""
-            val tokenHash = DatabaseRepository.hashToken(token)
-            val trackingData = DatabaseRepository.getPublicTrackingDataByToken(tokenHash)
-            call.respond(trackingData)
         }
 
         get("/public-track/{token}") {
@@ -2757,9 +4114,38 @@ fun Application.configureRouting() {
 
         route("/chat") {
             post("/send") {
-                val msg = call.receive<Message>()
+                val rawMsg = call.receive<Message>()
+
+                // Authoritative sender identity resolution from session/JWT
+                val adminSession = call.sessions.get<AdminSession>()
+                val authHeader = call.request.headers["Authorization"]
+                val jwtToken = authHeader?.removePrefix("Bearer ")
+
+                val authenticatedMsg = if (adminSession != null) {
+                    val adminId = DatabaseRepository.getAdminIdByUsername(adminSession.username) ?: 1
+                    rawMsg.copy(senderType = "admin", senderId = adminId)
+                } else if (!jwtToken.isNullOrBlank()) {
+                    val verifiedPayload = JwtUtils.verifyToken(jwtToken)
+                    if (verifiedPayload != null) {
+                        val sub = verifiedPayload.sub
+                        if (sub.startsWith("DRIVER_")) {
+                            val dId = sub.removePrefix("DRIVER_").toIntOrNull() ?: rawMsg.senderId
+                            rawMsg.copy(senderType = "driver", senderId = dId)
+                        } else if (sub.startsWith("CUSTOMER_")) {
+                            val cId = sub.removePrefix("CUSTOMER_").toIntOrNull() ?: rawMsg.senderId
+                            rawMsg.copy(senderType = "customer", senderId = cId)
+                        } else {
+                            rawMsg
+                        }
+                    } else {
+                        rawMsg
+                    }
+                } else {
+                    rawMsg
+                }
+
                 // Store in PostgreSQL database and Redis
-                val savedMsg = DatabaseRepository.saveChatMessage(msg)
+                val savedMsg = DatabaseRepository.saveChatMessage(authenticatedMsg)
                 
                 // 1. Find recipient
                 if (savedMsg.conversationId >= 1000000) {
@@ -2809,6 +4195,32 @@ fun Application.configureRouting() {
     }
 }
 
+fun isRentalAuthorizedForAdmin(rental: Map<String, Any>, principal: AdminPrincipal): Boolean {
+    if (principal.role == "SUPERADMIN") return true
+    if (principal.role == "REGIONAL_ADMIN") {
+        val adminRegion = principal.region
+        if (adminRegion.isNullOrBlank()) return false
+        val custRegion = rental["customer_region"]?.toString()
+        val ownRegion = rental["owner_region"]?.toString()
+        return (!custRegion.isNullOrBlank() && custRegion.equals(adminRegion, ignoreCase = true)) ||
+               (!ownRegion.isNullOrBlank() && ownRegion.equals(adminRegion, ignoreCase = true))
+    }
+    return false
+}
+
+fun isDeliveryAuthorizedForAdmin(delivery: Map<String, Any>, principal: AdminPrincipal): Boolean {
+    if (principal.role == "SUPERADMIN") return true
+    if (principal.role == "REGIONAL_ADMIN") {
+        val adminRegion = principal.region
+        if (adminRegion.isNullOrBlank()) return false
+        val custRegion = delivery["customer_region"]?.toString() ?: ""
+        val drvRegion = delivery["driver_region"]?.toString() ?: ""
+        return (custRegion.isNotBlank() && custRegion.equals(adminRegion, ignoreCase = true)) ||
+               (drvRegion.isNotBlank() && drvRegion.equals(adminRegion, ignoreCase = true))
+    }
+    return false
+}
+
 // --- HELPERS ---
 
 private suspend fun processDailyFeePayment(driverId: Int, amount: Double, reference: String) {
@@ -2845,5 +4257,42 @@ private suspend fun processDailyFeePayment(driverId: Int, amount: Double, refere
             "type" to "DAILY_FEE_PENDING",
             "createdAt" to java.time.LocalDateTime.now().toString()
         ))
+    }
+}
+
+private fun matchesStatusFilter(itemStatus: String, filterStatus: String, itemStage: String? = null): Boolean {
+    val target = filterStatus.trim().uppercase()
+    if (target == "ALL") return true
+
+    if (!itemStage.isNullOrBlank() && itemStage.trim().equals(target, ignoreCase = true)) {
+        return true
+    }
+
+    return when (target) {
+        "PENDING", "AWAITING_DRIVER" -> itemStatus == "PENDING" || itemStatus == "SCHEDULED" || itemStage == "AWAITING_DRIVER"
+        "ACCEPTED", "ASSIGNED", "DRIVER_ASSIGNED" -> itemStatus == "ACCEPTED" || itemStatus == "ASSIGNED" || itemStage == "DRIVER_ASSIGNED"
+        "DRIVER_APPROACHING_PICKUP", "APPROACHING_PICKUP" -> itemStage == "DRIVER_APPROACHING_PICKUP"
+        "ARRIVED", "DRIVER_ARRIVED_AT_PICKUP" -> itemStatus == "ARRIVED" || itemStage == "DRIVER_ARRIVED_AT_PICKUP"
+        "PASSENGER_ONBOARD" -> itemStage == "PASSENGER_ONBOARD"
+        "PACKAGE_COLLECTED" -> itemStage == "PACKAGE_COLLECTED"
+        "IN_PROGRESS", "IN_TRANSIT", "STARTED" -> itemStatus == "IN_PROGRESS" || itemStatus == "IN_TRANSIT" || itemStatus == "STARTED" || itemStage == "IN_TRANSIT" || itemStage == "PASSENGER_ONBOARD" || itemStage == "PACKAGE_COLLECTED"
+        "COMPLETED" -> itemStatus == "COMPLETED" || itemStatus == "DELIVERED" || itemStage == "COMPLETED"
+        "DELIVERED" -> itemStatus == "DELIVERED" || itemStatus == "COMPLETED" || itemStage == "DELIVERED"
+        "CANCELLED" -> itemStatus == "CANCELLED" || itemStage == "CANCELLED"
+        "REJECTED" -> itemStatus == "REJECTED" || itemStage == "REJECTED"
+        else -> itemStatus.equals(target, ignoreCase = true)
+    }
+}
+
+internal fun CoroutineScope.broadcastOrderUpdateToAdmins(orderId: Int) {
+    launch {
+        try {
+            val orderMap = DatabaseRepository.getOrderById(orderId)
+            if (orderMap != null) {
+                broadcastToAdmins("ORDER_UPDATE", orderMap)
+            }
+        } catch (e: Exception) {
+            println("Notice: Failed to broadcast order update to admins: ${e.message}")
+        }
     }
 }

@@ -1,79 +1,546 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Fameko Admin - Fleet Owner Details</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="/static/css/admin.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" />
+    <link href="/static/css/admin.css" rel="stylesheet" />
+    <style>
+        .main-content {
+            flex: 1;
+            padding: 24px 32px;
+            transition: var(--transition);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--header-text);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            padding: 0;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--dark-text);
+        }
+
+        .card-body { padding: 20px; }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .info-item label {
+            display: block;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: var(--muted-text);
+            font-weight: 700;
+            margin-bottom: 4px;
+            letter-spacing: 0.3px;
+        }
+
+        .info-item span {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--dark-text);
+        }
+
+        .status-badge {
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .status-PENDING { background: #FEF3C7; color: #92400E; }
+        .status-APPROVED { background: #D1FAE5; color: #065F46; }
+        .status-REJECTED { background: #FEE2E2; color: #991B1B; }
+        .status-SUSPENDED { background: #FFF4E6; color: #D9480F; }
+        .status-TERMINATED { background: #F3F4F6; color: #4B5563; }
+
+        .doc-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 16px;
+        }
+
+        .doc-card {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .doc-label {
+            padding: 8px 12px;
+            background: var(--light-bg);
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 700;
+            font-size: 0.75rem;
+            color: var(--muted-text);
+        }
+
+        .doc-img-container {
+            height: 160px;
+            background: var(--light-bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .doc-img-container img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .doc-img-container img:hover { transform: scale(1.05); }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.8rem;
+            transition: var(--transition);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+
+        .btn-approve { background-color: var(--secondary-color); color: white; }
+        .btn-reject { background-color: var(--danger-color); color: white; }
+        .btn-suspend { background-color: var(--warning-color); color: var(--dark-text); }
+        .btn-back { background-color: #EDF2F7; color: var(--muted-text); }
+
+        .btn:hover { transform: translateY(-1px); }
+
+        .action-buttons {
+            margin-top: 24px;
+            display: flex;
+            gap: 12px;
+            border-top: 1px solid var(--border-color);
+            padding-top: 24px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 4px 12px 4px 4px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            color: white;
+            font-size: 0.8rem;
+        }
+
+        .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
+
+        .vehicle-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 16px;
+        }
+
+        .vehicle-card {
+            background: var(--light-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #error-container {
+            display: none;
+            text-align: center;
+            padding: 60px 20px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: var(--card-border);
+            color: var(--muted-text);
+        }
+
+        #error-container i { font-size: 3rem; margin-bottom: 12px; color: var(--danger-color); }
+    </style>
+    <script>
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 </head>
 <body>
     <div id="sidebar-container"></div>
 
-    <div class="main-content">
-        <div class="header d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <a href="/admin/fleet-owners" class="btn btn-sm btn-outline-secondary mb-2"><i class="fas fa-arrow-left me-1"></i>Back to Fleet Owners</a>
-                <h1 class="h4 fw-bold m-0" id="owner-title">Fleet Owner Profile</h1>
-            </div>
-            <div class="user-profile">
-                <div class="user-avatar" id="admin-avatar">A</div>
-                <div style="display:flex; flex-direction:column">
-                    <span class="user-name" id="admin-username">Administrator</span>
-                    <span style="font-size:0.68rem; color:#6c757d; font-weight:700" id="admin-role">SUPERADMIN</span>
+    <main class="main-content" id="main-content">
+        <div class="header">
+            <h1>Fleet Owner Details</h1>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                <a href="/admin/fleet-owners" class="btn btn-back">
+                    <i class="fas fa-arrow-left"></i> Back
+                </a>
+
+                <div class="user-profile">
+                    <div class="user-avatar" id="admin-avatar">A</div>
+                    <div style="display:flex; flex-direction:column">
+                        <span class="user-name" id="admin-username">Administrator</span>
+                        <span style="font-size:0.7rem; color: var(--muted-text); font-weight:700" id="admin-role">SUPERADMIN</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="card p-4">
-            <div id="owner-content">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <h6 class="fw-bold">Company Details</h6>
-                        <p><strong>Name:</strong> <span id="o-name"></span></p>
-                        <p><strong>Phone:</strong> <span id="o-phone"></span></p>
-                        <p><strong>Email:</strong> <span id="o-email"></span></p>
+        <div id="error-container">
+            <i class="fas fa-triangle-exclamation"></i>
+            <h3 id="error-title">Fleet Owner Not Found</h3>
+            <p id="error-desc">The requested fleet owner profile could not be loaded.</p>
+            <a href="/admin/fleet-owners" class="btn btn-back" style="margin-top: 12px;">Return to Fleet Owners List</a>
+        </div>
+
+        <div id="owner-details-wrapper" style="display:none;">
+            <!-- COMPANY INFO -->
+            <div class="card">
+                <div class="card-header">Company Information</div>
+                <div class="card-body">
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <label>Full Name</label>
+                            <span id="own-fullName">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Status</label>
+                            <span id="own-status" class="status-badge status-PENDING">PENDING</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Company Name</label>
+                            <span id="own-company">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Registration Number</label>
+                            <span id="own-regNumber">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Email Address</label>
+                            <span id="own-email">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Phone Number</label>
+                            <span id="own-phone">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Region</label>
+                            <span id="own-region">--</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Registered Vehicles</label>
+                            <span id="own-vehicleCount" style="color: var(--primary-color); font-weight:800;">0</span>
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <h6 class="fw-bold">Status & Region</h6>
-                        <p><strong>Region:</strong> <span id="o-region"></span></p>
-                        <p><strong>Status:</strong> <span id="o-status" class="status-badge"></span></p>
+                </div>
+            </div>
+
+            <!-- DOCUMENTS -->
+            <div class="card">
+                <div class="card-header">Verification Documents</div>
+                <div class="card-body">
+                    <div class="doc-grid">
+                        <div class="doc-card">
+                            <div class="doc-label">Profile Picture</div>
+                            <div class="doc-img-container" id="doc-profilePic">
+                                <span style="color: var(--muted-text); font-size: 0.8rem;">Not Uploaded</span>
+                            </div>
+                        </div>
+                        <div class="doc-card">
+                            <div class="doc-label">Ghana Card (Front)</div>
+                            <div class="doc-img-container" id="doc-idFront">
+                                <span style="color: var(--muted-text); font-size: 0.8rem;">Not Uploaded</span>
+                            </div>
+                        </div>
+                        <div class="doc-card">
+                            <div class="doc-label">Ghana Card (Back)</div>
+                            <div class="doc-img-container" id="doc-idBack">
+                                <span style="color: var(--muted-text); font-size: 0.8rem;">Not Uploaded</span>
+                            </div>
+                        </div>
+                        <div class="doc-card">
+                            <div class="doc-label">Business Certificate</div>
+                            <div class="doc-img-container" id="doc-businessCert">
+                                <span style="color: var(--muted-text); font-size: 0.8rem;">Not Uploaded</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ACTION BUTTONS -->
+                    <div class="action-buttons">
+                        <div id="pendingActions" style="display:flex; gap:12px;">
+                            <button id="btnApprove" class="btn btn-approve" onclick="approveCurrentOwner()">
+                                <i class="fas fa-check"></i> <span id="approveBtnText">Approve Fleet Owner</span>
+                            </button>
+                            <button id="btnReject" class="btn btn-reject" onclick="rejectCurrentOwner()">
+                                <i class="fas fa-xmark"></i> Reject
+                            </button>
+                        </div>
+
+                        <div id="approvedActions" style="display:none; gap:12px;">
+                            <button class="btn btn-suspend" onclick="suspendCurrentOwner()">
+                                <i class="fas fa-pause"></i> Suspend Fleet Owner
+                            </button>
+                        </div>
+
+                        <div style="margin-left: auto;" id="terminateAction">
+                            <button type="button" class="btn btn-reject" onclick="confirmTerminate()">
+                                <i class="fas fa-trash-can"></i> Terminate Account
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- REGISTERED FLEET VEHICLES -->
+            <div class="card">
+                <div class="card-header">
+                    <span>Registered Fleet Vehicles</span>
+                    <span id="vehiclesBadgeCount" style="font-size:0.75rem; background: var(--light-bg); padding:3px 10px; border-radius:12px; border:1px solid var(--border-color)">0 vehicles</span>
+                </div>
+                <div class="card-body">
+                    <div id="vehiclesGrid" class="vehicle-grid">
+                        <div style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px;">
+                            No registered vehicles found for this fleet owner.
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </main>
 
     <script src="/static/js/api.js"></script>
     <script src="/static/js/sidebar.js"></script>
+    <script src="/static/js/sos-notifier.js"></script>
     <script>
-        const ownerId = window.location.pathname.split('/').pop();
+        let currentOwnerId = null;
+        let currentOwner = null;
+        let currentAdminRole = 'SUPERADMIN';
 
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('fleet-owners');
             const admin = await getAdminUser();
             if (admin) {
+                currentAdminRole = admin.role || 'SUPERADMIN';
                 document.getElementById('admin-username').innerText = admin.username;
                 document.getElementById('admin-avatar').innerText = (admin.username || 'A').substring(0, 1).toUpperCase();
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
-            loadOwner();
+
+            const pathParts = window.location.pathname.split('/');
+            currentOwnerId = pathParts[pathParts.length - 1];
+
+            if (!currentOwnerId || isNaN(currentOwnerId)) {
+                showError('Invalid Fleet Owner ID', 'The specified fleet owner URL is invalid.');
+                return;
+            }
+
+            loadOwnerDetails();
         });
 
-        async function loadOwner() {
+        async function loadOwnerDetails() {
             try {
-                const o = await apiFetch('/api/admin/fleet-owners/' + ownerId);
-                document.getElementById('owner-title').innerText = o.name || 'Fleet Owner Profile';
-                document.getElementById('o-name').innerText = o.name || 'N/A';
-                document.getElementById('o-phone').innerText = o.phone || 'N/A';
-                document.getElementById('o-email').innerText = o.email || 'N/A';
-                document.getElementById('o-region').innerText = o.region || 'N/A';
-                document.getElementById('o-status').innerText = o.status || 'PENDING';
-                document.getElementById('o-status').className = 'status-badge status-' + o.status;
+                currentOwner = await apiFetch('/api/admin/fleet-owners/' + currentOwnerId);
+                if (!currentOwner) {
+                    showError('Fleet Owner Not Found', 'No fleet owner record matching ID ' + currentOwnerId);
+                    return;
+                }
+                renderOwnerDetails(currentOwner);
             } catch (e) {
-                showToast('Error loading owner: ' + e.message, 'error');
+                if (e.message && e.message.includes('403')) {
+                    showError('Access Denied', 'You do not have regional authorization to view this fleet owner.');
+                } else if (e.message && e.message.includes('401')) {
+                    window.location.href = '/admin/login';
+                } else {
+                    showError('Fleet Owner Not Found', e.message || 'Error fetching fleet owner details');
+                }
             }
+        }
+
+        function showError(title, desc) {
+            document.getElementById('owner-details-wrapper').style.display = 'none';
+            const errBox = document.getElementById('error-container');
+            document.getElementById('error-title').innerText = title;
+            document.getElementById('error-desc').innerText = desc;
+            errBox.style.display = 'block';
+        }
+
+        function renderOwnerDetails(o) {
+            document.getElementById('error-container').style.display = 'none';
+            document.getElementById('owner-details-wrapper').style.display = 'block';
+
+            document.getElementById('own-fullName').innerText = o.full_name || o.name || 'N/A';
+            document.getElementById('own-company').innerText = o.company_name || 'N/A';
+            document.getElementById('own-regNumber').innerText = o.registration_number || 'N/A';
+            document.getElementById('own-email').innerText = o.email || 'N/A';
+            document.getElementById('own-phone').innerText = o.phone || 'N/A';
+            document.getElementById('own-region').innerText = o.region || 'N/A';
+            document.getElementById('own-vehicleCount').innerText = o.vehicle_count || 0;
+
+            const status = (o.status || 'PENDING').toUpperCase();
+            const statusEl = document.getElementById('own-status');
+            statusEl.innerText = status;
+            statusEl.className = 'status-badge status-' + status;
+
+            renderDocImage('doc-profilePic', 'profile_picture', o.profile_picture);
+            renderDocImage('doc-idFront', 'id_front_image', o.id_front_image);
+            renderDocImage('doc-idBack', 'id_back_image', o.id_back_image);
+            renderDocImage('doc-businessCert', 'business_certificate', o.business_certificate);
+
+            renderVehicles(o.vehicles || [], o.vehicle_count || 0);
+
+            const isPending = status === 'PENDING' || status === 'PENDING_DOCS' || status === 'REJECTED' || status === 'SUSPENDED';
+            const isApproved = status === 'APPROVED';
+
+            if (isPending) {
+                document.getElementById('pendingActions').style.display = 'flex';
+                document.getElementById('approvedActions').style.display = 'none';
+                document.getElementById('approveBtnText').innerText = (status === 'SUSPENDED') ? 'Re-activate Account' : 'Approve Fleet Owner';
+                document.getElementById('btnReject').style.display = (status === 'PENDING' || status === 'PENDING_DOCS') ? 'inline-flex' : 'none';
+            } else if (isApproved) {
+                document.getElementById('pendingActions').style.display = 'none';
+                document.getElementById('approvedActions').style.display = 'flex';
+            } else {
+                document.getElementById('pendingActions').style.display = 'none';
+                document.getElementById('approvedActions').style.display = 'none';
+            }
+
+            document.getElementById('terminateAction').style.display = (currentAdminRole === 'SUPERADMIN') ? 'block' : 'none';
+        }
+
+        function renderDocImage(containerId, docType, rawUrl) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            if (rawUrl && rawUrl.length > 5 && rawUrl.toLowerCase() !== 'null' && rawUrl.toLowerCase() !== 'undefined') {
+                const protectedUrl = `/api/admin/fleet-owners/${currentOwnerId}/document/${docType}`;
+                container.innerHTML = `<img src="${protectedUrl}" alt="Document" onclick="window.open(this.src)" onerror="this.onerror=null; this.parentElement.innerHTML='<span style=\\'color: var(--muted-text); font-size: 0.8rem;\\'>Unavailable</span>';" />`;
+            } else {
+                container.innerHTML = `<span style="color: var(--muted-text); font-size: 0.8rem;">Not Uploaded</span>`;
+            }
+        }
+
+        function renderVehicles(vehicles, count) {
+            document.getElementById('vehiclesBadgeCount').innerText = count + ' vehicle(s)';
+            const grid = document.getElementById('vehiclesGrid');
+            if (!vehicles || vehicles.length === 0) {
+                grid.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; color: var(--muted-text); padding: 20px;">No registered vehicles found for this fleet owner.</div>';
+                return;
+            }
+
+            grid.innerHTML = vehicles.map(v => `
+                <div class="vehicle-card">
+                    <div style="font-weight: 700; font-size: 0.9rem; color: var(--dark-text);">${escapeHtml(v.name || 'Vehicle')}</div>
+                    <div style="font-size: 0.8rem; color: var(--muted-text);">
+                        <i class="fas fa-car" style="margin-right: 4px;"></i> ${escapeHtml(v.vehicle_type || 'Car')} | ${escapeHtml(v.vehicle_number || 'N/A')}
+                    </div>
+                    <div style="font-size: 0.8rem; font-weight: 600; color: var(--primary-color);">
+                        GH₵${v.daily_rate || 0}/day
+                    </div>
+                    <div style="font-size: 0.75rem;">
+                        <span class="status-badge ${v.is_available ? 'status-APPROVED' : 'status-REJECTED'}">${v.is_available ? 'AVAILABLE' : 'BOOKED / UNAVAILABLE'}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function approveCurrentOwner() {
+            try {
+                const endpoint = (currentOwner && currentOwner.status === 'SUSPENDED') ? 'release' : 'approve';
+                await apiFetch('/api/admin/fleet-owners/' + currentOwnerId + '/' + endpoint, { method: 'POST' });
+                if (typeof showToast === 'function') showToast(endpoint === 'release' ? 'Fleet owner suspension released' : 'Fleet owner approved successfully', 'success');
+                loadOwnerDetails();
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Failed to perform action: ' + e.message, 'error');
+            }
+        }
+
+        async function rejectCurrentOwner() {
+            try {
+                await apiFetch('/api/admin/fleet-owners/' + currentOwnerId + '/reject', { method: 'POST' });
+                if (typeof showToast === 'function') showToast('Fleet owner rejected', 'info');
+                loadOwnerDetails();
+            } catch (e) {
+                if (typeof showToast === 'function') showToast('Failed to reject fleet owner: ' + e.message, 'error');
+            }
+        }
+
+        async function suspendCurrentOwner() {
+            if (confirm("Are you sure you want to suspend this fleet owner?")) {
+                try {
+                    await apiFetch('/api/admin/fleet-owners/' + currentOwnerId + '/suspend', { method: 'POST' });
+                    if (typeof showToast === 'function') showToast('Fleet owner suspended', 'info');
+                    loadOwnerDetails();
+                } catch (e) {
+                    if (typeof showToast === 'function') showToast('Failed to suspend fleet owner: ' + e.message, 'error');
+                }
+            }
+        }
+
+        async function confirmTerminate() {
+            if (confirm("CRITICAL ACTION: This will PERMANENTLY deactivate the fleet owner profile. \n\nAre you absolutely sure?")) {
+                try {
+                    await apiFetch('/api/admin/fleet-owners/' + currentOwnerId + '/terminate', { method: 'POST' });
+                    if (typeof showToast === 'function') showToast('Fleet owner account terminated', 'info');
+                    window.location.href = '/admin/fleet-owners';
+                } catch (e) {
+                    if (typeof showToast === 'function') showToast('Failed to terminate fleet owner: ' + e.message, 'error');
+                }
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
     </script>
 </body>
