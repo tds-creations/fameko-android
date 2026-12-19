@@ -429,7 +429,10 @@ object DatabaseInitializer {
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS order_id INTEGER;",
             "CREATE TABLE IF NOT EXISTS map_feature_audit_logs (id SERIAL PRIMARY KEY, feature_id INTEGER NOT NULL, admin_id INTEGER NOT NULL, admin_username TEXT, action TEXT NOT NULL, previous_status TEXT, new_status TEXT, previous_values TEXT, new_values TEXT, rejection_reason TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_map_feature_audit_feature ON map_feature_audit_logs(feature_id);",
-            "CREATE INDEX IF NOT EXISTS idx_deliveries_order_id ON deliveries(order_id);"
+            "CREATE INDEX IF NOT EXISTS idx_deliveries_order_id ON deliveries(order_id);",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT;",
+            "UPDATE orders SET order_type = 'PACKAGE_DELIVERY' WHERE (package_category IS NOT NULL AND package_category != '') AND (order_type IS NULL OR order_type = '');",
+            "UPDATE orders SET order_type = 'RIDE_HAILING' WHERE (package_category IS NULL OR package_category = '') AND (order_type IS NULL OR order_type = '');"
         )
         conn.createStatement().use { stmt ->
             migrations.forEach { sql ->

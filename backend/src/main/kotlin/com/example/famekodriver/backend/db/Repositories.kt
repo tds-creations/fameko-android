@@ -4052,7 +4052,7 @@ object DatabaseRepository {
                 val discPercent = req.discountPercent ?: 0
                 val discAmount = req.discountAmount ?: 0.0
                 
-                val orderSql = "INSERT INTO orders (customer_id, total_amount, original_fare, discount_type, discount_percent, discount_amount, status, pickup_location, dropoff_location, verification_pin, scheduled_time, recipient_name, recipient_phone, package_category, package_weight_size, is_fragile, package_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
+                val orderSql = "INSERT INTO orders (customer_id, total_amount, original_fare, discount_type, discount_percent, discount_amount, status, pickup_location, dropoff_location, verification_pin, scheduled_time, recipient_name, recipient_phone, package_category, package_weight_size, is_fragile, package_notes, order_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
                 val orderStmt = conn.prepareStatement(orderSql)
                 orderStmt.setInt(1, req.customerId.toInt())
                 orderStmt.setDouble(2, req.estimatedFare)
@@ -4083,6 +4083,7 @@ object DatabaseRepository {
                 orderStmt.setString(15, req.packageWeightSize)
                 orderStmt.setBoolean(16, req.isFragile)
                 orderStmt.setString(17, req.packageNotes)
+                orderStmt.setString(18, req.serviceType.name)
                 
                 val rs = orderStmt.executeQuery()
                 if (rs.next()) {
