@@ -639,6 +639,30 @@
             }
         }
 
+        let isAutoRefreshing = false;
+        async function autoRefreshDashboardData() {
+            if (isAutoRefreshing) return;
+            isAutoRefreshing = true;
+            try {
+                const data = await apiFetch('/api/admin/dashboard-stats');
+                if (data) {
+                    updateStatsUI(data);
+                    currentRides = data.liveRides || [];
+                    currentDeliveries = data.liveDeliveries || [];
+                    renderDriversTable(data.drivers || []);
+                    renderRidesTable(currentRides);
+                    renderDeliveriesTable(currentDeliveries);
+                }
+            } catch (e) {
+                console.warn('Auto refresh error:', e);
+            } finally {
+                isAutoRefreshing = false;
+            }
+        }
+
+        // Automatic background refresh every 10 seconds
+        setInterval(autoRefreshDashboardData, 10000);
+
         function initDashboardWebSocket() {
             if (dashboardWs && (dashboardWs.readyState === WebSocket.OPEN || dashboardWs.readyState === WebSocket.CONNECTING)) return;
             const username = (adminUser && adminUser.username) ? adminUser.username : 'admin';
@@ -651,14 +675,15 @@
                     try {
                         const msg = JSON.parse(event.data);
                         if (!msg) return;
-                        const type = msg.type || msg.eventType;
                         let payload = msg.payload || msg;
                         if (typeof payload === 'string') {
                             try { payload = JSON.parse(payload); } catch (_) {}
                         }
 
-                        if (type === 'ORDER_UPDATE' || type === 'NEW_DELIVERY' || type === 'ORDER_CREATED' || type === 'ORDER_STATUS_UPDATE' || type === 'ORDER_CANCELLED') {
+                        if (payload && payload.id) {
                             handleRealtimeOrderUpdate(payload);
+                        } else {
+                            autoRefreshDashboardData();
                         }
                     } catch (e) {
                         console.error('WebSocket parse error:', e);

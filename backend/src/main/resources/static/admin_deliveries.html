@@ -484,6 +484,11 @@
             return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
+        // Automatic background refresh every 10 seconds
+        setInterval(() => {
+            loadDeliveriesData();
+        }, 10000);
+
         function initDeliveriesWebSocket() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const wsUrl = `${protocol}//${window.location.host}/ws/ADMIN_deliveries`;
@@ -496,11 +501,13 @@
                         if (typeof payload === 'string') {
                             try { payload = JSON.parse(payload); } catch (_) {}
                         }
-                        if (payload && payload.service_type === 'DELIVERY') {
+                        if (payload && (payload.service_type === 'DELIVERY' || payload.id)) {
                             const idx = rawDeliveries.findIndex(r => r.id === payload.id);
                             if (idx >= 0) rawDeliveries[idx] = Object.assign({}, rawDeliveries[idx], payload);
                             else rawDeliveries.unshift(payload);
                             filterDeliveriesLocal();
+                        } else {
+                            loadDeliveriesData();
                         }
                     } catch (e) {}
                 };
