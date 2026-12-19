@@ -133,4 +133,18 @@ class FamekoAdminSeparationTest {
         assertEquals("Ride event ID must be 101", 101, ridesList[0]["id"])
         assertEquals("Delivery event ID must be 201", 201, deliveriesList[0]["id"])
     }
+
+    // Test 7: Verify DatabaseInitializer no longer contains obsolete drivers.fleet_owner_id SQL
+    @Test
+    fun testNoFailingFleetOwnerLinkSql() {
+        val stream: InputStream? = javaClass.classLoader.getResourceAsStream("com/example/famekodriver/backend/db/DatabaseInitializer.class")
+        assertNotNull("DatabaseInitializer must exist", stream)
+
+        val sourceFile = java.io.File("src/main/kotlin/com/example/famekodriver/backend/db/DatabaseInitializer.kt")
+        if (sourceFile.exists()) {
+            val content = sourceFile.readText()
+            assertFalse("DatabaseInitializer must NOT execute failing UPDATE drivers SET fleet_owner_id = fo.id SQL", content.contains("SET fleet_owner_id = fo.id"))
+            assertFalse("DatabaseInitializer must NOT reference d.fleet_owner_id", content.contains("d.fleet_owner_id"))
+        }
+    }
 }

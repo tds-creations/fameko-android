@@ -517,16 +517,14 @@ object DatabaseInitializer {
             """.trimIndent()
             conn.createStatement().execute(insertSql)
 
-            val linkSql = """
-                UPDATE drivers d
-                SET fleet_owner_id = fo.id
-                FROM fleet_owners fo
-                WHERE d.email = fo.email
-                AND (d.user_role = 'OWNER' OR d.user_role = 'BOTH')
-                AND d.fleet_owner_id IS NULL
+            val relinkVehiclesSql = """
+                UPDATE rental_vehicles v
+                SET owner_id = fo.id
+                FROM fleet_owners fo, drivers d
+                WHERE v.owner_id = d.id AND d.email = fo.email AND (d.user_role = 'OWNER' OR d.user_role = 'BOTH')
             """.trimIndent()
             try {
-                conn.createStatement().execute(linkSql)
+                conn.createStatement().execute(relinkVehiclesSql)
             } catch (_: Exception) {}
 
             conn.createStatement().execute("DELETE FROM orders WHERE id = 0; SELECT setval('orders_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM orders), 1), true);")
