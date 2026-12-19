@@ -3844,6 +3844,30 @@ object DatabaseRepository {
             }
             stats["distribution"] = distribution
         }
+
+        val opStats = getOperationalStats(regionFilter)
+        val totalRides = opStats["totalRides"] as? Int ?: 0
+        val totalDeliveries = opStats["totalDeliveries"] as? Int ?: 0
+        val activeRides = opStats["activeRides"] as? Int ?: 0
+        val activeDeliveries = opStats["activeDeliveries"] as? Int ?: 0
+        val completedRides = opStats["completedRides"] as? Int ?: 0
+        val completedDeliveries = opStats["completedDeliveries"] as? Int ?: 0
+        val cancelledRides = opStats["cancelledRides"] as? Int ?: 0
+        val cancelledDeliveries = opStats["cancelledDeliveries"] as? Int ?: 0
+
+        stats["rideDemand"] = totalRides
+        stats["deliveryDemand"] = totalDeliveries
+        stats["activeRides"] = activeRides
+        stats["activeDeliveries"] = activeDeliveries
+        stats["completedRides"] = completedRides
+        stats["completedDeliveries"] = completedDeliveries
+        stats["cancelledRides"] = cancelledRides
+        stats["cancelledDeliveries"] = cancelledDeliveries
+        stats["combinedTotalJobs"] = totalRides + totalDeliveries
+        stats["combinedActiveJobs"] = activeRides + activeDeliveries
+        stats["combinedCompletedJobs"] = completedRides + completedDeliveries
+        stats["combinedCancelledJobs"] = cancelledRides + cancelledDeliveries
+
         return stats
     }
 

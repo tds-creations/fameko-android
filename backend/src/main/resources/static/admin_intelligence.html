@@ -209,6 +209,49 @@
 
         <!-- Tab: Analytics -->
         <div id="analytics" class="tab-content">
+            <!-- Service Demand & Performance Breakdown -->
+            <div class="card" style="margin-bottom: 24px;">
+                <h3 style="margin-top:0"><i class="fas fa-chart-line" style="color: var(--primary-color)"></i> Operational Demand &amp; Performance Breakdown</h3>
+                <div class="grid-3" style="margin-top: 15px;">
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-car" style="color:#3182CE"></i> Ride Demand (Total)</span>
+                        <span class="result-value" id="statRideDemand">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-car-side" style="color:#3182CE"></i> Active Rides</span>
+                        <span class="result-value" id="statActiveRides">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-circle-check" style="color:#38A169"></i> Completed Rides</span>
+                        <span class="result-value" id="statCompletedRides">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-box" style="color:#0D9488"></i> Delivery Demand (Total)</span>
+                        <span class="result-value" id="statDeliveryDemand">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-truck-fast" style="color:#0D9488"></i> Active Deliveries</span>
+                        <span class="result-value" id="statActiveDeliveries">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-box-archive" style="color:#38A169"></i> Completed Deliveries</span>
+                        <span class="result-value" id="statCompletedDeliveries">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-layer-group"></i> Combined Platform Jobs</span>
+                        <span class="result-value" id="statCombinedTotal">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-ban" style="color:#DC3545"></i> Cancelled Rides</span>
+                        <span class="result-value" id="statCancelledRides">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label"><i class="fas fa-box-open" style="color:#DC3545"></i> Cancelled Deliveries</span>
+                        <span class="result-value" id="statCancelledDeliveries">0</span>
+                    </div>
+                </div>
+            </div>
+
             <div class="grid-2">
                 <div class="card">
                     <h3 style="margin-top:0">Busy Hours (Historical)</h3>
@@ -312,6 +355,17 @@
                 document.getElementById('totalLogs').innerText = report.totalLogs || 0;
                 document.getElementById('activeDrivers').innerText = (report.distribution && report.distribution.DRIVER) ? report.distribution.DRIVER : 0;
                 document.getElementById('activeCustomers').innerText = (report.distribution && report.distribution.CUSTOMER) ? report.distribution.CUSTOMER : 0;
+
+                // Service Demand & Operational Breakdown
+                document.getElementById('statRideDemand').innerText = report.rideDemand || 0;
+                document.getElementById('statActiveRides').innerText = report.activeRides || 0;
+                document.getElementById('statCompletedRides').innerText = report.completedRides || 0;
+                document.getElementById('statDeliveryDemand').innerText = report.deliveryDemand || 0;
+                document.getElementById('statActiveDeliveries').innerText = report.activeDeliveries || 0;
+                document.getElementById('statCompletedDeliveries').innerText = report.completedDeliveries || 0;
+                document.getElementById('statCombinedTotal').innerText = report.combinedTotalJobs || 0;
+                document.getElementById('statCancelledRides').innerText = report.cancelledRides || 0;
+                document.getElementById('statCancelledDeliveries').innerText = report.cancelledDeliveries || 0;
 
                 renderCharts(report);
             } catch (e) {

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fameko Admin - Deliveries</title>
+    <title>Fameko Admin - Package Deliveries</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
     <style>
@@ -108,10 +108,40 @@
             display: inline-block;
         }
 
-        .status-PENDING { background: #FEF3C7; color: #92400E; }
-        .status-IN_TRANSIT, .status-ONGOING { background: #E0F2FE; color: #075985; }
-        .status-COMPLETED, .status-DELIVERED { background: #D1FAE5; color: #065F46; }
-        .status-CANCELLED { background: #FEE2E2; color: #991B1B; }
+        .status-PENDING, .status-AWAITING_DRIVER { background: #FEF3C7; color: #92400E; }
+        .status-ACCEPTED, .status-ASSIGNED, .status-DRIVER_ASSIGNED, .status-DRIVER_APPROACHING_PICKUP { background: #DBEAFE; color: #1E40AF; }
+        .status-ARRIVED, .status-DRIVER_ARRIVED_AT_PICKUP { background: #E0E7FF; color: #3730A3; }
+        .status-IN_PROGRESS, .status-IN_TRANSIT, .status-STARTED, .status-PACKAGE_COLLECTED { background: #E0F2FE; color: #075985; }
+        .status-APPROVED, .status-DELIVERED, .status-COMPLETED { background: #D1FAE5; color: #065F46; }
+        .status-CANCELLED, .status-REJECTED { background: #FEE2E2; color: #991B1B; }
+
+        .progress-stepper {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            margin-top: 4px;
+        }
+        .stepper-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #CBD5E1;
+        }
+        .stepper-dot.active {
+            background: #0D9488;
+            box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.25);
+        }
+        .stepper-dot.completed {
+            background: #10B981;
+        }
+        .stepper-line {
+            height: 2px;
+            width: 12px;
+            background: #CBD5E1;
+        }
+        .stepper-line.completed {
+            background: #10B981;
+        }
 
         .btn {
             padding: 5px 12px;
@@ -128,6 +158,16 @@
         }
 
         .btn:hover { transform: translateY(-1px); }
+
+        .form-select-sm {
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            color: var(--dark-text);
+            outline: none;
+        }
 
         .user-profile {
             display: flex;
@@ -153,8 +193,6 @@
         }
 
         .user-name { font-weight: 600; font-size: 0.8rem; color: var(--dark-text); }
-        .filter-btn-active { background: var(--primary-color) !important; color: white !important; }
-        .filter-btn-inactive { background: var(--light-bg) !important; color: var(--dark-text) !important; border: 1px solid var(--border-color) !important; }
 
         /* Modal Styles */
         .modal-overlay {
@@ -193,17 +231,12 @@
 
     <div class="main-content" id="main-content">
         <div class="header">
-            <h1 id="headerTitleText">Ride Hailing Logs</h1>
+            <h1>Package Delivery Operations</h1>
 
             <div style="display: flex; gap: 20px; align-items: center;">
-                <div style="display: flex; gap: 10px; align-items: center;">
-                    <button id="btnTypeRides" onclick="setTypeFilter('RIDE_HAILING')" class="btn filter-btn-active">Rides</button>
-                    <button id="btnTypePackages" onclick="setTypeFilter('PACKAGE_DELIVERY')" class="btn filter-btn-inactive">Packages</button>
-                </div>
-
                 <div class="search-bar">
                     <i class="fas fa-search" style="color: #adb5bd"></i>
-                    <input type="text" id="searchInput" placeholder="Filter by ID or Driver..." aria-label="Search" oninput="filterDeliveriesLocal()">
+                    <input type="text" id="searchInput" placeholder="Filter by ID, Sender or Recipient..." aria-label="Search" oninput="filterDeliveriesLocal()">
                 </div>
 
                 <div class="user-profile">
@@ -220,23 +253,39 @@
         <div class="card">
             <div class="card-header">
                 <div class="card-title">
-                    <i id="cardIcon" class="fas fa-car" style="color: var(--primary-color)"></i>
-                    <span id="cardTitleText">Recent Ride Activities</span>
+                    <i class="fas fa-box" style="color: #0D9488"></i>
+                    Package Delivery Logs
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <select id="delivery-status-filter" class="form-select-sm" aria-label="Filter delivery status" onchange="loadDeliveriesData()">
+                        <option value="ALL">All Stages</option>
+                        <option value="AWAITING_DRIVER">Awaiting Driver</option>
+                        <option value="DRIVER_ASSIGNED">Driver Assigned</option>
+                        <option value="DRIVER_APPROACHING_PICKUP">Approaching Pickup</option>
+                        <option value="DRIVER_ARRIVED_AT_PICKUP">Arrived at Pickup</option>
+                        <option value="PACKAGE_COLLECTED">Package Collected</option>
+                        <option value="IN_TRANSIT">In Transit</option>
+                        <option value="DELIVERED">Delivered</option>
+                        <option value="CANCELLED">Cancelled</option>
+                        <option value="REJECTED">Rejected</option>
+                    </select>
                 </div>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
+                            <th>Delivery ID</th>
                             <th>Route</th>
-                            <th>Status</th>
-                            <th>Driver</th>
+                            <th>Customer / Sender</th>
+                            <th>Recipient Info</th>
+                            <th>Assigned Driver</th>
+                            <th>Operational Stage</th>
                             <th>Action</th>
                         </tr>
                     </thead>
                     <tbody id="deliveries-tbody">
-                        <tr><td colspan="5" style="text-align:center; color: var(--muted-text)">Loading deliveries...</td></tr>
+                        <tr><td colspan="7" style="text-align:center; color: var(--muted-text)">Loading package delivery activities...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -247,17 +296,18 @@
     <div id="deliveryDetailsModal" class="modal-overlay">
         <div class="modal-card">
             <i class="fas fa-xmark modal-close" onclick="closeDetailsModal()"></i>
-            <h3 id="modalTitle">Activity Details</h3>
-            <div class="modal-item"><label>Order ID</label><span id="modalOrderId">--</span></div>
-            <div class="modal-item"><label>Customer</label><span id="modalCustomer">--</span></div>
-            <div class="modal-item"><label>Customer Phone</label><span id="modalCustomerPhone">--</span></div>
+            <h3>Package Delivery Details</h3>
+            <div class="modal-item"><label>Delivery ID</label><span id="modalOrderId">--</span></div>
+            <div class="modal-item"><label>Customer / Sender</label><span id="modalCustomer">--</span></div>
+            <div class="modal-item"><label>Sender Phone</label><span id="modalCustomerPhone">--</span></div>
+            <div class="modal-item"><label>Recipient Name</label><span id="modalRecipient">--</span></div>
+            <div class="modal-item"><label>Recipient Phone</label><span id="modalRecipientPhone">--</span></div>
             <div class="modal-item"><label>Pickup Location</label><span id="modalPickup">--</span></div>
             <div class="modal-item"><label>Destination</label><span id="modalDropoff">--</span></div>
             <div class="modal-item"><label>Driver</label><span id="modalDriver">--</span></div>
             <div class="modal-item"><label>Driver Phone</label><span id="modalDriverPhone">--</span></div>
-            <div class="modal-item"><label>Vehicle Type</label><span id="modalVehicleType">--</span></div>
-            <div class="modal-item"><label>Total Amount</label><span id="modalAmount" style="color: var(--secondary-color);">GH₵0.00</span></div>
-            <div class="modal-item"><label>Status</label><span id="modalStatus" class="status-badge status-PENDING">PENDING</span></div>
+            <div class="modal-item"><label>Total Amount</label><span id="modalAmount" style="color: #0D9488;">GH₵0.00</span></div>
+            <div class="modal-item"><label>Operational Stage</label><span id="modalStatus" class="status-badge status-PENDING">PENDING</span></div>
             <div class="modal-item"><label>Date / Time</label><span id="modalCreatedAt">--</span></div>
         </div>
     </div>
@@ -266,8 +316,8 @@
     <script src="/static/js/sidebar.js"></script>
     <script src="/static/js/sos-notifier.js"></script>
     <script>
-        let currentTypeFilter = 'RIDE_HAILING';
         let rawDeliveries = [];
+        let deliveriesWs = null;
 
         document.addEventListener('DOMContentLoaded', async () => {
             renderSidebar('deliveries');
@@ -278,32 +328,14 @@
                 document.getElementById('admin-role').innerText = admin.role + (admin.region ? ' - ' + admin.region : '');
             }
 
-            const urlParams = new URLSearchParams(window.location.search);
-            if (urlParams.has('type')) currentTypeFilter = urlParams.get('type');
-
-            updateTypeUI();
             loadDeliveriesData();
+            initDeliveriesWebSocket();
         });
-
-        function setTypeFilter(type) {
-            currentTypeFilter = type;
-            updateTypeUI();
-            loadDeliveriesData();
-        }
-
-        function updateTypeUI() {
-            const isPackage = currentTypeFilter === 'PACKAGE_DELIVERY';
-            document.getElementById('headerTitleText').innerText = isPackage ? 'Package Deliveries' : 'Ride Hailing Logs';
-            document.getElementById('cardTitleText').innerText = isPackage ? 'Recent Package Activities' : 'Recent Ride Activities';
-            document.getElementById('cardIcon').className = isPackage ? 'fas fa-box-open' : 'fas fa-car';
-
-            document.getElementById('btnTypeRides').className = 'btn ' + (!isPackage ? 'filter-btn-active' : 'filter-btn-inactive');
-            document.getElementById('btnTypePackages').className = 'btn ' + (isPackage ? 'filter-btn-active' : 'filter-btn-inactive');
-        }
 
         async function loadDeliveriesData() {
             try {
-                let url = `/api/admin/deliveries?type=${encodeURIComponent(currentTypeFilter)}`;
+                const statusFilter = document.getElementById('delivery-status-filter').value;
+                let url = `/api/admin/active-deliveries?status=${encodeURIComponent(statusFilter)}`;
                 rawDeliveries = await apiFetch(url);
                 filterDeliveriesLocal();
             } catch (e) {
@@ -319,26 +351,27 @@
                 const dropoff = (d.dropoff || '').toLowerCase();
                 const driver = (d.driver_name || '').toLowerCase();
                 const customer = (d.customer_name || '').toLowerCase();
+                const recipient = (d.recipient_name || '').toLowerCase();
                 const status = (d.status || '').toLowerCase();
+                const stage = (d.stage_label || '').toLowerCase();
                 return !query || idStr.includes(query) || d.id.toString().includes(query) ||
                     pickup.includes(query) || dropoff.includes(query) || driver.includes(query) ||
-                    customer.includes(query) || status.includes(query);
+                    customer.includes(query) || recipient.includes(query) || status.includes(query) || stage.includes(query);
             });
 
             const tbody = document.getElementById('deliveries-tbody');
             if (filtered.length === 0) {
-                const label = currentTypeFilter === 'PACKAGE_DELIVERY' ? 'packages' : 'rides';
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted-text); padding: 40px;">No active ${label} activities found.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--muted-text); padding: 40px;">No package delivery activities found.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = filtered.map(d => {
                 const status = (d.status || 'PENDING').toUpperCase();
-                const driverName = d.driver_name || 'Unassigned';
+                const driverName = d.driver_name || 'Searching...';
 
                 return `
                     <tr>
-                        <td style="font-weight: 700; color: var(--primary-color);">#${d.id}</td>
+                        <td style="font-weight: 700; color: #0D9488;">#${d.id}</td>
                         <td>
                             <div style="display: flex; flex-direction: column; gap: 4px">
                                 <div style="font-weight:700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px">
@@ -352,12 +385,23 @@
                             </div>
                         </td>
                         <td>
-                            <span class="status-badge status-${status}">${status}</span>
+                            <div style="font-weight: 700; font-size: 0.85rem">${escapeHtml(d.customer_name || 'Sender')}</div>
+                            <div style="font-size: 0.75rem; color: var(--muted-text)">${escapeHtml(d.customer_phone || '')}</div>
+                        </td>
+                        <td>
+                            <div style="font-weight: 700; font-size: 0.85rem">${escapeHtml(d.recipient_name || 'Recipient')}</div>
+                            <div style="font-size: 0.75rem; color: var(--muted-text)">${escapeHtml(d.recipient_phone || '')}</div>
                         </td>
                         <td>
                             <div style="display: flex; align-items: center; gap: 10px">
-                                <i class="fas fa-user-circle" style="color: #dee2e6; font-size: 1.2rem"></i>
+                                <i class="fas fa-user-circle" style="color: #0D9488; font-size: 1.2rem"></i>
                                 <span style="font-weight: 600; font-size: 0.85rem">${escapeHtml(driverName)}</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div>
+                                ${renderStageBadge(d.operational_stage, d.stage_label, status)}
+                                ${renderProgressStepper(d.operational_stage, status)}
                             </div>
                         </td>
                         <td>
@@ -370,28 +414,60 @@
             }).join('');
         }
 
+        function getStageStepIndex(stage) {
+            if (stage === 'AWAITING_DRIVER') return 1;
+            if (stage === 'DRIVER_ASSIGNED' || stage === 'DRIVER_APPROACHING_PICKUP') return 2;
+            if (stage === 'DRIVER_ARRIVED_AT_PICKUP') return 3;
+            if (stage === 'PACKAGE_COLLECTED' || stage === 'IN_TRANSIT') return 4;
+            if (stage === 'DELIVERED') return 5;
+            return 0;
+        }
+
+        function renderProgressStepper(stage, status) {
+            if (status === 'CANCELLED' || status === 'REJECTED' || stage === 'CANCELLED' || stage === 'REJECTED') {
+                return `<div class="progress-stepper" title="Terminated"><span style="font-size:0.65rem; color:#991B1B; font-weight:700">• Terminated</span></div>`;
+            }
+            const currentStep = getStageStepIndex(stage);
+            let html = '<div class="progress-stepper" title="Stage ' + currentStep + ' of 5">';
+            for (let i = 1; i <= 5; i++) {
+                const dotClass = i < currentStep ? 'stepper-dot completed' : (i === currentStep ? 'stepper-dot active' : 'stepper-dot');
+                html += `<div class="${dotClass}"></div>`;
+                if (i < 5) {
+                    const lineClass = i < currentStep ? 'stepper-line completed' : 'stepper-line';
+                    html += `<div class="${lineClass}"></div>`;
+                }
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function renderStageBadge(stage, stageLabel, rawStatus) {
+            const label = stageLabel || stage || rawStatus || 'PENDING';
+            const effStage = stage || rawStatus || 'PENDING';
+            return `<span class="status-badge status-${effStage}"><i class="fas fa-box"></i> ${escapeHtml(label)}</span>`;
+        }
+
         function showDetailsModal(id) {
             const d = (rawDeliveries || []).find(item => item.id === id);
             if (!d) return;
 
-            document.getElementById('modalTitle').innerText = (currentTypeFilter === 'PACKAGE_DELIVERY' ? 'Package Delivery Details' : 'Ride Hailing Details');
             document.getElementById('modalOrderId').innerText = '#' + d.id;
-            document.getElementById('modalCustomer').innerText = d.customer_name || 'N/A';
+            document.getElementById('modalCustomer').innerText = d.customer_name || 'Sender';
             document.getElementById('modalCustomerPhone').innerText = d.customer_phone || 'N/A';
+            document.getElementById('modalRecipient').innerText = d.recipient_name || 'Recipient';
+            document.getElementById('modalRecipientPhone').innerText = d.recipient_phone || 'N/A';
             document.getElementById('modalPickup').innerText = d.pickup || 'N/A';
             document.getElementById('modalDropoff').innerText = d.dropoff || 'N/A';
             document.getElementById('modalDriver').innerText = d.driver_name || 'Unassigned';
             document.getElementById('modalDriverPhone').innerText = d.driver_phone || 'N/A';
-            document.getElementById('modalVehicleType').innerText = d.vehicle_type || 'Car';
             document.getElementById('modalAmount').innerText = 'GH₵' + (d.amount || 0).toFixed(2);
 
             const status = (d.status || 'PENDING').toUpperCase();
             const statusEl = document.getElementById('modalStatus');
-            statusEl.innerText = status;
-            statusEl.className = 'status-badge status-' + status;
+            statusEl.innerText = d.stage_label || status;
+            statusEl.className = 'status-badge status-' + (d.operational_stage || status);
 
             document.getElementById('modalCreatedAt').innerText = d.created_at || 'N/A';
-
             document.getElementById('deliveryDetailsModal').style.display = 'flex';
         }
 
@@ -402,6 +478,30 @@
         function escapeHtml(text) {
             if (!text) return "";
             return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function initDeliveriesWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/ADMIN_deliveries`;
+            try {
+                deliveriesWs = new WebSocket(wsUrl);
+                deliveriesWs.onmessage = (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        let payload = msg.payload || msg;
+                        if (typeof payload === 'string') {
+                            try { payload = JSON.parse(payload); } catch (_) {}
+                        }
+                        if (payload && payload.service_type === 'DELIVERY') {
+                            const idx = rawDeliveries.findIndex(r => r.id === payload.id);
+                            if (idx >= 0) rawDeliveries[idx] = Object.assign({}, rawDeliveries[idx], payload);
+                            else rawDeliveries.unshift(payload);
+                            filterDeliveriesLocal();
+                        }
+                    } catch (e) {}
+                };
+                deliveriesWs.onclose = () => setTimeout(initDeliveriesWebSocket, 5000);
+            } catch (e) {}
         }
     </script>
 </body>

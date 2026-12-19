@@ -346,6 +346,13 @@
             <!-- Platform & Driver Metrics -->
             <div class="stat-card">
                 <div class="stat-info">
+                    <span class="label">Total Active Jobs</span>
+                    <span class="value" id="stat-total-active-jobs" style="color: var(--primary-color)">0</span>
+                </div>
+                <div class="stat-icon icon-purple"><i class="fas fa-layer-group"></i></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-info">
                     <span class="label">Total Drivers</span>
                     <span class="value" id="stat-total-drivers">0</span>
                 </div>
@@ -547,15 +554,21 @@
 
         function updateStatsUI(data) {
             if (!data) return;
-            document.getElementById('stat-active-rides').innerText = data.activeRides || 0;
+            const activeR = data.activeRides || 0;
+            const activeD = data.activeDeliveries || 0;
+
+            document.getElementById('stat-active-rides').innerText = activeR;
             document.getElementById('stat-completed-rides').innerText = data.completedRides || 0;
             document.getElementById('stat-cancelled-rides').innerText = data.cancelledRides || 0;
             document.getElementById('stat-total-rides').innerText = data.totalRides || 0;
 
-            document.getElementById('stat-active-deliveries').innerText = data.activeDeliveries || 0;
+            document.getElementById('stat-active-deliveries').innerText = activeD;
             document.getElementById('stat-completed-deliveries').innerText = data.completedDeliveries || 0;
             document.getElementById('stat-cancelled-deliveries').innerText = data.cancelledDeliveries || 0;
             document.getElementById('stat-total-deliveries').innerText = data.totalDeliveries || 0;
+
+            const totalActiveEl = document.getElementById('stat-total-active-jobs');
+            if (totalActiveEl) totalActiveEl.innerText = activeR + activeD;
 
             document.getElementById('stat-total-drivers').innerText = data.totalDrivers || 0;
             document.getElementById('stat-pending-count').innerText = data.pendingCount || 0;
@@ -575,15 +588,21 @@
             try {
                 const stats = await apiFetch('/api/admin/operational-stats');
                 if (stats) {
-                    document.getElementById('stat-active-rides').innerText = stats.activeRides || 0;
+                    const activeR = stats.activeRides || 0;
+                    const activeD = stats.activeDeliveries || 0;
+
+                    document.getElementById('stat-active-rides').innerText = activeR;
                     document.getElementById('stat-completed-rides').innerText = stats.completedRides || 0;
                     document.getElementById('stat-cancelled-rides').innerText = stats.cancelledRides || 0;
                     document.getElementById('stat-total-rides').innerText = stats.totalRides || 0;
 
-                    document.getElementById('stat-active-deliveries').innerText = stats.activeDeliveries || 0;
+                    document.getElementById('stat-active-deliveries').innerText = activeD;
                     document.getElementById('stat-completed-deliveries').innerText = stats.completedDeliveries || 0;
                     document.getElementById('stat-cancelled-deliveries').innerText = stats.cancelledDeliveries || 0;
                     document.getElementById('stat-total-deliveries').innerText = stats.totalDeliveries || 0;
+
+                    const totalActiveEl = document.getElementById('stat-total-active-jobs');
+                    if (totalActiveEl) totalActiveEl.innerText = activeR + activeD;
                 }
             } catch (e) {
                 console.warn('Error refreshing operational stats:', e);

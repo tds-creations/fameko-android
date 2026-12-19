@@ -331,6 +331,10 @@ fun Application.configureRouting() {
                     call.respondStaticHtml("admin_customers.html")
                 }
 
+                get("/rides") {
+                    call.respondStaticHtml("admin_rides.html")
+                }
+
                 get("/deliveries") {
                     call.respondStaticHtml("admin_deliveries.html")
                 }

@@ -14,6 +14,7 @@ function autoDetectActivePage() {
     if (path.startsWith('/admin/drivers') || path.startsWith('/admin/driver/')) return 'drivers';
     if (path.startsWith('/admin/fleet-owners') || path.startsWith('/admin/fleet-owner/') || path.startsWith('/admin/fleet')) return 'fleet-owners';
     if (path.startsWith('/admin/customers') || path.startsWith('/admin/customer/')) return 'customers';
+    if (path.startsWith('/admin/rides') || path.startsWith('/admin/ride/')) return 'rides';
     if (path.startsWith('/admin/deliveries') || path.startsWith('/admin/delivery/')) return 'deliveries';
     if (path.startsWith('/admin/daily-payments')) return 'daily-payments';
     if (path.startsWith('/admin/rentals')) return 'rentals';
@@ -76,8 +77,11 @@ function renderSidebar(explicitActivePage) {
                 <li class="${activePage === 'customers' ? 'active' : ''}" onclick="window.location='/admin/customers'" data-title="Customers">
                     <i class="fas fa-user-group"></i> <span>Customers</span>
                 </li>
+                <li class="${activePage === 'rides' ? 'active' : ''}" onclick="window.location='/admin/rides'" data-title="Rides">
+                    <i class="fas fa-car-side"></i> <span>Rides</span>
+                </li>
                 <li class="${activePage === 'deliveries' ? 'active' : ''}" onclick="window.location='/admin/deliveries'" data-title="Deliveries">
-                    <i class="fas fa-route"></i> <span>Deliveries</span>
+                    <i class="fas fa-boxes-packing"></i> <span>Deliveries</span>
                 </li>
                 <li class="${activePage === 'daily-payments' ? 'active' : ''}" onclick="window.location='/admin/daily-payments'" data-title="Daily Payments">
                     <i class="fas fa-money-check-dollar"></i> <span>Daily Payments</span>
