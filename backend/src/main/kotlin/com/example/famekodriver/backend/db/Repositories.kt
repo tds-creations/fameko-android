@@ -1431,26 +1431,22 @@ object DatabaseRepository {
         val hasPkgCategory = !packageCategory.isNullOrBlank()
         val hasRecipient = !recipientName.isNullOrBlank() || !recipientPhone.isNullOrBlank()
 
-        fun isDeliveryKeyword(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel") || s.contains("cargo") || s.contains("dispatch") || s.contains("freight") || s.contains("express")
-        fun isRideKeyword(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("hailing")
+        fun isDeliveryType(s: String) = s.contains("delivery") || s.contains("package") || s.contains("courier") || s.contains("parcel") || s.contains("cargo") || s.contains("dispatch") || s.contains("freight") || s.contains("express") || s.contains("okada") || s.contains("bike") || s.contains("motorcycle") || s.contains("truck") || s.contains("aboboyaa")
 
-        val delIsDelivery = isDeliveryKeyword(delType)
-        val ordIsDelivery = isDeliveryKeyword(ordType)
+        fun isRideType(s: String) = s.contains("ride") || s.contains("passenger") || s.contains("hailing") || s.contains("basic") || s.contains("standard") || s.contains("executive") || s.contains("economy") || s.contains("comfort") || s.contains("pragya") || s.contains("car") || s.contains("saloon") || s.contains("taxi")
 
-        val delIsRide = isRideKeyword(delType)
-        val ordIsRide = isRideKeyword(ordType)
+        // 1. Check delivery_service_type from deliveries table first
+        if (isDeliveryType(delType)) return "DELIVERY"
+        if (isRideType(delType)) return "RIDE"
 
-        // 1. Explicit Delivery Indicators (package category, recipient info, or delivery keywords)
-        if (hasPkgCategory || hasRecipient || delIsDelivery || ordIsDelivery) {
-            return "DELIVERY"
-        }
+        // 2. Check package metadata & recipient info
+        if (hasPkgCategory || hasRecipient) return "DELIVERY"
 
-        // 2. Explicit Ride Indicators (ride/passenger keywords or no recipient & no package category)
-        if (delIsRide || ordIsRide || (!hasPkgCategory && !hasRecipient)) {
-            return "RIDE"
-        }
+        // 3. Check order_type from orders table
+        if (isDeliveryType(ordType)) return "DELIVERY"
+        if (isRideType(ordType)) return "RIDE"
 
-        return "UNKNOWN"
+        return "RIDE"
     }
 
     fun getAllOrders(regionFilter: String? = null): List<Map<String, Any>> {
