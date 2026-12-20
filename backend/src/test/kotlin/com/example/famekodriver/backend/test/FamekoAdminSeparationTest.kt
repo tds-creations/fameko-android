@@ -166,4 +166,18 @@ class FamekoAdminSeparationTest {
             assertTrue("SchemaValidator must validate all 30 core tables", valContent.contains("schema_version") && valContent.contains("system_settings") && valContent.contains("movement_logs"))
         }
     }
+
+    // Test 9: Verify provisionInitialSuperAdmin method implementation
+    @Test
+    fun testSuperAdminProvisioningMethod() {
+        val sourceFile = java.io.File("src/main/kotlin/com/example/famekodriver/backend/db/DatabaseInitializer.kt")
+        if (sourceFile.exists()) {
+            val content = sourceFile.readText()
+            assertTrue("DatabaseInitializer must contain provisionInitialSuperAdmin function", content.contains("fun provisionInitialSuperAdmin"))
+            assertTrue("DatabaseInitializer must check for existing SUPERADMIN account", content.contains("SELECT COUNT(*) FROM admins WHERE UPPER(role) = 'SUPERADMIN'"))
+            assertTrue("DatabaseInitializer must check FAMEKO_SUPERADMIN_EMAIL env variable", content.contains("FAMEKO_SUPERADMIN_EMAIL"))
+            assertTrue("DatabaseInitializer must check FAMEKO_SUPERADMIN_INITIAL_PASSWORD env variable", content.contains("FAMEKO_SUPERADMIN_INITIAL_PASSWORD"))
+            assertTrue("DatabaseInitializer must hash SuperAdmin password using BCrypt", content.contains("BCrypt.hashpw"))
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.example.famekodriver.backend.db
 import com.example.famekodriver.core.network.DatabaseConfig
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import org.mindrot.jbcrypt.BCrypt
 import java.sql.Connection
 import javax.sql.DataSource
 
@@ -95,6 +96,7 @@ object DatabaseInitializer {
                         seedRideCategories(conn)
                         seedSystemSettings(conn)
                         seedGhanaMapFeatures(conn)
+                        provisionInitialSuperAdmin(conn)
                         SchemaValidator.checkSchemaIntegrity(conn)
                         recordSchemaVersion(conn, 1, "Centralized Baseline Schema V1")
                         println("Database initialization complete.")
@@ -928,6 +930,73 @@ object DatabaseInitializer {
             }
         } catch (e: Exception) {
             println("Error seeding Ghana Map Features: ${e.message}")
+        }
+    }
+
+    private fun provisionInitialSuperAdmin(conn: Connection) {
+        try {
+            val checkSql = "SELECT COUNT(*) FROM admins WHERE UPPER(role) = 'SUPERADMIN' AND is_active = TRUE"
+            val rs = conn.createStatement().executeQuery(checkSql)
+            if (rs.next() && rs.getInt(1) > 0) {
+                println("DatabaseInitializer: Active SUPERADMIN account exists. Preserving existing SuperAdmin credentials.")
+                return
+            }
+
+            println("DatabaseInitializer: No active SUPERADMIN account found. Provisioning initial SuperAdmin...")
+
+            val email = System.getenv("FAMEKO_SUPERADMIN_EMAIL")
+                ?: System.getenv("SUPERADMIN_EMAIL")
+                ?: System.getenv("INITIAL_SUPERADMIN_EMAIL")
+
+            val password = System.getenv("FAMEKO_SUPERADMIN_INITIAL_PASSWORD")
+                ?: System.getenv("SUPERADMIN_INITIAL_PASSWORD")
+                ?: System.getenv("INITIAL_SUPERADMIN_PASSWORD")
+
+            val username = System.getenv("FAMEKO_SUPERADMIN_USERNAME")
+                ?: System.getenv("SUPERADMIN_USERNAME")
+                ?: System.getenv("INITIAL_SUPERADMIN_USERNAME")
+                ?: "admin"
+
+            if (email.isNullOrBlank() || password.isNullOrBlank()) {
+                val msg = "CRITICAL CONFIGURATION ERROR: No active SUPERADMIN account exists in PostgreSQL, and required bootstrap environment variables (FAMEKO_SUPERADMIN_EMAIL and FAMEKO_SUPERADMIN_INITIAL_PASSWORD) are missing or blank."
+                println("DatabaseInitializer FAIL: $msg")
+                throw IllegalStateException(msg)
+            }
+
+            val cleanEmail = email.trim().lowercase()
+            val cleanUser = username.trim()
+            val cleanPass = password.trim()
+
+            if (cleanPass.length < 8) {
+                throw IllegalArgumentException("CRITICAL CONFIGURATION ERROR: Initial SuperAdmin password in FAMEKO_SUPERADMIN_INITIAL_PASSWORD must be at least 8 characters.")
+            }
+
+            val hashedPassword = BCrypt.hashpw(cleanPass, BCrypt.gensalt())
+
+            val insertSql = """
+                INSERT INTO admins (username, email, password, role, region, can_manage_drivers, can_view_analytics, can_manage_orders, can_manage_admins, is_active)
+                VALUES (?, ?, ?, 'SUPERADMIN', NULL, TRUE, TRUE, TRUE, TRUE, TRUE)
+                ON CONFLICT (username) DO NOTHING
+            """.trimIndent()
+
+            conn.prepareStatement(insertSql).use { stmt ->
+                stmt.setString(1, cleanUser)
+                stmt.setString(2, cleanEmail)
+                stmt.setString(3, hashedPassword)
+                val rows = stmt.executeUpdate()
+                if (rows > 0) {
+                    println("DatabaseInitializer: Initial SUPERADMIN account successfully provisioned for username '$cleanUser'.")
+                } else {
+                    println("DatabaseInitializer: SUPERADMIN provisioning skipped (username '$cleanUser' already exists).")
+                }
+            }
+        } catch (e: Exception) {
+            if (e is IllegalStateException || e is IllegalArgumentException) {
+                throw e
+            } else {
+                println("DatabaseInitializer Error (provisionInitialSuperAdmin): ${e.message}")
+                throw IllegalStateException("Failed to provision initial SuperAdmin account: ${e.message}", e)
+            }
         }
     }
 
