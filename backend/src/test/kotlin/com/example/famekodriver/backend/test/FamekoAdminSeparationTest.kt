@@ -180,4 +180,17 @@ class FamekoAdminSeparationTest {
             assertTrue("DatabaseInitializer must hash SuperAdmin password using BCrypt", content.contains("BCrypt.hashpw"))
         }
     }
+
+    // Test 10: Verify login.html email input attributes and form action
+    @Test
+    fun testAdminEmailLoginFormAttributes() {
+        val stream: InputStream? = javaClass.classLoader.getResourceAsStream("static/login.html")
+        assertNotNull("static/login.html must exist on classpath", stream)
+        val content = stream?.bufferedReader()?.use { it.readText() } ?: ""
+
+        assertTrue("login.html must contain email input label", content.contains("Email Address"))
+        assertTrue("login.html must contain type=\"email\"", content.contains("type=\"email\""))
+        assertTrue("login.html must contain name=\"email\"", content.contains("name=\"email\""))
+        assertTrue("login.html must contain autocomplete=\"username\"", content.contains("autocomplete=\"username\""))
+    }
 }

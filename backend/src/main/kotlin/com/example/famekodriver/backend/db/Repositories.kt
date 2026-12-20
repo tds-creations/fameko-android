@@ -4659,11 +4659,15 @@ object DatabaseRepository {
         }
     }
 
-    fun validateAdmin(user: String, pass: String): AdminPrincipal? {
+    fun validateAdmin(userOrEmail: String, pass: String): AdminPrincipal? {
+        val cleanIdentifier = userOrEmail.trim()
+        if (cleanIdentifier.isBlank() || pass.isBlank()) return null
+
         DatabaseInitializer.getDataSource().connection.use { conn ->
-            val sql = "SELECT id, role, region, can_view_analytics, password FROM admins WHERE username = ? AND is_active = true"
+            val sql = "SELECT id, username, role, region, can_view_analytics, password FROM admins WHERE (LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?)) AND is_active = true"
             val stmt = conn.prepareStatement(sql)
-            stmt.setString(1, user)
+            stmt.setString(1, cleanIdentifier)
+            stmt.setString(2, cleanIdentifier)
             val rs = stmt.executeQuery()
             if (rs.next()) {
                 val dbPass = rs.getString("password")
@@ -4693,7 +4697,7 @@ object DatabaseRepository {
                         }
                     }
                     return AdminPrincipal(
-                        user,
+                        rs.getString("username"),
                         rs.getString("role"),
                         rs.getString("region"),
                         rs.getBoolean("can_view_analytics")

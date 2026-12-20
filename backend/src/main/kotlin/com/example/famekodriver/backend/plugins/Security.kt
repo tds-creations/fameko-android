@@ -49,7 +49,7 @@ fun Application.configureSecurity() {
         }
 
         form("auth-form") {
-            userParamName = "username"
+            userParamName = "email"
             passwordParamName = "password"
             validate { credentials ->
                 DatabaseRepository.validateAdmin(credentials.name, credentials.password)
