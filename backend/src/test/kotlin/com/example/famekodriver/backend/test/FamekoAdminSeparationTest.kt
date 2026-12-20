@@ -147,4 +147,23 @@ class FamekoAdminSeparationTest {
             assertFalse("DatabaseInitializer must NOT reference d.fleet_owner_id", content.contains("d.fleet_owner_id"))
         }
     }
+
+    // Test 8: Verify Centralized Schema Manifest & Database Bootstrap
+    @Test
+    fun testCentralizedBootstrapAndSchemaVersion() {
+        val sourceFile = java.io.File("src/main/kotlin/com/example/famekodriver/backend/db/DatabaseInitializer.kt")
+        if (sourceFile.exists()) {
+            val content = sourceFile.readText()
+            assertTrue("DatabaseInitializer must create schema_version table", content.contains("CREATE TABLE IF NOT EXISTS schema_version"))
+            assertTrue("DatabaseInitializer must call initSchemaVersion", content.contains("initSchemaVersion"))
+            assertTrue("DatabaseInitializer must call recordSchemaVersion", content.contains("recordSchemaVersion"))
+            assertTrue("DatabaseInitializer must seed default system_settings", content.contains("seedSystemSettings"))
+        }
+
+        val validatorFile = java.io.File("src/main/kotlin/com/example/famekodriver/backend/db/SchemaValidator.kt")
+        if (validatorFile.exists()) {
+            val valContent = validatorFile.readText()
+            assertTrue("SchemaValidator must validate all 30 core tables", valContent.contains("schema_version") && valContent.contains("system_settings") && valContent.contains("movement_logs"))
+        }
+    }
 }

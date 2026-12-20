@@ -86,13 +86,17 @@ object DatabaseInitializer {
                     }
 
                     try {
-                        println("Database connection established. Running migrations...")
+                        println("Database connection established. Running centralized bootstrap & migrations...")
+                        initSchemaVersion(conn)
                         createTables(conn)
                         migrateTables(conn)
                         migrateFleetOwners(conn)
+                        seedPricingConfig(conn)
                         seedRideCategories(conn)
+                        seedSystemSettings(conn)
                         seedGhanaMapFeatures(conn)
                         SchemaValidator.checkSchemaIntegrity(conn)
+                        recordSchemaVersion(conn, 1, "Centralized Baseline Schema V1")
                         println("Database initialization complete.")
                     } finally {
                         if (isPostgres) {
@@ -117,8 +121,39 @@ object DatabaseInitializer {
 
     fun getDataSource(): DataSource = dataSource ?: init()
 
+    private fun initSchemaVersion(conn: Connection) {
+        val sql = """
+            CREATE TABLE IF NOT EXISTS schema_version (
+                version INTEGER PRIMARY KEY,
+                description TEXT NOT NULL,
+                installed_on TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """.trimIndent()
+        conn.createStatement().execute(sql)
+    }
+
+    private fun recordSchemaVersion(conn: Connection, version: Int, description: String) {
+        val sql = """
+            INSERT INTO schema_version (version, description)
+            VALUES (?, ?)
+            ON CONFLICT (version) DO UPDATE SET description = EXCLUDED.description
+        """.trimIndent()
+        conn.prepareStatement(sql).use { stmt ->
+            stmt.setInt(1, version)
+            stmt.setString(2, description)
+            stmt.executeUpdate()
+        }
+    }
+
     private fun createTables(conn: Connection) {
         val statements = listOf(
+            """
+            CREATE TABLE IF NOT EXISTS schema_version (
+                version INTEGER PRIMARY KEY,
+                description TEXT NOT NULL,
+                installed_on TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS admins (
                 id SERIAL PRIMARY KEY,
@@ -136,6 +171,28 @@ object DatabaseInitializer {
             )
             """.trimIndent(),
             """
+            CREATE TABLE IF NOT EXISTS customers (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                phone TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                region TEXT,
+                default_address TEXT,
+                profile_picture TEXT,
+                wallet_balance DOUBLE PRECISION DEFAULT 0.0,
+                rewards_points INTEGER DEFAULT 0,
+                completed_rides INTEGER DEFAULT 0,
+                unlocked_rewards INTEGER DEFAULT 0,
+                redeemed_rewards INTEGER DEFAULT 0,
+                rating DOUBLE PRECISION DEFAULT 5.0,
+                fcm_token TEXT,
+                firebase_uid TEXT UNIQUE,
+                is_active BOOLEAN DEFAULT TRUE,
+                date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
             CREATE TABLE IF NOT EXISTS drivers (
                 id SERIAL PRIMARY KEY,
                 full_name TEXT NOT NULL,
@@ -147,9 +204,13 @@ object DatabaseInitializer {
                 vehicle_type TEXT,
                 vehicle_number TEXT,
                 vehicle_model TEXT,
+                vehicle_category TEXT DEFAULT 'Basic',
                 status TEXT DEFAULT 'PENDING',
                 is_online BOOLEAN DEFAULT FALSE,
                 service_types TEXT DEFAULT 'BOTH',
+                user_role TEXT DEFAULT 'DRIVER',
+                company_name TEXT,
+                registration_number TEXT,
                 profile_picture TEXT,
                 license_image TEXT,
                 id_front_image TEXT,
@@ -163,38 +224,72 @@ object DatabaseInitializer {
                 rating_count INTEGER DEFAULT 0,
                 daily_fee_paid_at DATE,
                 daily_fee_expires_at TIMESTAMP,
+                fcm_token TEXT,
+                firebase_uid TEXT UNIQUE,
+                is_active BOOLEAN DEFAULT TRUE,
                 date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
-            CREATE TABLE IF NOT EXISTS customers (
+            CREATE TABLE IF NOT EXISTS fleet_owners (
                 id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL,
+                full_name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
                 phone TEXT UNIQUE NOT NULL,
                 password TEXT NOT NULL,
+                company_name TEXT NOT NULL,
+                registration_number TEXT,
                 region TEXT,
-                default_address TEXT,
+                status TEXT DEFAULT 'PENDING',
                 profile_picture TEXT,
+                id_front_image TEXT,
+                id_back_image TEXT,
+                business_certificate TEXT,
+                emergency_contact_1 TEXT,
+                emergency_contact_2 TEXT,
+                fcm_token TEXT,
+                firebase_uid TEXT UNIQUE,
                 is_active BOOLEAN DEFAULT TRUE,
-                date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS driver_stats (
+                driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE,
+                total_trips INTEGER DEFAULT 0,
+                completed_trips INTEGER DEFAULT 0,
+                cancelled_trips INTEGER DEFAULT 0,
+                total_earnings NUMERIC(12, 2) DEFAULT 0.0,
+                rating DOUBLE PRECISION DEFAULT 5.0,
+                acceptance_rate DOUBLE PRECISION DEFAULT 100.0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS driver_wallets (
+                driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE,
+                balance DOUBLE PRECISION DEFAULT 0.0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS pricing_config (
                 id SERIAL PRIMARY KEY,
-                base_fare NUMERIC(12, 2) DEFAULT 0.0,
-                per_km_rate NUMERIC(12, 2) DEFAULT 0.0,
-                per_minute_rate NUMERIC(12, 2) DEFAULT 0.0,
-                min_fare NUMERIC(12, 2) DEFAULT 0.0,
-                milestone_interval INTEGER DEFAULT 0,
-                milestone_discount_percent INTEGER DEFAULT 0,
+                base_fare NUMERIC(12, 2) DEFAULT 5.0,
+                per_km_rate NUMERIC(12, 2) DEFAULT 2.0,
+                per_minute_rate NUMERIC(12, 2) DEFAULT 0.5,
+                min_fare NUMERIC(12, 2) DEFAULT 10.0,
+                milestone_interval INTEGER DEFAULT 50,
+                milestone_discount_percent INTEGER DEFAULT 10,
                 everyday_discount_enabled BOOLEAN DEFAULT TRUE,
-                everyday_discount_percent INTEGER DEFAULT 10,
-                driver_commission_percent DOUBLE PRECISION DEFAULT 0.0,
+                everyday_discount_percent INTEGER DEFAULT 13,
                 peak_multiplier DOUBLE PRECISION DEFAULT 1.0,
-                daily_service_fee NUMERIC(12, 2) DEFAULT 0.0,
+                airport_toll_fee DOUBLE PRECISION DEFAULT 20.0,
+                driver_commission_percent DOUBLE PRECISION DEFAULT 15.0,
+                daily_service_fee NUMERIC(12, 2) DEFAULT 10.0,
+                min_balance_to_online DOUBLE PRECISION DEFAULT -50.0,
                 rental_daily_rate NUMERIC(12, 2) DEFAULT 400.0,
                 rental_commission_percent DOUBLE PRECISION DEFAULT 15.0,
                 rental_owner_commission_percent DOUBLE PRECISION DEFAULT 7.5,
@@ -204,22 +299,28 @@ object DatabaseInitializer {
             )
             """.trimIndent(),
             """
-            CREATE TABLE IF NOT EXISTS share_trip_tokens (
+            CREATE TABLE IF NOT EXISTS ride_categories (
                 id SERIAL PRIMARY KEY,
-                token_hash TEXT NOT NULL UNIQUE,
-                trip_id INTEGER NOT NULL,
-                trip_type TEXT NOT NULL,
-                created_by_user_id INTEGER NOT NULL,
-                expires_at TIMESTAMP NOT NULL,
-                revoked_at TIMESTAMP,
-                is_revoked BOOLEAN DEFAULT FALSE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                service_id TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                icon TEXT DEFAULT 'car',
+                service_type TEXT DEFAULT 'RIDE_HAILING',
+                base_fare NUMERIC(12, 2) DEFAULT 5.0,
+                per_km_rate NUMERIC(12, 2) DEFAULT 2.0,
+                per_minute_rate NUMERIC(12, 2) DEFAULT 0.5,
+                min_fare NUMERIC(12, 2) DEFAULT 10.0,
+                driver_commission_percent DOUBLE PRECISION DEFAULT 15.0,
+                is_active BOOLEAN DEFAULT TRUE,
+                display_order INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS rental_vehicles (
                 id SERIAL PRIMARY KEY,
-                owner_id INTEGER NOT NULL,
+                owner_id INTEGER REFERENCES fleet_owners(id) ON DELETE CASCADE,
                 name TEXT NOT NULL,
                 model TEXT,
                 vehicle_type TEXT NOT NULL,
@@ -250,10 +351,12 @@ object DatabaseInitializer {
             """
             CREATE TABLE IF NOT EXISTS rentals (
                 id SERIAL PRIMARY KEY,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
-                vehicle_id INTEGER REFERENCES rental_vehicles(id) NOT NULL,
-                driver_id INTEGER REFERENCES drivers(id),
-                pickup_location TEXT,
+                booking_code TEXT UNIQUE,
+                customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE NOT NULL,
+                vehicle_id INTEGER REFERENCES rental_vehicles(id) ON DELETE CASCADE NOT NULL,
+                driver_id INTEGER REFERENCES drivers(id) ON DELETE SET NULL,
+                fleet_owner_id INTEGER REFERENCES fleet_owners(id) ON DELETE SET NULL,
+                pickup_location TEXT NOT NULL,
                 destination_location TEXT,
                 pickup_lat DOUBLE PRECISION,
                 pickup_lng DOUBLE PRECISION,
@@ -261,102 +364,80 @@ object DatabaseInitializer {
                 destination_lng DOUBLE PRECISION,
                 stops TEXT,
                 total_price NUMERIC(12, 2) NOT NULL,
+                owner_earnings NUMERIC(12, 2),
+                customer_service_fee NUMERIC(12, 2),
                 status TEXT DEFAULT 'PENDING',
-                booking_code TEXT UNIQUE,
                 trip_notes TEXT,
                 start_time TIMESTAMP,
-                is_self_drive BOOLEAN DEFAULT FALSE,
+                is_self_drive BOOLEAN DEFAULT TRUE,
                 is_unlocked BOOLEAN DEFAULT FALSE,
                 payment_method TEXT DEFAULT 'ELECTRONIC',
-                payment_status TEXT DEFAULT 'PENDING',
+                payment_status TEXT DEFAULT 'UNPAID',
                 duration_hours INTEGER DEFAULT 24,
                 handover_checklist TEXT,
                 handover_fuel_level TEXT,
                 handover_damage_notes TEXT,
                 handover_photos TEXT,
+                handover_verification_code TEXT,
                 return_checklist TEXT,
                 return_fuel_level TEXT,
                 return_odometer_km DOUBLE PRECISION,
                 return_damage_notes TEXT,
                 return_photos TEXT,
-                handover_verification_code TEXT,
+                customer_licence_ref TEXT,
+                customer_licence_uploaded_at TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS rental_reviews (
                 id SERIAL PRIMARY KEY,
-                rental_id INTEGER REFERENCES rentals(id) NOT NULL,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
-                vehicle_id INTEGER REFERENCES rental_vehicles(id) NOT NULL,
+                rental_id INTEGER REFERENCES rentals(id) ON DELETE CASCADE NOT NULL,
+                customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE NOT NULL,
+                vehicle_id INTEGER REFERENCES rental_vehicles(id) ON DELETE CASCADE NOT NULL,
                 rating DOUBLE PRECISION NOT NULL,
-                review_text TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS notifications (
-                id SERIAL PRIMARY KEY,
-                user_id INTEGER NOT NULL,
-                user_type TEXT NOT NULL,
-                title TEXT NOT NULL,
-                message TEXT NOT NULL,
-                type TEXT NOT NULL,
-                is_read BOOLEAN DEFAULT FALSE,
+                comment TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS orders (
                 id SERIAL PRIMARY KEY,
-                customer_id INTEGER REFERENCES customers(id) NOT NULL,
+                customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE NOT NULL,
                 total_amount NUMERIC(12, 2) NOT NULL,
                 original_fare NUMERIC(12, 2),
                 discount_type TEXT DEFAULT 'NONE',
                 discount_percent INTEGER DEFAULT 0,
                 discount_amount NUMERIC(12, 2) DEFAULT 0.0,
-                status TEXT DEFAULT 'Pending',
-                pickup_location TEXT,
-                dropoff_location TEXT,
-                verification_pin VARCHAR(4),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS fleet_owners (
-                id SERIAL PRIMARY KEY,
-                full_name TEXT NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                phone TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                company_name TEXT NOT NULL,
-                registration_number TEXT,
-                region TEXT,
                 status TEXT DEFAULT 'PENDING',
-                profile_picture TEXT,
-                id_front_image TEXT,
-                id_back_image TEXT,
-                business_certificate TEXT,
-                fcm_token TEXT,
-                is_active BOOLEAN DEFAULT TRUE,
-                date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                pickup_location TEXT NOT NULL,
+                dropoff_location TEXT NOT NULL,
+                verification_pin VARCHAR(4),
+                scheduled_time TIMESTAMP,
+                recipient_name TEXT,
+                recipient_phone TEXT,
+                package_category TEXT,
+                package_weight_size TEXT,
+                is_fragile BOOLEAN DEFAULT FALSE,
+                package_notes TEXT,
+                order_type TEXT DEFAULT 'RIDE_HAILING',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
             CREATE TABLE IF NOT EXISTS deliveries (
                 id SERIAL PRIMARY KEY,
                 order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE NOT NULL,
-                driver_id INTEGER REFERENCES drivers(id),
-                pickup_location TEXT,
-                dropoff_location TEXT,
+                driver_id INTEGER REFERENCES drivers(id) ON DELETE SET NULL,
+                pickup_location TEXT NOT NULL,
+                dropoff_location TEXT NOT NULL,
                 pickup_lat DOUBLE PRECISION,
                 pickup_lng DOUBLE PRECISION,
                 dropoff_lat DOUBLE PRECISION,
                 dropoff_lng DOUBLE PRECISION,
                 status TEXT DEFAULT 'PENDING',
                 service_type TEXT,
-                distance_km DOUBLE PRECISION,
+                distance_km DOUBLE PRECISION DEFAULT 0.0,
                 estimated_earnings DOUBLE PRECISION DEFAULT 0.0,
                 pickup_eta_min DOUBLE PRECISION,
                 original_fare DOUBLE PRECISION,
@@ -371,10 +452,10 @@ object DatabaseInitializer {
             CREATE TABLE IF NOT EXISTS payments (
                 id SERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL,
-                user_type TEXT NOT NULL,
+                user_type TEXT NOT NULL DEFAULT 'CUSTOMER',
                 amount NUMERIC(12, 2) NOT NULL,
                 payment_type TEXT NOT NULL,
-                reference TEXT UNIQUE,
+                reference TEXT UNIQUE NOT NULL,
                 status TEXT DEFAULT 'PENDING',
                 order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
                 rental_id INTEGER REFERENCES rentals(id) ON DELETE SET NULL,
@@ -383,32 +464,225 @@ object DatabaseInitializer {
             )
             """.trimIndent(),
             """
-            CREATE TABLE IF NOT EXISTS driver_stats (
+            CREATE TABLE IF NOT EXISTS wallet_topups (
+                id SERIAL PRIMARY KEY,
+                driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+                amount DOUBLE PRECISION NOT NULL,
+                payment_type TEXT DEFAULT 'WALLET_TOPUP',
+                reference_code TEXT UNIQUE NOT NULL,
+                status TEXT DEFAULT 'PENDING',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS notifications (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                user_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                type TEXT DEFAULT 'GENERAL',
+                is_read BOOLEAN DEFAULT FALSE,
+                rental_id INTEGER REFERENCES rentals(id) ON DELETE SET NULL,
+                booking_code TEXT,
+                vehicle_id INTEGER REFERENCES rental_vehicles(id) ON DELETE SET NULL,
+                target_screen TEXT,
+                action_payload TEXT,
+                read_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS notification_outbox (
+                id SERIAL PRIMARY KEY,
+                notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL,
+                event_type TEXT NOT NULL,
+                recipient_user_id INTEGER NOT NULL,
+                recipient_role TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                status TEXT DEFAULT 'PENDING',
+                attempt_count INTEGER DEFAULT 0,
+                last_attempt_at TIMESTAMP,
+                next_retry_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_error TEXT,
+                delivered_ws_at TIMESTAMP,
+                delivered_fcm_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS pending_licence_cleanups (
+                id SERIAL PRIMARY KEY,
+                rental_id INTEGER NOT NULL,
+                action TEXT DEFAULT 'DELETE',
+                retry_count INTEGER DEFAULT 0,
+                last_error TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS share_trip_tokens (
+                id SERIAL PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                trip_id INTEGER NOT NULL,
+                trip_type TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL,
+                expires_at TIMESTAMP NOT NULL,
+                revoked_at TIMESTAMP,
+                is_revoked BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS driver_region_events (
+                id SERIAL PRIMARY KEY,
+                driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+                driver_name TEXT NOT NULL,
+                registered_region TEXT NOT NULL,
+                detected_region TEXT NOT NULL,
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                location_description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS admin_notifications (
+                id SERIAL PRIMARY KEY,
+                driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+                driver_name TEXT NOT NULL,
+                registered_region TEXT NOT NULL,
+                current_region TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                type TEXT NOT NULL DEFAULT 'CROSS_REGION_ENTRY',
+                latitude DOUBLE PRECISION,
+                longitude DOUBLE PRECISION,
+                location_description TEXT,
+                is_read BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS active_cross_region_drivers (
                 driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE,
-                total_trips INTEGER DEFAULT 0,
-                completed_trips INTEGER DEFAULT 0,
-                cancelled_trips INTEGER DEFAULT 0,
-                total_earnings NUMERIC(12, 2) DEFAULT 0.0,
-                rating DOUBLE PRECISION DEFAULT 5.0,
+                driver_name TEXT NOT NULL,
+                registered_region TEXT NOT NULL,
+                current_region TEXT NOT NULL,
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                location_description TEXT,
+                is_stale BOOLEAN DEFAULT FALSE,
+                entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_location_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS popular_destinations (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                normalized_name TEXT NOT NULL,
+                display_address TEXT NOT NULL,
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                region TEXT DEFAULT 'Greater Accra',
+                district TEXT,
+                locality TEXT,
+                category TEXT DEFAULT 'GENERAL',
+                source TEXT DEFAULT 'USER_CONFIRMED',
+                source_place_id TEXT,
+                osm_type TEXT,
+                osm_id BIGINT,
+                search_count INTEGER DEFAULT 1,
+                selection_count INTEGER DEFAULT 1,
+                successful_trip_count INTEGER DEFAULT 0,
+                confidence_score DOUBLE PRECISION DEFAULT 1.0,
+                is_verified BOOLEAN DEFAULT FALSE,
+                last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
             """
-            CREATE TABLE IF NOT EXISTS ride_categories (
+            CREATE TABLE IF NOT EXISTS ghana_map_features (
                 id SERIAL PRIMARY KEY,
-                service_id TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,
+                normalized_name TEXT NOT NULL,
                 description TEXT,
-                icon TEXT DEFAULT 'car',
-                service_type TEXT DEFAULT 'RIDE_HAILING',
-                base_fare NUMERIC(12, 2) DEFAULT 5.0,
-                per_km_rate NUMERIC(12, 2) DEFAULT 2.0,
-                per_minute_rate NUMERIC(12, 2) DEFAULT 0.5,
-                min_fare NUMERIC(12, 2) DEFAULT 10.0,
-                driver_commission_percent DOUBLE PRECISION DEFAULT 15.0,
+                category TEXT NOT NULL,
+                subcategory TEXT,
+                geometry_type TEXT DEFAULT 'POINT',
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                coordinates_json TEXT,
+                region TEXT DEFAULT 'Greater Accra',
+                district TEXT,
+                locality TEXT,
+                source TEXT DEFAULT 'OSM_GHANA',
+                source_place_id TEXT,
+                osm_type TEXT,
+                osm_id BIGINT,
+                verification_status TEXT DEFAULT 'IMPORTED',
                 is_active BOOLEAN DEFAULT TRUE,
-                display_order INTEGER DEFAULT 1,
+                properties_json TEXT,
+                submitting_driver_id INTEGER,
+                rejection_reason TEXT,
+                order_id INTEGER,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS map_feature_audit_logs (
+                id SERIAL PRIMARY KEY,
+                feature_id INTEGER NOT NULL REFERENCES ghana_map_features(id) ON DELETE CASCADE,
+                admin_id INTEGER NOT NULL,
+                admin_username TEXT,
+                action TEXT NOT NULL,
+                previous_status TEXT,
+                new_status TEXT,
+                previous_values TEXT,
+                new_values TEXT,
+                rejection_reason TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS movement_logs (
+                id SERIAL PRIMARY KEY,
+                entity_id INTEGER NOT NULL,
+                entity_type TEXT NOT NULL DEFAULT 'DRIVER',
+                lat DOUBLE PRECISION NOT NULL,
+                lng DOUBLE PRECISION NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS saved_places (
+                id SERIAL PRIMARY KEY,
+                customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                address TEXT NOT NULL,
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS system_settings (
+                id SERIAL PRIMARY KEY,
+                support_phone TEXT DEFAULT '+233200000000',
+                support_email TEXT DEFAULT 'support@famekodriver.com',
+                support_whatsapp TEXT DEFAULT '+233200000000',
+                version_customer TEXT DEFAULT '1.0.0',
+                version_driver TEXT DEFAULT '1.0.0',
+                maintenance_mode BOOLEAN DEFAULT FALSE,
+                paystack_mode TEXT DEFAULT 'TEST',
+                paystack_test_secret TEXT,
+                paystack_live_secret TEXT,
+                paystack_test_public TEXT,
+                paystack_live_public TEXT,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent()
@@ -438,7 +712,7 @@ object DatabaseInitializer {
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS user_role TEXT DEFAULT 'DRIVER';",
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS company_name TEXT;",
             "ALTER TABLE drivers ADD COLUMN IF NOT EXISTS registration_number TEXT;",
-            "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES drivers(id);",
+            "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES fleet_owners(id);",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS description TEXT;",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS features TEXT;",
             "ALTER TABLE rental_vehicles ADD COLUMN IF NOT EXISTS image_urls TEXT;",
@@ -462,32 +736,24 @@ object DatabaseInitializer {
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS target_screen TEXT;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS action_payload TEXT;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS read_at TIMESTAMP;",
-            "CREATE TABLE IF NOT EXISTS notification_outbox (id SERIAL PRIMARY KEY, notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL, event_type TEXT NOT NULL, recipient_user_id INTEGER NOT NULL, recipient_role TEXT NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, attempt_count INTEGER DEFAULT 0, last_attempt_at TIMESTAMP, next_retry_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status TEXT DEFAULT 'PENDING', last_error TEXT, delivered_ws_at TIMESTAMP, delivered_fcm_at TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, user_type);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(user_id, user_type, is_read);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_rental ON notifications(rental_id);",
             "CREATE INDEX IF NOT EXISTS idx_outbox_status_retry ON notification_outbox(status, next_retry_at);",
             "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS customer_licence_ref TEXT;",
             "ALTER TABLE rentals ADD COLUMN IF NOT EXISTS customer_licence_uploaded_at TIMESTAMP;",
-            "CREATE TABLE IF NOT EXISTS pending_licence_cleanups (id SERIAL PRIMARY KEY, rental_id INTEGER NOT NULL, action TEXT DEFAULT 'DELETE', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, retry_count INTEGER DEFAULT 0, last_error TEXT);",
             "CREATE INDEX IF NOT EXISTS idx_pending_licence_cleanups ON pending_licence_cleanups(rental_id);",
             "UPDATE rental_vehicles SET status = 'AVAILABLE' WHERE status IS NULL;",
             "UPDATE rental_vehicles SET is_available = TRUE WHERE is_available IS NULL;",
-            "CREATE TABLE IF NOT EXISTS share_trip_tokens (id SERIAL PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, trip_id INTEGER NOT NULL, trip_type TEXT NOT NULL, created_by_user_id INTEGER NOT NULL, expires_at TIMESTAMP NOT NULL, revoked_at TIMESTAMP, is_revoked BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_share_trip_tokens_hash ON share_trip_tokens(token_hash);",
             "CREATE INDEX IF NOT EXISTS idx_share_trip_tokens_trip ON share_trip_tokens(trip_id, trip_type);",
-            "CREATE TABLE IF NOT EXISTS driver_region_events (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, detected_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_driver_region_events_driver ON driver_region_events(driver_id);",
-            "CREATE TABLE IF NOT EXISTS admin_notifications (id SERIAL PRIMARY KEY, driver_id INTEGER NOT NULL, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'CROSS_REGION_ENTRY', latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, location_description TEXT, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications(is_read);",
-            "CREATE TABLE IF NOT EXISTS active_cross_region_drivers (driver_id INTEGER PRIMARY KEY, driver_name TEXT NOT NULL, registered_region TEXT NOT NULL, current_region TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, location_description TEXT, is_stale BOOLEAN DEFAULT FALSE, entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_location_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_active_cross_region_drivers_region ON active_cross_region_drivers(current_region);",
-            "CREATE TABLE IF NOT EXISTS popular_destinations (id SERIAL PRIMARY KEY, name TEXT NOT NULL, normalized_name TEXT NOT NULL, display_address TEXT NOT NULL, latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, region TEXT DEFAULT 'Greater Accra', district TEXT, locality TEXT, category TEXT DEFAULT 'GENERAL', source TEXT DEFAULT 'USER_CONFIRMED', source_place_id TEXT, osm_type TEXT, osm_id BIGINT, search_count INTEGER DEFAULT 1, selection_count INTEGER DEFAULT 1, successful_trip_count INTEGER DEFAULT 0, confidence_score DOUBLE PRECISION DEFAULT 1.0, is_verified BOOLEAN DEFAULT FALSE, last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_norm ON popular_destinations(normalized_name);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_coords ON popular_destinations(latitude, longitude);",
             "CREATE INDEX IF NOT EXISTS idx_popular_destinations_osm ON popular_destinations(osm_type, osm_id);",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_popular_destinations_unique ON popular_destinations(normalized_name, ROUND(latitude::numeric, 4), ROUND(longitude::numeric, 4));",
-            "CREATE TABLE IF NOT EXISTS ghana_map_features (id SERIAL PRIMARY KEY, name TEXT NOT NULL, normalized_name TEXT NOT NULL, description TEXT, category TEXT NOT NULL, subcategory TEXT, geometry_type TEXT DEFAULT 'POINT', latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, coordinates_json TEXT, region TEXT DEFAULT 'Greater Accra', district TEXT, locality TEXT, source TEXT DEFAULT 'OSM_GHANA', source_place_id TEXT, osm_type TEXT, osm_id BIGINT, verification_status TEXT DEFAULT 'IMPORTED', is_active BOOLEAN DEFAULT TRUE, properties_json TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_norm ON ghana_map_features(normalized_name);",
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_cat ON ghana_map_features(category, subcategory);",
             "CREATE INDEX IF NOT EXISTS idx_ghana_map_features_coords ON ghana_map_features(latitude, longitude);",
@@ -496,7 +762,6 @@ object DatabaseInitializer {
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS submitting_driver_id INTEGER;",
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS rejection_reason TEXT;",
             "ALTER TABLE ghana_map_features ADD COLUMN IF NOT EXISTS order_id INTEGER;",
-            "CREATE TABLE IF NOT EXISTS map_feature_audit_logs (id SERIAL PRIMARY KEY, feature_id INTEGER NOT NULL, admin_id INTEGER NOT NULL, admin_username TEXT, action TEXT NOT NULL, previous_status TEXT, new_status TEXT, previous_values TEXT, new_values TEXT, rejection_reason TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
             "CREATE INDEX IF NOT EXISTS idx_map_feature_audit_feature ON map_feature_audit_logs(feature_id);",
             "CREATE INDEX IF NOT EXISTS idx_deliveries_order_id ON deliveries(order_id);",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT;",
@@ -515,68 +780,10 @@ object DatabaseInitializer {
                 }
             }
         }
-
-        val isPostgres = try {
-            conn.metaData.driverName.contains("PostgreSQL", ignoreCase = true)
-        } catch (e: Exception) {
-            throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Failed to inspect database metadata", e)
-        }
-
-        if (isPostgres) {
-            val checkSql = """
-                SELECT n.nspname AS schemaname,
-                       c.relname AS tablename,
-                       ic.relname AS indexname,
-                       i.indisvalid,
-                       i.indisunique,
-                       i.indnkeyatts,
-                       pg_get_indexdef(i.indexrelid, 1, true) AS expr1,
-                       pg_get_indexdef(i.indexrelid, 2, true) AS expr2,
-                       pg_get_indexdef(i.indexrelid, 3, true) AS expr3
-                FROM pg_index i
-                JOIN pg_class c ON c.oid = i.indrelid
-                JOIN pg_class ic ON ic.oid = i.indexrelid
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE (n.nspname = 'public' OR n.nspname = CURRENT_SCHEMA())
-                  AND c.relname = 'ghana_map_features'
-                  AND ic.relname = 'idx_ghana_map_features_unique'
-            """.trimIndent()
-
-            conn.createStatement().use { stmt ->
-                stmt.executeQuery(checkSql).use { rs ->
-                    if (rs.next()) {
-                        val schema = rs.getString("schemaname") ?: "public"
-                        val table = rs.getString("tablename") ?: "ghana_map_features"
-                        val isValid = rs.getBoolean("indisvalid")
-                        val isUnique = rs.getBoolean("indisunique")
-                        val numKeys = rs.getInt("indnkeyatts")
-                        val rawExpr1 = rs.getString("expr1") ?: ""
-                        val rawExpr2 = rs.getString("expr2") ?: ""
-                        val rawExpr3 = rs.getString("expr3") ?: ""
-
-                        fun cleanExpr(e: String) = e.lowercase().replace(" ", "").replace("\"", "").replace("(", "").replace(")", "")
-                        val cExpr1 = cleanExpr(rawExpr1)
-                        val cExpr2 = cleanExpr(rawExpr2)
-                        val cExpr3 = cleanExpr(rawExpr3)
-
-                        val isExpr1Valid = cExpr1 == "normalized_name"
-                        val isExpr2Valid = cExpr2 == "roundlatitude::numeric,4"
-                        val isExpr3Valid = cExpr3 == "roundlongitude::numeric,4"
-
-                        if (!isValid || !isUnique || numKeys != 3 || !isExpr1Valid || !isExpr2Valid || !isExpr3Valid || table != "ghana_map_features") {
-                            throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Index idx_ghana_map_features_unique on $schema.$table does not match expected unique ordered expressions: expr1='$rawExpr1', expr2='$rawExpr2', expr3='$rawExpr3', keys=$numKeys (valid=$isValid, unique=$isUnique)")
-                        }
-                    } else {
-                        throw IllegalStateException("CRITICAL DATABASE INITIALIZATION ERROR: Required unique index idx_ghana_map_features_unique is missing from PostgreSQL catalog after migration.")
-                    }
-                }
-            }
-        }
     }
 
     private fun migrateFleetOwners(conn: Connection) {
         try {
-            println("Migration: Moving fleet owners from drivers to fleet_owners table...")
             val insertSql = """
                 INSERT INTO fleet_owners (full_name, email, phone, password, company_name, registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token)
                 SELECT full_name, email, phone, password, COALESCE(company_name, 'Fleet Owner'), registration_number, region, status, profile_picture, id_front_image, id_back_image, fcm_token
@@ -597,10 +804,25 @@ object DatabaseInitializer {
             } catch (_: Exception) {}
 
             conn.createStatement().execute("DELETE FROM orders WHERE id = 0; SELECT setval('orders_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM orders), 1), true);")
-
-            println("Migration: Fleet owner data migration complete.")
         } catch (e: Exception) {
-            println("Migration error (migrateFleetOwners): ${e.message}")
+            println("Migration notice (migrateFleetOwners): ${e.message}")
+        }
+    }
+
+    private fun seedPricingConfig(conn: Connection) {
+        try {
+            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM pricing_config")
+            if (res.next() && res.getInt(1) == 0) {
+                println("Seeding default pricing_config...")
+                val sql = """
+                    INSERT INTO pricing_config 
+                    (base_fare, per_km_rate, per_minute_rate, min_fare, driver_commission_percent, peak_multiplier, daily_service_fee, rental_daily_rate, rental_commission_percent, rental_owner_commission_percent, rental_customer_service_fee_percent, version)
+                    VALUES (5.0, 2.0, 0.5, 10.0, 15.0, 1.0, 10.0, 400.0, 15.0, 7.5, 7.5, 1)
+                """.trimIndent()
+                conn.createStatement().execute(sql)
+            }
+        } catch (e: Exception) {
+            println("Seeding error (pricing_config): ${e.message}")
         }
     }
 
@@ -624,6 +846,23 @@ object DatabaseInitializer {
             }
         } catch (e: Exception) {
             println("Seeding error (ride_categories): ${e.message}")
+        }
+    }
+
+    private fun seedSystemSettings(conn: Connection) {
+        try {
+            val res = conn.createStatement().executeQuery("SELECT COUNT(*) FROM system_settings")
+            if (res.next() && res.getInt(1) == 0) {
+                println("Seeding default system_settings...")
+                val sql = """
+                    INSERT INTO system_settings 
+                    (support_phone, support_email, support_whatsapp, version_customer, version_driver, maintenance_mode, paystack_mode)
+                    VALUES ('+233200000000', 'support@famekodriver.com', '+233200000000', '1.0.0', '1.0.0', FALSE, 'TEST')
+                """.trimIndent()
+                conn.createStatement().execute(sql)
+            }
+        } catch (e: Exception) {
+            println("Seeding error (system_settings): ${e.message}")
         }
     }
 
