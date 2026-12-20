@@ -342,6 +342,75 @@ object DatabaseInitializer {
                 date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS deliveries (
+                id SERIAL PRIMARY KEY,
+                order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE NOT NULL,
+                driver_id INTEGER REFERENCES drivers(id),
+                pickup_location TEXT,
+                dropoff_location TEXT,
+                pickup_lat DOUBLE PRECISION,
+                pickup_lng DOUBLE PRECISION,
+                dropoff_lat DOUBLE PRECISION,
+                dropoff_lng DOUBLE PRECISION,
+                status TEXT DEFAULT 'PENDING',
+                service_type TEXT,
+                distance_km DOUBLE PRECISION,
+                estimated_earnings DOUBLE PRECISION DEFAULT 0.0,
+                pickup_eta_min DOUBLE PRECISION,
+                original_fare DOUBLE PRECISION,
+                discount_type TEXT DEFAULT 'NONE',
+                discount_percent INTEGER DEFAULT 0,
+                discount_amount DOUBLE PRECISION DEFAULT 0.0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS payments (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                user_type TEXT NOT NULL,
+                amount NUMERIC(12, 2) NOT NULL,
+                payment_type TEXT NOT NULL,
+                reference TEXT UNIQUE,
+                status TEXT DEFAULT 'PENDING',
+                order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+                rental_id INTEGER REFERENCES rentals(id) ON DELETE SET NULL,
+                metadata TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS driver_stats (
+                driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE,
+                total_trips INTEGER DEFAULT 0,
+                completed_trips INTEGER DEFAULT 0,
+                cancelled_trips INTEGER DEFAULT 0,
+                total_earnings NUMERIC(12, 2) DEFAULT 0.0,
+                rating DOUBLE PRECISION DEFAULT 5.0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS ride_categories (
+                id SERIAL PRIMARY KEY,
+                service_id TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                icon TEXT DEFAULT 'car',
+                service_type TEXT DEFAULT 'RIDE_HAILING',
+                base_fare NUMERIC(12, 2) DEFAULT 5.0,
+                per_km_rate NUMERIC(12, 2) DEFAULT 2.0,
+                per_minute_rate NUMERIC(12, 2) DEFAULT 0.5,
+                min_fare NUMERIC(12, 2) DEFAULT 10.0,
+                driver_commission_percent DOUBLE PRECISION DEFAULT 15.0,
+                is_active BOOLEAN DEFAULT TRUE,
+                display_order INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
             """.trimIndent()
         )
         conn.createStatement().use { stmt ->
