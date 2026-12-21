@@ -266,6 +266,11 @@ object DatabaseInitializer {
                 total_earnings NUMERIC(12, 2) DEFAULT 0.0,
                 rating DOUBLE PRECISION DEFAULT 5.0,
                 acceptance_rate DOUBLE PRECISION DEFAULT 100.0,
+                latitude DOUBLE PRECISION,
+                longitude DOUBLE PRECISION,
+                bearing DOUBLE PRECISION,
+                h3_index TEXT,
+                is_online BOOLEAN DEFAULT FALSE,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
@@ -738,6 +743,11 @@ object DatabaseInitializer {
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS target_screen TEXT;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS action_payload TEXT;",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS read_at TIMESTAMP;",
+            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;",
+            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;",
+            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS bearing DOUBLE PRECISION;",
+            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS h3_index TEXT;",
+            "ALTER TABLE driver_stats ADD COLUMN IF NOT EXISTS is_online BOOLEAN DEFAULT FALSE;",
             "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, user_type);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(user_id, user_type, is_read);",
             "CREATE INDEX IF NOT EXISTS idx_notifications_rental ON notifications(rental_id);",

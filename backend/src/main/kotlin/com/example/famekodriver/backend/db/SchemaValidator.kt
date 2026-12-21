@@ -13,7 +13,7 @@ object SchemaValidator {
             "customers" to listOf("id", "name", "email", "phone", "password", "region", "default_address", "profile_picture", "wallet_balance", "rewards_points", "rating", "fcm_token", "is_active"),
             "drivers" to listOf("id", "full_name", "email", "phone", "region", "password", "license_number", "vehicle_type", "vehicle_number", "status", "is_online", "rating", "daily_fee_expires_at"),
             "fleet_owners" to listOf("id", "full_name", "email", "phone", "password", "company_name", "status", "is_active"),
-            "driver_stats" to listOf("driver_id", "total_trips", "completed_trips", "cancelled_trips", "total_earnings", "rating"),
+            "driver_stats" to listOf("driver_id", "total_trips", "completed_trips", "cancelled_trips", "total_earnings", "rating", "latitude", "longitude", "bearing", "h3_index", "is_online"),
             "driver_wallets" to listOf("driver_id", "balance", "updated_at"),
             "pricing_config" to listOf("id", "base_fare", "per_km_rate", "per_minute_rate", "min_fare", "driver_commission_percent", "rental_owner_commission_percent", "rental_customer_service_fee_percent", "version"),
             "ride_categories" to listOf("id", "service_id", "name", "service_type", "base_fare", "per_km_rate", "per_minute_rate", "min_fare", "driver_commission_percent", "is_active"),
