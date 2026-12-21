@@ -3,42 +3,49 @@ package com.example.famekodriver
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
-import android.widget.ImageView
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.lifecycleScope
-import coil.load
+import coil.compose.AsyncImage
 import com.example.famekodriver.core.data.SessionManager
 import com.example.famekodriver.core.utils.ImageLinks
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @SuppressLint("CustomSplashScreen")
-class DriverSplashActivity : AppCompatActivity() {
+class DriverSplashActivity : ComponentActivity() {
     private lateinit var sessionManager: SessionManager
+    private var hasProceeded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_driver_splash)
-
         sessionManager = SessionManager(this)
-        val ivSplash = findViewById<ImageView>(R.id.ivSplash)
-        
-        ivSplash.load(ImageLinks.DRIVER_SPLASH_SCREEN) {
-            listener(
-                onSuccess = { _, _ ->
+
+        setContent {
+            DriverSplashScreen(
+                onImageLoaded = {
                     lifecycleScope.launch {
-                        delay(2000) // Show for 2 seconds after loading
+                        delay(2000)
                         proceed()
                     }
                 },
-                onError = { _, _ ->
-                    proceed() // Proceed anyway if image fails
+                onImageError = {
+                    proceed()
                 }
             )
         }
     }
 
     private fun proceed() {
+        if (hasProceeded) return
+        hasProceeded = true
         if (sessionManager.isLoggedIn()) {
             val mainIntent = Intent(this, MainActivity::class.java).apply {
                 intent.extras?.let { putExtras(it) }
@@ -52,5 +59,26 @@ class DriverSplashActivity : AppCompatActivity() {
             startActivity(loginIntent)
             finish()
         }
+    }
+}
+
+@Composable
+fun DriverSplashScreen(
+    onImageLoaded: () -> Unit,
+    onImageError: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White)
+    ) {
+        AsyncImage(
+            model = ImageLinks.DRIVER_SPLASH_SCREEN,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { onImageLoaded() },
+            onError = { onImageError() }
+        )
     }
 }
